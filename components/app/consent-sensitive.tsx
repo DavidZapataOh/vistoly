@@ -1,8 +1,6 @@
 "use client";
 
-import Link from "next/link";
 import { useId, useState } from "react";
-import "@/app/scanner.css";
 
 export type ConsentSensitiveProps = {
   onAuthorize: () => void | Promise<void>;
@@ -23,7 +21,7 @@ export function ConsentSensitive({
 
   async function authorize() {
     if (!accepted) {
-      setLocalError("Marca la autorización de datos sensibles para escanear el pasaporte.");
+      setLocalError("Marca la casilla para continuar con el escaneo.");
       return;
     }
     setLocalError(null);
@@ -31,86 +29,136 @@ export function ConsentSensitive({
   }
 
   return (
-    <section className="scan-shell">
-      <div className="scan-wrap" style={{ maxWidth: 640, margin: "0 auto", padding: "32px 20px 56px" }}>
-        <p className="scan-step-badge">Pasaporte · Ley 1581</p>
-        <h1
-          className="scan-cta-title"
-          style={{ fontSize: 32, marginTop: 12, letterSpacing: "-0.03em" }}
-        >
-          Autorización aparte para tu pasaporte
-        </h1>
-        <p className="scan-cta-desc" style={{ fontSize: 16, marginTop: 12 }}>
-          El número, las fechas y la imagen del pasaporte son datos sensibles. Los pedimos solo para
-          completar tu DS-160 con los mismos valores que leerá el consulado. Esta autorización es
-          distinta de la de tus respuestas del diagnóstico.
+    <div className="pp-wrap-wide">
+      <div className="page-head">
+        <h1 className="pp-title">Antes de leer tu pasaporte</h1>
+        <p className="pp-subtitle">
+          Tu pasaporte tiene datos sensibles. Por eso te pedimos una autorización aparte antes de
+          escanearlo.
         </p>
-        <ul className="scan-cta-list" style={{ marginTop: 20 }}>
-          <li>Ciframos cada campo con una llave propia tuya. Sin esa llave el contenido no se puede leer.</li>
-          <li>La imagen, si decides conservarla, queda en un depósito privado y con fecha de vencimiento.</li>
-          <li>
-            Si no autorizas, puedes escribir los datos a mano y seguir. Rechazar esta autorización no
-            bloquea la compra.
-          </li>
-          <li>La tasa consular de USD 185 se paga aparte, directo a la Embajada. Vistoly no la cobra.</li>
-        </ul>
+      </div>
 
-        <div
-          className="scan-duration-panel"
-          style={{ marginTop: 8, display: "flex", gap: 12, alignItems: "flex-start" }}
-        >
-          <input
-            id={checkboxId}
-            name="datos_sensibles"
-            type="checkbox"
-            checked={accepted}
-            onChange={(event) => {
-              setAccepted(event.target.checked);
-              if (event.target.checked) setLocalError(null);
-            }}
-            className="mt-1 size-5 shrink-0"
-            style={{ width: 20, height: 20, marginTop: 4, accentColor: "#0B5351" }}
-          />
-          <label htmlFor={checkboxId} style={{ fontSize: 15, lineHeight: 1.45, color: "#0F1C1D" }}>
-            Autorizo de manera previa, expresa e informada el tratamiento de los datos sensibles de
-            mi pasaporte, según la{" "}
-            <Link
-              href="/privacidad"
-              target="_blank"
-              rel="noopener noreferrer"
-              style={{ color: "#0B5351", fontWeight: 600 }}
-            >
-              Política de privacidad
-            </Link>
-            . Puedo revocar esta autorización cuando quiera.
-          </label>
+      <div className="pp-consent-grid">
+        <div>
+          <ul className="pp-reason-list">
+            <li>
+              <span className="pp-reason-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" />
+                  <path d="M14 2v6h6" />
+                  <path d="M8 13h8" />
+                  <path d="M8 17h5" />
+                </svg>
+              </span>
+              <div>
+                <p className="pp-reason-title">Para llenar tu DS-160 sin errores de digitación</p>
+                <p className="pp-reason-text">
+                  Leemos tu nombre, número, nacionalidad, fechas y sexo tal como aparecen en el
+                  pasaporte, y los pasamos a tu expediente.
+                </p>
+              </div>
+            </li>
+            <li>
+              <span className="pp-reason-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <rect width="14" height="20" x="5" y="2" rx="2" />
+                  <path d="M12 18h.01" />
+                </svg>
+              </span>
+              <div>
+                <p className="pp-reason-title">La foto se lee en tu teléfono</p>
+                <p className="pp-reason-text">
+                  El escaneo ocurre en tu dispositivo. La foto no se envía a ningún servidor para
+                  leerla y no la guardamos, salvo que tú lo pidas.
+                </p>
+              </div>
+            </li>
+            <li>
+              <span className="pp-reason-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+                  <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                </svg>
+              </span>
+              <div>
+                <p className="pp-reason-title">Tus datos quedan cifrados</p>
+                <p className="pp-reason-text">
+                  Guardamos solo los datos leídos, cifrados con una llave propia de tu expediente y
+                  por un tiempo limitado.
+                </p>
+              </div>
+            </li>
+            <li>
+              <span className="pp-reason-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />
+                  <path d="m9 12 2 2 4-4" />
+                </svg>
+              </span>
+              <div>
+                <p className="pp-reason-title">Tú decides sobre tus datos</p>
+                <p className="pp-reason-text">
+                  Puedes consultarlos, corregirlos, descargarlos o borrarlos cuando quieras desde tu
+                  cuenta, como indica la Ley 1581 de 2012.
+                </p>
+              </div>
+            </li>
+          </ul>
         </div>
 
-        {localError || error ? (
-          <p role="alert" style={{ marginTop: 12, color: "#9A5800", fontSize: 14 }}>
-            {localError ?? error}
-          </p>
-        ) : null}
+        <aside className="pp-panel pp-consent-box" aria-labelledby="consent-box-title">
+          <h2 id="consent-box-title">Tu autorización</h2>
+          <p>Es voluntaria. Si prefieres no escanear, puedes escribir los datos a mano y seguir con tu solicitud.</p>
 
-        <div className="scan-cta-stack" style={{ marginTop: 24 }}>
+          <label className="pp-check-row" htmlFor={checkboxId}>
+            <input
+              id={checkboxId}
+              name="datos_sensibles"
+              type="checkbox"
+              checked={accepted}
+              onChange={(event) => {
+                setAccepted(event.target.checked);
+                if (event.target.checked) setLocalError(null);
+              }}
+            />
+            <span className="pp-check-text">
+              Autorizo a Vistoly a tratar los datos sensibles de mi pasaporte para preparar mi DS-160.
+            </span>
+          </label>
+
           <button
             type="button"
-            className="scan-btn-primary"
+            className="pp-btn-primary"
             onClick={() => void authorize()}
             disabled={busy || !accepted}
           >
-            Autorizar y continuar
+            Autorizo y escaneo mi pasaporte
           </button>
-          <button
-            type="button"
-            className="scan-btn-secondary"
-            onClick={onManualEntry}
-            disabled={busy}
-          >
-            Escribir los datos a mano
-          </button>
-        </div>
+          <p className="pp-hint">
+            {accepted
+              ? "Tu autorización quedará registrada al continuar."
+              : "Marca la casilla para continuar con el escaneo."}
+          </p>
+
+          {localError || error ? (
+            <p className="pp-error" role="alert">
+              {localError ?? error}
+            </p>
+          ) : null}
+
+          <div className="pp-consent-alt">
+            <p>¿Prefieres no usar la cámara?</p>
+            <button type="button" className="pp-link-btn" onClick={onManualEntry} disabled={busy}>
+              Escribir los datos a mano
+            </button>
+          </div>
+
+          <p className="pp-legal">
+            Esta autorización es distinta de la que aceptaste al crear tu cuenta. Guardamos la fecha,
+            la versión del texto y tu decisión.
+          </p>
+        </aside>
       </div>
-    </section>
+    </div>
   );
 }
