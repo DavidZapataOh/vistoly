@@ -1,0 +1,556 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database, Json } from "@/lib/db/types";
+import { quoteFromPeopleCount } from "@/lib/payments/pricing";
+import { decryptVaultCiphertext } from "@/lib/vault/decrypt-document";
+import { generateDek } from "@/lib/vault/crypto";
+import { activeProvider } from "@/lib/vault/keys";
+import { MINOR_REPRESENTATION_TEXT_VERSION } from "@/lib/vault/consent";
+import { hasCurrentSensitiveConsent, hasMinorRepresentationConsent } from "@/lib/vault/sensitive-consent";
+import type { PassportFields } from "@/lib/vault/passport-payload";
+import { US_B1B2_DS160_SCHEMA } from "@/lib/visa-engine/ds160/schema";
+import type { Ds160Answers } from "@/lib/visa-engine/ds160/types";
+import {
+  computeChapterProgress,
+  getMissingRequiredFields,
+  mergeAnswers,
+  prefillFromMrz,
+  prefillFromScanner,
+} from "@/lib/visa-engine/mapping";
+import { evaluateDs160Coherence, type CoherenceRuleFlag } from "@/lib/visa-engine/coherence-ds160";
+import { reviewDs160WithAi } from "@/lib/visa-engine/ai-review/review";
+import type { ValidatedAiFlag } from "@/lib/visa-engine/ai-review/validate";
+import { canReadTravelerAnswers, displayNameForMember, roleLabel } from "./access";
+import { isCheckoutReadyStatus } from "./viajero";
+import { decryptDs160Answers, decryptScannerAnswers, encryptJson } from "./crypto-answers";
+import { copyForRule } from "./flag-copy";
+import {
+  ensureApplication,
+  ensureExpedienteStatus,
+  ensureOwnerWorkspace,
+  loadTravelerRecord,
+  newTravelerId,
+  transitionStatus,
+  unwrapOwnedDek,
+  type ApplicationRecord,
+} from "./workspace";
+
+type AdminClient = SupabaseClient<Database>;
+
+export type PublicFlag = {
+  id: string;
+  ruleId: string | null;
+  source: "regla" | "ia";
+  severity: "roja" | "ambar";
+  axis: string;
+  citation: string | null;
+  titleEs: string;
+  detailEs: string;
+  chapter: string;
+};
+
+type MemberRow = {
+  group_id: string;
+  traveler_id: string;
+  role: "titular" | "acompanante";
+  is_minor: boolean;
+  guardian_traveler_id: string | null;
+};
+
+async function loadMembers(admin: AdminClient, groupId: string): Promise<MemberRow[]> {
+  const { data } = await admin
+    .from("group_members")
+    .select("group_id, traveler_id, role, is_minor, guardian_traveler_id")
+    .eq("group_id", groupId);
+  return ((data ?? []) as MemberRow[]).sort((a, b) => {
+    if (a.role === "titular") return -1;
+    if (b.role === "titular") return 1;
+    return 0;
+  });
+}
+
+async function loadPassportFields(
+  admin: AdminClient,
+  traveler: Awaited<ReturnType<typeof loadTravelerRecord>>,
+): Promise<Partial<PassportFields> | null> {
+  if (!traveler) return null;
+  const { data } = await admin
+    .from("vault_documents")
+    .select("ciphertext")
+    .eq("traveler_id", traveler.id)
+    .eq("kind", "passport_fields")
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (!data?.ciphertext) return null;
+  try {
+    return JSON.parse(await decryptVaultCiphertext(traveler, data.ciphertext)) as PassportFields;
+  } catch {
+    return null;
+  }
+}
+
+async function persistRuleFlags(
+  admin: AdminClient,
+  applicationId: string,
+  flags: CoherenceRuleFlag[],
+) {
+  const { data: existing } = await admin
+    .from("coherence_flags")
+    .select("id, source, resolved_at")
+    .eq("application_id", applicationId);
+  for (const row of existing ?? []) {
+    if (row.source === "regla" && !row.resolved_at) {
+      await admin.from("coherence_flags").delete().eq("id", row.id);
+    }
+  }
+  for (const flag of flags) {
+    await admin.from("coherence_flags").insert({
+      application_id: applicationId,
+      rule_id: flag.ruleId,
+      source: "regla",
+      severity: flag.severity,
+      axis: flag.axis,
+      citation: flag.citation,
+    });
+  }
+}
+
+async function persistAiFlags(admin: AdminClient, applicationId: string, flags: ValidatedAiFlag[]) {
+  const { data: existing } = await admin
+    .from("coherence_flags")
+    .select("id, source, resolved_at")
+    .eq("application_id", applicationId);
+  for (const row of existing ?? []) {
+    if (row.source === "ia" && !row.resolved_at) {
+      await admin.from("coherence_flags").delete().eq("id", row.id);
+    }
+  }
+  for (const flag of flags) {
+    await admin.from("coherence_flags").insert({
+      application_id: applicationId,
+      rule_id: flag.ruleId,
+      source: "ia",
+      severity: flag.severity,
+      axis: flag.axis,
+      citation: flag.citation,
+    });
+  }
+}
+
+async function loadOpenFlags(admin: AdminClient, applicationId: string): Promise<PublicFlag[]> {
+  const { data } = await admin
+    .from("coherence_flags")
+    .select("id, rule_id, source, severity, axis, citation, resolved_at")
+    .eq("application_id", applicationId);
+  return (data ?? [])
+    .filter((row) => !row.resolved_at)
+    .map((row) => {
+      const copy =
+        row.source === "ia"
+          ? {
+              titleEs: "Punto de coherencia",
+              detailEs: "Hay una contradicción que conviene aclarar antes de continuar.",
+              chapter: "plan-viaje",
+            }
+          : copyForRule(row.rule_id);
+      return {
+        id: row.id,
+        ruleId: row.rule_id,
+        source: row.source,
+        severity: row.severity,
+        axis: row.axis,
+        citation: row.citation,
+        titleEs: copy.titleEs,
+        detailEs: copy.detailEs,
+        chapter: copy.chapter,
+      };
+    });
+}
+
+async function answersForTraveler(
+  admin: AdminClient,
+  userId: string,
+  travelerId: string,
+  application: ApplicationRecord,
+  member: MemberRow,
+): Promise<{
+  answers: Ds160Answers | null;
+  scanner: ReturnType<typeof decryptScannerAnswers> | null;
+  prefills: { mrz: Ds160Answers; scanner: Ds160Answers };
+  dekVersion: number;
+}> {
+  const traveler = await loadTravelerRecord(admin, travelerId);
+  if (!traveler || traveler.owner_id !== userId) {
+    return { answers: null, scanner: null, prefills: { mrz: {}, scanner: {} }, dekVersion: 1 };
+  }
+  const { dek } = await unwrapOwnedDek(admin, traveler);
+  const stored = decryptDs160Answers(application.ds160_enc, dek);
+  const scanner = decryptScannerAnswers(application.answers_enc, dek);
+  const sensitive = await hasCurrentSensitiveConsent(admin, userId);
+  const passport = sensitive ? await loadPassportFields(admin, traveler) : null;
+  const mrz = prefillFromMrz(passport);
+  const scannerPrefill = prefillFromScanner(scanner);
+  const answers = canReadTravelerAnswers(member) ? mergeAnswers(mrz, scannerPrefill, stored) : null;
+  return {
+    answers,
+    scanner: canReadTravelerAnswers(member) ? scanner : null,
+    prefills: { mrz, scanner: scannerPrefill },
+    dekVersion: traveler.dek_version,
+  };
+}
+
+export async function loadExpedienteHub(
+  admin: AdminClient,
+  userId: string,
+  email: string | null,
+  requestedTravelerId?: string | null,
+) {
+  const workspace = await ensureOwnerWorkspace(admin, userId, email);
+  const members = await loadMembers(admin, workspace.groupId);
+  const people = [];
+
+  for (const member of members) {
+    let application = await ensureApplication(admin, member.traveler_id, workspace.groupId);
+    application = await ensureExpedienteStatus(admin, application);
+    const readable = canReadTravelerAnswers(member);
+    const loaded = readable
+      ? await answersForTraveler(admin, userId, member.traveler_id, application, member)
+      : { answers: null, scanner: null, prefills: { mrz: {}, scanner: {} }, dekVersion: 1 };
+    const progress = readable
+      ? computeChapterProgress(US_B1B2_DS160_SCHEMA, loaded.answers ?? {})
+      : {
+          chapters_done: Number((application.ds160_progress as { chapters_done?: number } | null)?.chapters_done ?? 0),
+          chapters_total: Number((application.ds160_progress as { chapters_total?: number } | null)?.chapters_total ?? 10),
+          chapters: {},
+        };
+    const names = displayNameForMember({
+      role: member.role,
+      isMinor: member.is_minor,
+      givenNames: typeof loaded.answers?.givenNames === "string" ? loaded.answers.givenNames : null,
+      surnames: typeof loaded.answers?.surnames === "string" ? loaded.answers.surnames : null,
+      canReadAnswers: readable,
+    });
+    people.push({
+      travelerId: member.traveler_id,
+      role: member.role,
+      roleLabel: roleLabel(member.role, member.is_minor),
+      isMinor: member.is_minor,
+      canReadAnswers: readable,
+      status: application.status,
+      progress,
+      flags: readable ? await loadOpenFlags(admin, application.id) : [],
+      answers: loaded.answers,
+      prefills: readable ? loaded.prefills : { mrz: {}, scanner: {} },
+      ...names,
+    });
+  }
+
+  const active =
+    people.find((person) => person.travelerId === requestedTravelerId) ??
+    people.find((person) => person.role === "titular") ??
+    people[0] ??
+    null;
+
+  const quote = quoteFromPeopleCount({
+    groupId: workspace.groupId,
+    people: Math.max(1, people.length),
+  });
+
+  const missingRequired =
+    active?.canReadAnswers && active.answers
+      ? getMissingRequiredFields(US_B1B2_DS160_SCHEMA, active.answers)
+      : [{ id: "unreadable", chapter: "pasaporte-personal" as const, labelEs: "" }];
+  const openRedFlags = (active?.flags ?? []).filter((flag) => flag.severity === "roja");
+  const readyForCheckout = Boolean(
+    active?.canReadAnswers &&
+      missingRequired.length === 0 &&
+      openRedFlags.length === 0 &&
+      isCheckoutReadyStatus(active.status),
+  );
+
+  return {
+    groupId: workspace.groupId,
+    travelers: people.map((person) => ({
+      travelerId: person.travelerId,
+      role: person.role,
+      roleLabel: person.roleLabel,
+      isMinor: person.isMinor,
+      canReadAnswers: person.canReadAnswers,
+      status: person.status,
+      progress: {
+        chapters_done: person.progress.chapters_done,
+        chapters_total: person.progress.chapters_total,
+      },
+      name: person.name,
+      short: person.short,
+      initials: person.initials,
+    })),
+    activeTravelerId: active?.travelerId ?? null,
+    active: active
+      ? {
+          travelerId: active.travelerId,
+          status: active.status,
+          canReadAnswers: active.canReadAnswers,
+          answers: active.answers,
+          prefills: active.prefills,
+          progress: active.progress,
+          flags: active.flags,
+          readyForCheckout,
+        }
+      : null,
+    readyForCheckout,
+    schema: {
+      version: US_B1B2_DS160_SCHEMA.version,
+      chapters: US_B1B2_DS160_SCHEMA.chapters,
+    },
+    pricing: {
+      people: quote.people,
+      firstPersonCop: quote.firstPersonCop,
+      extraPeopleCop: quote.extraPeopleCop,
+      serviceTotalCop: quote.serviceTotalCop,
+      consularFeeUsd: quote.consularFeeUsd,
+      consularFeeLabel: `USD 185 × ${quote.people}`,
+    },
+  };
+}
+
+async function requireWritableTraveler(
+  admin: AdminClient,
+  userId: string,
+  travelerId: string,
+) {
+  const workspace = await ensureOwnerWorkspace(admin, userId, null);
+  const members = await loadMembers(admin, workspace.groupId);
+  const member = members.find((item) => item.traveler_id === travelerId);
+  if (!member) return { ok: false as const, status: 404, error: "Viajero no encontrado" };
+  if (!canReadTravelerAnswers(member)) {
+    return { ok: false as const, status: 403, error: "No puedes ver ni editar las respuestas de otro adulto" };
+  }
+  const traveler = await loadTravelerRecord(admin, travelerId);
+  if (!traveler || traveler.owner_id !== userId) {
+    return { ok: false as const, status: 404, error: "Viajero no encontrado" };
+  }
+  let application = await ensureApplication(admin, travelerId, workspace.groupId);
+  application = await ensureExpedienteStatus(admin, application);
+  return { ok: true as const, workspace, member, traveler, application, members };
+}
+
+export async function saveTravelerAnswers(
+  admin: AdminClient,
+  userId: string,
+  travelerId: string,
+  incoming: Ds160Answers,
+) {
+  const access = await requireWritableTraveler(admin, userId, travelerId);
+  if (!access.ok) return access;
+
+  const { dek, traveler } = await unwrapOwnedDek(admin, access.traveler);
+  const current = decryptDs160Answers(access.application.ds160_enc, dek);
+  const merged = mergeAnswers(current, incoming);
+  const progress = computeChapterProgress(US_B1B2_DS160_SCHEMA, merged);
+  const cipher = encryptJson(merged, dek, traveler.dek_version);
+
+  const { error } = await admin
+    .from("applications")
+    .update({
+      ds160_enc: cipher,
+      ds160_progress: progress as unknown as Json,
+      last_activity_at: new Date().toISOString(),
+    })
+    .eq("id", access.application.id);
+  if (error) return { ok: false as const, status: 500, error: "No se pudo guardar" };
+
+  const scanner = decryptScannerAnswers(access.application.answers_enc, dek);
+  const flags = evaluateDs160Coherence({
+    ds160: merged,
+    scanner,
+    group: { memberCount: access.members.length, companionNames: [] },
+  });
+  await persistRuleFlags(admin, access.application.id, flags);
+
+  return {
+    ok: true as const,
+    progress,
+    flags: await loadOpenFlags(admin, access.application.id),
+    missing: getMissingRequiredFields(US_B1B2_DS160_SCHEMA, merged),
+    status: access.application.status,
+  };
+}
+
+export async function reviewTravelerExpediente(
+  admin: AdminClient,
+  userId: string,
+  travelerId: string,
+) {
+  const access = await requireWritableTraveler(admin, userId, travelerId);
+  if (!access.ok) return access;
+
+  const { dek } = await unwrapOwnedDek(admin, access.traveler);
+  const stored = decryptDs160Answers(access.application.ds160_enc, dek);
+  const scanner = decryptScannerAnswers(access.application.answers_enc, dek);
+  const sensitive = await hasCurrentSensitiveConsent(admin, userId);
+  const passport = sensitive ? await loadPassportFields(admin, access.traveler) : null;
+  const answers = mergeAnswers(prefillFromMrz(passport), prefillFromScanner(scanner), stored);
+  const missing = getMissingRequiredFields(US_B1B2_DS160_SCHEMA, answers);
+  const ruleFlags = evaluateDs160Coherence({
+    ds160: answers,
+    scanner,
+    group: { memberCount: access.members.length, companionNames: [] },
+  });
+  await persistRuleFlags(admin, access.application.id, ruleFlags);
+
+  const axisBefore = access.application.axis_words;
+  const ai = await reviewDs160WithAi({ ds160: answers, scanner });
+  await persistAiFlags(admin, access.application.id, ai.flags);
+
+  const openFlags = await loadOpenFlags(admin, access.application.id);
+  const openRed = openFlags.filter((flag) => flag.severity === "roja");
+  let status = access.application.status;
+  let unlocked = false;
+
+  if (missing.length === 0 && openRed.length === 0 && status === "expediente") {
+    const transitioned = await transitionStatus(admin, access.application.id, "expediente", "ds160_listo");
+    if (transitioned) {
+      status = "ds160_listo";
+      unlocked = true;
+    }
+  } else if (status === "ds160_listo" && missing.length === 0 && openRed.length === 0) {
+    unlocked = true;
+  }
+
+  return {
+    ok: true as const,
+    status,
+    unlocked,
+    aiStatus: ai.aiStatus,
+    missing,
+    flags: openFlags,
+    blockers: {
+      missing,
+      flags: openRed,
+    },
+    axisWords: axisBefore,
+  };
+}
+
+export async function loadGroupState(admin: AdminClient, userId: string, email: string | null) {
+  const hub = await loadExpedienteHub(admin, userId, email);
+  return {
+    groupId: hub.groupId,
+    members: hub.travelers,
+    pricing: hub.pricing,
+  };
+}
+
+export async function addGroupMember(
+  admin: AdminClient,
+  userId: string,
+  email: string | null,
+  payload: {
+    isMinor?: boolean;
+    guardianTravelerId?: string;
+    guardianConsent?: boolean;
+    givenNames?: string;
+    surnames?: string;
+  },
+) {
+  const workspace = await ensureOwnerWorkspace(admin, userId, email);
+  const members = await loadMembers(admin, workspace.groupId);
+  if (members.length >= 6) {
+    return { ok: false as const, status: 400, error: "Un grupo admite máximo 6 personas" };
+  }
+
+  const isMinor = payload.isMinor === true;
+  if (isMinor) {
+    if (!payload.guardianTravelerId) {
+      return { ok: false as const, status: 400, error: "Un menor requiere representante" };
+    }
+    if (payload.guardianConsent !== true) {
+      return { ok: false as const, status: 400, error: "Debes autorizar el tratamiento de los datos del menor" };
+    }
+    const guardian = members.find((member) => member.traveler_id === payload.guardianTravelerId);
+    if (!guardian || guardian.is_minor) {
+      return { ok: false as const, status: 400, error: "El representante debe ser un adulto del grupo" };
+    }
+  }
+
+  const travelerId = newTravelerId();
+  const provider = activeProvider();
+  const dek = generateDek();
+  const wrapped = await provider.wrapDek(dek, { travelerId });
+  const created = await admin
+    .from("travelers")
+    .insert({
+      id: travelerId,
+      owner_id: userId,
+      dek_wrapped: wrapped.wrapped,
+      dek_provider: wrapped.provider,
+      dek_version: wrapped.version,
+    })
+    .select("id")
+    .single();
+  if (created.error || !created.data) {
+    return { ok: false as const, status: 500, error: "No se pudo agregar a la persona" };
+  }
+
+  const memberInsert = await admin.from("group_members").insert({
+    group_id: workspace.groupId,
+    traveler_id: travelerId,
+    role: "acompanante",
+    is_minor: isMinor,
+    guardian_traveler_id: isMinor ? payload.guardianTravelerId ?? null : null,
+  });
+  if (memberInsert.error) {
+    return { ok: false as const, status: 500, error: "No se pudo agregar a la persona" };
+  }
+
+  if (isMinor) {
+    await admin.from("consent_logs").insert({
+      subject_id: userId,
+      purpose: "menor_representado",
+      channel: "web",
+      text_version: MINOR_REPRESENTATION_TEXT_VERSION,
+      granted: true,
+      hash: "pending",
+      traveler_id: travelerId,
+    });
+    const recorded = await hasMinorRepresentationConsent(admin, userId, travelerId);
+    if (!recorded) {
+      return { ok: false as const, status: 500, error: "No se pudo registrar la autorización del menor" };
+    }
+  }
+
+  const application = await ensureApplication(admin, travelerId, workspace.groupId);
+  await ensureExpedienteStatus(admin, application);
+
+  if (isMinor && (payload.givenNames || payload.surnames)) {
+    const seed: Ds160Answers = {};
+    if (payload.givenNames) seed.givenNames = payload.givenNames;
+    if (payload.surnames) seed.surnames = payload.surnames;
+    await saveTravelerAnswers(admin, userId, travelerId, seed);
+  }
+
+  return { ok: true as const, travelerId, group: await loadGroupState(admin, userId, email) };
+}
+
+export async function removeGroupMember(
+  admin: AdminClient,
+  userId: string,
+  email: string | null,
+  memberId: string,
+) {
+  const workspace = await ensureOwnerWorkspace(admin, userId, email);
+  const members = await loadMembers(admin, workspace.groupId);
+  const member = members.find((item) => item.traveler_id === memberId);
+  if (!member) return { ok: false as const, status: 404, error: "Viajero no encontrado" };
+  if (member.role === "titular") {
+    return { ok: false as const, status: 400, error: "No puedes quitar al titular del grupo" };
+  }
+  const traveler = await loadTravelerRecord(admin, memberId);
+  if (!traveler || traveler.owner_id !== userId) {
+    return { ok: false as const, status: 404, error: "Viajero no encontrado" };
+  }
+
+  await admin.from("group_members").delete().eq("group_id", workspace.groupId).eq("traveler_id", memberId);
+  return { ok: true as const, group: await loadGroupState(admin, userId, email) };
+}

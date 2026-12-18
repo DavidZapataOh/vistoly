@@ -1,0 +1,161 @@
+import { randomUUID } from "node:crypto";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { ApplicationStatus, Database, Json } from "@/lib/db/types";
+import { SCAN_QUESTIONS, US_B1B2_CO_SCHEMA } from "@/lib/visa-engine/questions";
+import {
+  createPrimaryTraveler,
+  ensureProfile,
+  ensureTravelerDek,
+  resolveOwnedTraveler,
+  type TravelerRecord,
+} from "@/lib/vault/travelers";
+
+type AdminClient = SupabaseClient<Database>;
+
+export type ApplicationRecord = {
+  id: string;
+  traveler_id: string;
+  group_id: string;
+  schema_id: string;
+  schema_version: string;
+  answers_enc: string | null;
+  ds160_enc: string | null;
+  ds160_progress: Json;
+  axis_words: Json | null;
+  status: ApplicationStatus;
+  last_activity_at: string;
+};
+
+export async function ensureVisaSchema(admin: AdminClient) {
+  await admin.from("visa_schemas").upsert(
+    {
+      id: US_B1B2_CO_SCHEMA.visa,
+      version: US_B1B2_CO_SCHEMA.version,
+      destination: "US",
+      origin_packs: US_B1B2_CO_SCHEMA.originPacks,
+      cards_json: SCAN_QUESTIONS as unknown as Json,
+      rules_json: [] as unknown as Json,
+    },
+    { onConflict: "id,version" },
+  );
+}
+
+export async function ensureOwnerGroup(admin: AdminClient, userId: string) {
+  let { data: group } = await admin
+    .from("travel_groups")
+    .select("id")
+    .eq("owner_id", userId)
+    .order("created_at", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+  if (!group) {
+    const created = await admin.from("travel_groups").insert({ owner_id: userId }).select("id").single();
+    group = created.data;
+  }
+  if (!group) throw new Error("group_insert_failed");
+  return group;
+}
+
+export async function ensureOwnerWorkspace(
+  admin: AdminClient,
+  userId: string,
+  email: string | null,
+): Promise<{ groupId: string; traveler: TravelerRecord }> {
+  await ensureProfile(admin, userId, email);
+  await ensureVisaSchema(admin);
+  let traveler = await resolveOwnedTraveler(admin, userId);
+  if (!traveler) {
+    traveler = await createPrimaryTraveler(admin, userId);
+  }
+  const group = await ensureOwnerGroup(admin, userId);
+  await admin.from("group_members").upsert(
+    {
+      group_id: group.id,
+      traveler_id: traveler.id,
+      role: "titular",
+    },
+    { onConflict: "group_id,traveler_id" },
+  );
+  await ensureApplication(admin, traveler.id, group.id);
+  return { groupId: group.id, traveler };
+}
+
+export async function ensureApplication(
+  admin: AdminClient,
+  travelerId: string,
+  groupId: string,
+): Promise<ApplicationRecord> {
+  const { data: existing } = await admin
+    .from("applications")
+    .select(
+      "id, traveler_id, group_id, schema_id, schema_version, answers_enc, ds160_enc, ds160_progress, axis_words, status, last_activity_at",
+    )
+    .eq("traveler_id", travelerId)
+    .eq("group_id", groupId)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (existing) return existing as ApplicationRecord;
+
+  const created = await admin
+    .from("applications")
+    .insert({
+      traveler_id: travelerId,
+      group_id: groupId,
+      schema_id: US_B1B2_CO_SCHEMA.visa,
+      schema_version: US_B1B2_CO_SCHEMA.version,
+    })
+    .select(
+      "id, traveler_id, group_id, schema_id, schema_version, answers_enc, ds160_enc, ds160_progress, axis_words, status, last_activity_at",
+    )
+    .single();
+  if (created.error || !created.data) throw new Error("application_insert_failed");
+  return created.data as ApplicationRecord;
+}
+
+export async function transitionStatus(
+  admin: AdminClient,
+  applicationId: string,
+  from: ApplicationStatus,
+  to: ApplicationStatus,
+): Promise<ApplicationRecord | null> {
+  const rpc = (
+    admin as unknown as {
+      rpc: (
+        fn: string,
+        args: Record<string, string>,
+      ) => Promise<{ data: ApplicationRecord | null; error: { message: string } | null }>;
+    }
+  ).rpc;
+  const result = await rpc("transition_application_status", {
+    p_application_id: applicationId,
+    p_from: from,
+    p_to: to,
+  });
+  if (result.error || !result.data) return null;
+  return result.data;
+}
+
+export async function ensureExpedienteStatus(admin: AdminClient, application: ApplicationRecord) {
+  if (application.status !== "escaner") return application;
+  const transitioned = await transitionStatus(admin, application.id, "escaner", "expediente");
+  return transitioned ?? application;
+}
+
+export async function loadTravelerRecord(admin: AdminClient, travelerId: string): Promise<TravelerRecord | null> {
+  const { data } = await admin
+    .from("travelers")
+    .select("id, owner_id, dek_wrapped, dek_provider, dek_version, keep_vault, deleted_at")
+    .eq("id", travelerId)
+    .maybeSingle();
+  if (!data || data.deleted_at) return null;
+  return data;
+}
+
+export async function unwrapOwnedDek(admin: AdminClient, traveler: TravelerRecord) {
+  return ensureTravelerDek(admin, traveler);
+}
+
+export function newTravelerId() {
+  return randomUUID();
+}

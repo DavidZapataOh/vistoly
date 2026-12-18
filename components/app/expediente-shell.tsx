@@ -1,0 +1,51 @@
+"use client";
+
+import Link from "next/link";
+import { Encaje } from "@/components/marketing/shared";
+
+export function ExpedienteShell({
+  badge,
+  progress,
+  autosave,
+  exitHref = "/expediente",
+  children,
+}: {
+  badge: string;
+  progress: number;
+  autosave?: "idle" | "saving" | "saved" | null;
+  exitHref?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="ex-shell">
+      <header className="ex-topbar">
+        <div className="ex-topbar-inner">
+          <Link href="/" className="ex-brand" aria-label="Vistoly, inicio">
+            <Encaje size={28} />
+            <span className="ex-brand-name">Vistoly</span>
+          </Link>
+          <div className="ex-topbar-meta">
+            <span className="ex-step-badge">{badge}</span>
+            {autosave ? (
+              <span className={`ex-autosave${autosave === "saving" ? " saving" : ""}`}>
+                <span className="dot" />
+                {autosave === "saving" ? "Guardando…" : "Guardado automático"}
+              </span>
+            ) : null}
+            <Link href={exitHref} className="ex-exit">
+              Guardar y salir
+            </Link>
+          </div>
+        </div>
+        <div className="ex-progress-rail" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
+          <span style={{ width: `${progress}%` }} />
+        </div>
+      </header>
+      {children}
+    </div>
+  );
+}
+
+export function formatCop(amount: number): string {
+  return `COP ${amount.toLocaleString("es-CO").replace(/,/g, ".")}`;
+}

@@ -1,0 +1,135 @@
+import type { PassportFields } from "@/lib/vault/passport-payload";
+import type { ScanAnswers } from "@/lib/visa-engine/types";
+import { US_B1B2_DS160_SCHEMA } from "@/lib/visa-engine/ds160/schema";
+import type {
+  Ds160Answers,
+  Ds160AnswerValue,
+  Ds160Field,
+  Ds160Progress,
+  Ds160Schema,
+  Ds160ShowIf,
+  MissingRequiredField,
+} from "@/lib/visa-engine/ds160/types";
+
+function isFilled(value: Ds160AnswerValue | undefined): boolean {
+  if (value === null || value === undefined) return false;
+  if (typeof value === "boolean") return value === true;
+  if (typeof value === "number") return Number.isFinite(value);
+  return value.trim().length > 0;
+}
+
+export function isFieldVisible(field: Ds160Field, answers: Ds160Answers): boolean {
+  if (!field.showIf) return true;
+  return matchesShowIf(field.showIf, answers);
+}
+
+export function matchesShowIf(showIf: Ds160ShowIf, answers: Ds160Answers): boolean {
+  const current = answers[showIf.field];
+  if (showIf.in) {
+    return showIf.in.some((candidate) => candidate === current);
+  }
+  if (showIf.notEquals !== undefined) {
+    return current !== showIf.notEquals;
+  }
+  if (showIf.equals !== undefined) {
+    return current === showIf.equals;
+  }
+  return isFilled(current);
+}
+
+export function visibleFields(schema: Ds160Schema, answers: Ds160Answers): Ds160Field[] {
+  return schema.fields.filter((field) => isFieldVisible(field, answers));
+}
+
+export function prefillFromMrz(passportFields: Partial<PassportFields> | null | undefined): Ds160Answers {
+  if (!passportFields) return {};
+  const next: Ds160Answers = {};
+  if (passportFields.surnames) next.surnames = passportFields.surnames;
+  if (passportFields.givenNames) next.givenNames = passportFields.givenNames;
+  if (passportFields.passportNumber) next.passportNumber = passportFields.passportNumber;
+  if (passportFields.nationality) next.nationality = passportFields.nationality;
+  if (passportFields.birthDate) next.birthDate = passportFields.birthDate;
+  if (passportFields.sex) next.sex = passportFields.sex;
+  if (passportFields.expiryDate) next.passportExpiryDate = passportFields.expiryDate;
+  if (passportFields.issuingState) next.passportIssueCountry = passportFields.issuingState;
+  return next;
+}
+
+export function prefillFromScanner(scannerAnswers: ScanAnswers | null | undefined): Ds160Answers {
+  if (!scannerAnswers) return {};
+  const next: Ds160Answers = {};
+  if (scannerAnswers.purpose) next.tripPurpose = scannerAnswers.purpose;
+  if (typeof scannerAnswers.durationDays === "number") next.stayLengthDays = scannerAnswers.durationDays;
+  if (scannerAnswers.companion) {
+    next.travelingWithOthers = scannerAnswers.companion === "solo" ? "no" : "yes";
+  }
+  if (scannerAnswers.occupation) next.occupation = scannerAnswers.occupation;
+  if (scannerAnswers.funding) next.payer = scannerAnswers.funding;
+  if (scannerAnswers.visaHistory === "renewal") next.hadUsVisa = "yes";
+  if (scannerAnswers.visaHistory === "first") next.hadUsVisa = "no";
+  if (scannerAnswers.visaHistory === "refused") {
+    next.visaRefused = "yes";
+    next.priorRefusalConfirm = "yes";
+    next.hadUsVisa = "no";
+  }
+  if (scannerAnswers.visaHistory === "renewal" || scannerAnswers.visaHistory === "first") {
+    next.visaRefused = "no";
+    next.priorRefusalConfirm = "no";
+  }
+  return next;
+}
+
+export function mergeAnswers(...parts: Array<Ds160Answers | null | undefined>): Ds160Answers {
+  const merged: Ds160Answers = {};
+  for (const part of parts) {
+    if (!part) continue;
+    for (const [key, value] of Object.entries(part)) {
+      if (value === undefined) continue;
+      merged[key] = value;
+    }
+  }
+  return merged;
+}
+
+export function computeChapterProgress(
+  schema: Ds160Schema,
+  answers: Ds160Answers,
+): Ds160Progress {
+  const chapters: Ds160Progress["chapters"] = {};
+  let chaptersDone = 0;
+  for (const chapter of schema.chapters) {
+    const requiredVisible = schema.fields.filter(
+      (field) => field.chapter === chapter.id && field.required && isFieldVisible(field, answers),
+    );
+    const done = requiredVisible.filter((field) => isFilled(answers[field.id])).length;
+    const total = requiredVisible.length;
+    chapters[chapter.id] = { done, total };
+    if (total > 0 && done === total) chaptersDone += 1;
+  }
+  return {
+    chapters_done: chaptersDone,
+    chapters_total: schema.chapters.length,
+    chapters,
+  };
+}
+
+export function getMissingRequiredFields(
+  schema: Ds160Schema,
+  answers: Ds160Answers,
+): MissingRequiredField[] {
+  return schema.fields
+    .filter((field) => field.required && isFieldVisible(field, answers) && !isFilled(answers[field.id]))
+    .map((field) => ({
+      id: field.id,
+      chapter: field.chapter,
+      labelEs: field.labelEs,
+    }));
+}
+
+export function canMarkDs160Ready(schema: Ds160Schema, answers: Ds160Answers): boolean {
+  return getMissingRequiredFields(schema, answers).length === 0;
+}
+
+export function defaultSchema(): Ds160Schema {
+  return US_B1B2_DS160_SCHEMA;
+}

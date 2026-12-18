@@ -15,6 +15,12 @@ const BLOCKED_KEYS = [
   "ingresos",
   "dek",
   "ciphertext",
+  "ds160",
+  "surnames",
+  "givennames",
+  "given_names",
+  "nationalid",
+  "apellido",
 ];
 
 const BLOCKED_VALUE = /pasaporte|passport|mrz|[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i;

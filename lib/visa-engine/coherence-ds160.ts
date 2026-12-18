@@ -1,0 +1,341 @@
+import type { Axis, FlagSeverity } from "@/lib/db/types";
+import type { ScanAnswers } from "@/lib/visa-engine/types";
+import type { Ds160Answers } from "@/lib/visa-engine/ds160/types";
+
+export interface CoherenceRuleFlag {
+  ruleId: string;
+  source: "regla";
+  severity: FlagSeverity;
+  axis: Axis;
+  citation: string | null;
+  titleEs: string;
+  detailEs: string;
+  chapter: string;
+}
+
+export interface GroupCompanionContext {
+  memberCount: number;
+  companionNames: string[];
+}
+
+function asString(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function asNumber(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && /^-?\d+(\.\d+)?$/.test(value.trim())) return Number(value);
+  return null;
+}
+
+function parseIso(value: unknown): Date | null {
+  const raw = asString(value);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
+  const date = new Date(`${raw}T00:00:00.000Z`);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function addDays(date: Date, days: number): Date {
+  return new Date(date.getTime() + days * 24 * 60 * 60 * 1000);
+}
+
+function addMonths(date: Date, months: number): Date {
+  const next = new Date(date.getTime());
+  next.setUTCMonth(next.getUTCMonth() + months);
+  return next;
+}
+
+function yes(value: unknown): boolean {
+  return value === "yes" || value === true;
+}
+
+function no(value: unknown): boolean {
+  return value === "no" || value === false;
+}
+
+function flag(
+  partial: Omit<CoherenceRuleFlag, "source">,
+): CoherenceRuleFlag {
+  return { source: "regla", ...partial };
+}
+
+export function evaluateDs160Coherence(input: {
+  ds160: Ds160Answers;
+  scanner?: ScanAnswers | null;
+  group?: GroupCompanionContext | null;
+  today?: Date;
+}): CoherenceRuleFlag[] {
+  const answers = input.ds160;
+  const scanner = input.scanner ?? {};
+  const today = input.today ?? new Date();
+  const flags: CoherenceRuleFlag[] = [];
+
+  const expiry = parseIso(answers.passportExpiryDate);
+  const arrival = parseIso(answers.arrivalDate);
+  const tripEnd =
+    parseIso(answers.tripEndDate) ??
+    (arrival && asNumber(answers.stayLengthDays) !== null
+      ? addDays(arrival, Math.max(0, (asNumber(answers.stayLengthDays) ?? 1) - 1))
+      : null);
+
+  if (expiry) {
+    if (expiry.getTime() < today.getTime()) {
+      flags.push(
+        flag({
+          ruleId: "passport_expired",
+          severity: "roja",
+          axis: "coherencia",
+          citation: null,
+          titleEs: "El pasaporte está vencido",
+          detailEs: "El pasaporte debe estar vigente para viajar. Actualiza la fecha de vencimiento o el documento.",
+          chapter: "pasaporte-personal",
+        }),
+      );
+    } else if (arrival && expiry.getTime() < arrival.getTime()) {
+      flags.push(
+        flag({
+          ruleId: "passport_expires_before_trip",
+          severity: "roja",
+          axis: "plan_viaje",
+          citation: null,
+          titleEs: "El pasaporte vence antes del viaje",
+          detailEs: "La fecha de vencimiento queda antes de la llegada prevista a Estados Unidos.",
+          chapter: "pasaporte-personal",
+        }),
+      );
+    } else if (tripEnd && expiry.getTime() < tripEnd.getTime()) {
+      flags.push(
+        flag({
+          ruleId: "passport_expires_during_trip",
+          severity: "roja",
+          axis: "plan_viaje",
+          citation: null,
+          titleEs: "El pasaporte vence durante el viaje",
+          detailEs: "El documento vence antes de la fecha prevista de salida de Estados Unidos.",
+          chapter: "pasaporte-personal",
+        }),
+      );
+    } else if (arrival && expiry.getTime() < addMonths(arrival, 6).getTime()) {
+      flags.push(
+        flag({
+          ruleId: "passport_expires_within_six_months",
+          severity: "ambar",
+          axis: "plan_viaje",
+          citation: null,
+          titleEs: "El pasaporte vence en menos de 6 meses",
+          detailEs: "Conviene que el pasaporte cubra al menos seis meses después de la llegada prevista.",
+          chapter: "pasaporte-personal",
+        }),
+      );
+    }
+  }
+
+  const birth = parseIso(answers.birthDate);
+  const issued = parseIso(answers.passportIssueDate);
+  if (birth && issued && birth.getTime() >= issued.getTime()) {
+    flags.push(
+      flag({
+        ruleId: "birth_after_passport_issue",
+        severity: "roja",
+        axis: "coherencia",
+        citation: null,
+        titleEs: "La fecha de nacimiento no es anterior a la expedición",
+        detailEs: "La fecha de nacimiento debe ser anterior a la fecha de expedición del pasaporte.",
+        chapter: "pasaporte-personal",
+      }),
+    );
+  }
+  if (issued && arrival && issued.getTime() > arrival.getTime()) {
+    flags.push(
+      flag({
+        ruleId: "passport_issued_after_trip",
+        severity: "roja",
+        axis: "coherencia",
+        citation: null,
+        titleEs: "El pasaporte se expide después del viaje",
+        detailEs: "La fecha de expedición debe ser anterior a la llegada prevista.",
+        chapter: "pasaporte-personal",
+      }),
+    );
+  }
+  if (arrival && tripEnd && arrival.getTime() > tripEnd.getTime()) {
+    flags.push(
+      flag({
+        ruleId: "trip_end_before_start",
+        severity: "roja",
+        axis: "plan_viaje",
+        citation: null,
+        titleEs: "La salida es anterior a la llegada",
+        detailEs: "La fecha de salida debe ser igual o posterior a la fecha de llegada.",
+        chapter: "plan-viaje",
+      }),
+    );
+  }
+
+  const jobStart = parseIso(answers.jobStartDate);
+  const jobEnd = parseIso(answers.jobEndDate);
+  if (jobStart && jobEnd && jobStart.getTime() > jobEnd.getTime()) {
+    flags.push(
+      flag({
+        ruleId: "employment_end_before_start",
+        severity: "roja",
+        axis: "arraigo",
+        citation: null,
+        titleEs: "El empleo termina antes de empezar",
+        detailEs: "La fecha de fin del cargo debe ser igual o posterior a la fecha de inicio.",
+        chapter: "trabajo-estudios",
+      }),
+    );
+  }
+
+  const dsPayer = asString(answers.payer);
+  if (scanner.funding && dsPayer && scanner.funding !== dsPayer && dsPayer !== "other") {
+    flags.push(
+      flag({
+        ruleId: "payer_mismatch_scanner",
+        severity: "roja",
+        axis: "finanzas",
+        citation: "The arrangements which the applicant has made for defraying the expenses of their visit and return abroad must be adequate to prevent their obtaining unlawful employment in the United States.",
+        titleEs: "Quién paga el viaje no coincide con el diagnóstico",
+        detailEs: "En el diagnóstico indicaste otra fuente de pago. El cónsul cruza esa respuesta con el DS-160.",
+        chapter: "plan-viaje",
+      }),
+    );
+  }
+
+  const traveling = asString(answers.travelingWithOthers);
+  const memberCount = input.group?.memberCount ?? 1;
+  if (scanner.companion === "solo" && traveling === "yes") {
+    flags.push(
+      flag({
+        ruleId: "companions_vs_scanner_solo",
+        severity: "ambar",
+        axis: "plan_viaje",
+        citation: null,
+        titleEs: "El diagnóstico dice que viajas solo",
+        detailEs: "En el expediente marcaste acompañantes. Revisa cuál de las dos respuestas es la correcta.",
+        chapter: "acompanantes",
+      }),
+    );
+  }
+  if (scanner.companion && scanner.companion !== "solo" && traveling === "no") {
+    flags.push(
+      flag({
+        ruleId: "companions_vs_scanner_group",
+        severity: "ambar",
+        axis: "plan_viaje",
+        citation: null,
+        titleEs: "El diagnóstico indica que viajas acompañado",
+        detailEs: "En el expediente marcaste que viajas sin otras personas.",
+        chapter: "acompanantes",
+      }),
+    );
+  }
+  if (memberCount > 1 && traveling === "no") {
+    flags.push(
+      flag({
+        ruleId: "companions_vs_group_members",
+        severity: "roja",
+        axis: "plan_viaje",
+        citation: null,
+        titleEs: "El grupo tiene más de una persona",
+        detailEs: "Tu grupo familiar tiene acompañantes, pero el DS-160 dice que viajas sin otras personas.",
+        chapter: "acompanantes",
+      }),
+    );
+  }
+  if (memberCount <= 1 && traveling === "yes" && scanner.companion === "family") {
+    flags.push(
+      flag({
+        ruleId: "family_companions_missing_from_group",
+        severity: "ambar",
+        axis: "plan_viaje",
+        citation: null,
+        titleEs: "Declaraste viaje en familia",
+        detailEs: "Si tus familiares también piden visa, agrégalos al grupo para que cada uno tenga su DS-160.",
+        chapter: "acompanantes",
+      }),
+    );
+  }
+
+  const scannerRefused = scanner.visaHistory === "refused";
+  const dsRefused = yes(answers.visaRefused);
+  const dsRefusedNo = no(answers.visaRefused);
+  const antecedentesRefused = yes(answers.priorRefusalConfirm);
+  const antecedentesNo = no(answers.priorRefusalConfirm);
+
+  if (scannerRefused && dsRefusedNo) {
+    flags.push(
+      flag({
+        ruleId: "prior_denial_scanner_vs_ds160",
+        severity: "roja",
+        axis: "coherencia",
+        citation: "If an applicant for a B-1/B-2 visa fails to meet one or more of the above criteria, you must refuse the applicant under INA 214(b).",
+        titleEs: "La negativa anterior no aparece en el DS-160",
+        detailEs: "En el diagnóstico indicaste una negativa 214(b). Viajes anteriores debe declarar esa negativa.",
+        chapter: "viajes-anteriores",
+      }),
+    );
+  }
+  if (!scannerRefused && scanner.visaHistory && dsRefused) {
+    flags.push(
+      flag({
+        ruleId: "prior_denial_ds160_vs_scanner",
+        severity: "ambar",
+        axis: "coherencia",
+        citation: null,
+        titleEs: "El DS-160 declara una negativa que el diagnóstico no mencionó",
+        detailEs: "Revisa el historial consular para que el diagnóstico y el expediente digan lo mismo.",
+        chapter: "viajes-anteriores",
+      }),
+    );
+  }
+  if (dsRefused && antecedentesNo) {
+    flags.push(
+      flag({
+        ruleId: "prior_denial_chapters_mismatch",
+        severity: "roja",
+        axis: "coherencia",
+        citation: null,
+        titleEs: "Antecedentes no confirma la negativa",
+        detailEs: "Viajes anteriores declara una negativa y Antecedentes dice que no. Deben coincidir.",
+        chapter: "antecedentes",
+      }),
+    );
+  }
+  if (dsRefusedNo && antecedentesRefused) {
+    flags.push(
+      flag({
+        ruleId: "prior_denial_antecedentes_only",
+        severity: "roja",
+        axis: "coherencia",
+        citation: null,
+        titleEs: "Antecedentes declara una negativa que Viajes anteriores no tiene",
+        detailEs: "Las dos secciones del DS-160 deben declarar el mismo historial de negativas.",
+        chapter: "antecedentes",
+      }),
+    );
+  }
+
+  const scannerDays = scanner.durationDays;
+  const dsDays = asNumber(answers.stayLengthDays);
+  if (typeof scannerDays === "number" && dsDays !== null && Math.abs(scannerDays - dsDays) >= 7) {
+    flags.push(
+      flag({
+        ruleId: "stay_length_mismatch_scanner",
+        severity: "ambar",
+        axis: "plan_viaje",
+        citation: "The period projected for the visit must be consistent with the stated purpose of the trip.",
+        titleEs: "La duración del viaje no coincide con el diagnóstico",
+        detailEs: "El diagnóstico y el expediente indican duraciones distintas. El cónsul compara las fechas con lo que cuentas.",
+        chapter: "plan-viaje",
+      }),
+    );
+  }
+
+  return flags;
+}
+
+export function openRedFlags(flags: Array<{ severity: string; resolvedAt?: string | null; resolved_at?: string | null }>) {
+  return flags.filter((item) => item.severity === "roja" && !item.resolvedAt && !item.resolved_at);
+}
