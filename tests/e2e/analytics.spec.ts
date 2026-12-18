@@ -37,10 +37,6 @@ test("scanner answers never appear in captured analytics payloads", async ({ pag
   await page.goto("/escaner");
   await page.getByRole("button", { name: "Turismo", exact: true }).click();
   await page.evaluate(async () => {
-    const { captureClientEvent } = await import("/lib/analytics/client.ts").catch(() => ({
-      captureClientEvent: null,
-    }));
-    void captureClientEvent;
     await fetch("/ingest/capture/", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
