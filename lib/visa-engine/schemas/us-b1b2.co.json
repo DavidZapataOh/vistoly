@@ -1,0 +1,177 @@
+{
+  "visa": "us-b1b2",
+  "version": "2026.12.1",
+  "originPacks": ["co"],
+  "cards": [
+    {
+      "id": "trip_purpose",
+      "axis": "plan_viaje",
+      "promptEs": "¿Para qué viajas?",
+      "options": ["turismo", "familia", "negocios", "medico", "compras"],
+      "mapsTo": { "ds160": "TravelInfo.PurposeOfTrip" }
+    },
+    {
+      "id": "visa_history",
+      "axis": "coherencia",
+      "promptEs": "¿Ya tuviste visa americana?",
+      "options": ["nunca", "vigente", "vencida", "negada"],
+      "mapsTo": { "ds160": "PreviousVisa.Issued" }
+    },
+    {
+      "id": "employment",
+      "axis": "arraigo",
+      "promptEs": "¿A qué te dedicas hoy en Colombia?",
+      "options": ["empleado", "independiente", "negocio", "estudiante", "hogar", "sin_empleo"],
+      "mapsTo": { "ds160": "WorkEducation.PrimaryOccupation" }
+    },
+    {
+      "id": "tenure",
+      "axis": "arraigo",
+      "promptEs": "¿Hace cuánto estás en esa actividad?",
+      "options": ["menos_1", "1_a_3", "mas_3"],
+      "mapsTo": { "ds160": "WorkEducation.StartDate" },
+      "showIf": { "cardId": "employment", "in": ["empleado", "independiente", "negocio"] }
+    },
+    {
+      "id": "income_band",
+      "axis": "finanzas",
+      "promptEs": "¿En qué rango están tus ingresos mensuales?",
+      "options": ["bajo", "medio", "alto", "muy_alto"],
+      "mapsTo": { "ds160": "WorkEducation.MonthlyIncome" }
+    },
+    {
+      "id": "trip_payer",
+      "axis": "finanzas",
+      "promptEs": "¿Quién paga tu viaje?",
+      "options": ["Yo", "Mi empresa", "Un familiar", "Otra persona"],
+      "mapsTo": { "ds160": "TravelInfo.WhoIsPaying" },
+      "showIf": { "cardId": "trip_purpose", "in": ["turismo", "familia", "compras"] }
+    },
+    {
+      "id": "trip_days",
+      "axis": "plan_viaje",
+      "promptEs": "¿Cuántos días dura tu viaje?",
+      "options": ["7", "15", "30", "45", "60", "90", "120"],
+      "mapsTo": { "ds160": "TravelInfo.IntendedLengthOfStay" }
+    },
+    {
+      "id": "prior_travel",
+      "axis": "coherencia",
+      "promptEs": "¿Has viajado antes fuera de Colombia?",
+      "options": ["nunca", "latam", "eeuu", "otros"],
+      "mapsTo": { "ds160": "PreviousTravel.CountriesVisited" }
+    },
+    {
+      "id": "ties_home",
+      "axis": "arraigo",
+      "promptEs": "¿Qué te espera de vuelta en Colombia?",
+      "options": ["trabajo", "familia", "estudios", "negocio", "nada_claro"],
+      "mapsTo": { "ds160": "Family.RelativesInHomeCountry" }
+    },
+    {
+      "id": "lodging",
+      "axis": "plan_viaje",
+      "promptEs": "¿Dónde te vas a hospedar?",
+      "options": ["hotel", "familiar", "amigo", "aun_no"],
+      "mapsTo": { "ds160": "TravelInfo.AddressInUS" }
+    }
+  ],
+  "rules": [
+    {
+      "id": "income_vs_duration",
+      "severity": "roja",
+      "axis": "coherencia",
+      "when": "income_band == 'bajo' && trip_days > 30 && trip_payer == 'Yo'",
+      "consulQuestionEs": "¿Cómo cubres más de 30 días con esos ingresos?",
+      "source": "https://travel.state.gov (9 FAM 402.2)"
+    },
+    {
+      "id": "duration_excessive_tourism",
+      "severity": "ambar",
+      "axis": "plan_viaje",
+      "when": "trip_purpose == 'turismo' && trip_days > 90",
+      "consulQuestionEs": "¿Por qué un viaje de turismo dura más de tres meses?",
+      "source": "https://travel.state.gov (9 FAM 402.2-2)"
+    },
+    {
+      "id": "payer_other_low_income",
+      "severity": "ambar",
+      "axis": "finanzas",
+      "when": "trip_payer == 'Otra persona' && income_band == 'bajo'",
+      "consulQuestionEs": "¿Quién es esa persona y por qué paga su viaje?",
+      "source": "https://travel.state.gov (9 FAM 402.2)"
+    },
+    {
+      "id": "unemployed_long_trip",
+      "severity": "roja",
+      "axis": "arraigo",
+      "when": "employment == 'sin_empleo' && trip_days > 15",
+      "consulQuestionEs": "Si hoy no tiene empleo, ¿qué lo hace volver a Colombia?",
+      "source": "https://travel.state.gov (9 FAM 401.1-3(F))"
+    },
+    {
+      "id": "no_ties",
+      "severity": "roja",
+      "axis": "arraigo",
+      "when": "ties_home == 'nada_claro'",
+      "consulQuestionEs": "¿Qué lo obliga a regresar a Colombia al terminar el viaje?",
+      "source": "https://travel.state.gov (9 FAM 401.1-3(F))"
+    },
+    {
+      "id": "lodging_undefined",
+      "severity": "ambar",
+      "axis": "plan_viaje",
+      "when": "lodging == 'aun_no' && trip_days > 14",
+      "consulQuestionEs": "¿Dónde se va a quedar durante esos días?",
+      "source": "https://travel.state.gov (9 FAM 402.2)"
+    },
+    {
+      "id": "business_without_activity",
+      "severity": "roja",
+      "axis": "coherencia",
+      "when": "trip_purpose == 'negocios' && (employment == 'sin_empleo' || employment == 'hogar')",
+      "consulQuestionEs": "¿Qué actividad de negocios va a realizar si hoy no trabaja?",
+      "source": "https://travel.state.gov (9 FAM 402.2-2)"
+    },
+    {
+      "id": "medical_long_stay",
+      "severity": "ambar",
+      "axis": "plan_viaje",
+      "when": "trip_purpose == 'medico' && trip_days > 60",
+      "consulQuestionEs": "¿Qué tratamiento requiere una estadía de más de 60 días?",
+      "source": "https://travel.state.gov (9 FAM 402.2-3)"
+    },
+    {
+      "id": "denied_without_ties",
+      "severity": "roja",
+      "axis": "coherencia",
+      "when": "visa_history == 'negada' && ties_home == 'nada_claro'",
+      "consulQuestionEs": "Desde la última solicitud, ¿qué cambió en su situación en Colombia?",
+      "source": "https://travel.state.gov (9 FAM 401.1-3(F))"
+    },
+    {
+      "id": "student_high_income",
+      "severity": "ambar",
+      "axis": "finanzas",
+      "when": "employment == 'estudiante' && income_band == 'muy_alto'",
+      "consulQuestionEs": "Si es estudiante, ¿de dónde salen esos ingresos?",
+      "source": "https://travel.state.gov (9 FAM 402.2)"
+    },
+    {
+      "id": "family_visit_weak_ties",
+      "severity": "ambar",
+      "axis": "arraigo",
+      "when": "trip_purpose == 'familia' && ties_home == 'nada_claro'",
+      "consulQuestionEs": "Si visita familia allá, ¿quién lo espera de vuelta aquí?",
+      "source": "https://travel.state.gov (9 FAM 401.1-3(F))"
+    },
+    {
+      "id": "company_pays_unemployed",
+      "severity": "roja",
+      "axis": "finanzas",
+      "when": "trip_payer == 'Mi empresa' && employment == 'sin_empleo'",
+      "consulQuestionEs": "Si no trabaja, ¿qué empresa paga este viaje y por qué?",
+      "source": "https://travel.state.gov (9 FAM 402.2)"
+    }
+  ]
+}
