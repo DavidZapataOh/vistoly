@@ -1,0 +1,90 @@
+import { NextResponse } from "next/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { processWompiEvent } from "@/lib/payments/process-event";
+import { createSupabasePaymentStore } from "@/lib/payments/store";
+import { eventChecksum, wompiApiBase, type WompiEventPayload } from "@/lib/payments/wompi";
+import { captureServerEvent } from "@/lib/analytics/server";
+
+function authorized(request: Request): boolean {
+  const secret = process.env.CRON_SECRET;
+  if (!secret) return process.env.NODE_ENV !== "production";
+  const header = request.headers.get("authorization");
+  return header === `Bearer ${secret}`;
+}
+
+export async function GET(request: Request) {
+  if (!authorized(request)) {
+    return NextResponse.json({ error: "No autorizado" }, { status: 401 });
+  }
+
+  const privateKey = process.env.WOMPI_PRIVATE_KEY;
+  const eventsSecret = process.env.WOMPI_EVENTS_SECRET;
+  if (!privateKey || !eventsSecret) {
+    return NextResponse.json({ ok: true, skipped: true, reason: "wompi_unconfigured" });
+  }
+
+  try {
+    const admin = createAdminClient();
+    const { data: pending } = await admin
+      .from("orders")
+      .select("id, reference, amount_cop, status")
+      .eq("status", "pendiente")
+      .limit(50);
+
+    const store = createSupabasePaymentStore();
+    let closed = 0;
+
+    for (const order of pending ?? []) {
+      const response = await fetch(
+        `${wompiApiBase()}/transactions?reference=${encodeURIComponent(order.reference)}`,
+        { headers: { Authorization: `Bearer ${privateKey}` } },
+      );
+      if (!response.ok) continue;
+      const payload = (await response.json()) as {
+        data?: Array<{
+          id: string;
+          status: string;
+          amount_in_cents: number;
+          reference: string;
+        }>;
+      };
+      const transaction = payload.data?.[0];
+      if (!transaction) continue;
+
+      const event: WompiEventPayload = {
+        event: "transaction.updated",
+        data: { transaction },
+        timestamp: Math.floor(Date.now() / 1000),
+        signature: {
+          properties: ["transaction.id", "transaction.status", "transaction.amount_in_cents"],
+        },
+      };
+      event.signature = {
+        ...event.signature,
+        checksum: eventChecksum(event, eventsSecret),
+      };
+
+      const result = await processWompiEvent({
+        payload: event,
+        eventsSecret,
+        store,
+        captureSucceeded: async ({ orderId, groupId, amountCop }) => {
+          await captureServerEvent({
+            event: "payment_succeeded",
+            distinctId: groupId,
+            properties: { order_id: orderId, amount_cop: amountCop },
+          });
+        },
+      });
+      if (result.body.transition === "paid") closed += 1;
+    }
+
+    return NextResponse.json({ ok: true, checked: pending?.length ?? 0, closed });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    if (message.includes("Faltan NEXT_PUBLIC_SUPABASE") || message.includes("SERVICE_ROLE")) {
+      return NextResponse.json({ ok: true, skipped: true, reason: "supabase_unconfigured" });
+    }
+    return NextResponse.json({ error: "No se pudo conciliar" }, { status: 500 });
+  }
+}
