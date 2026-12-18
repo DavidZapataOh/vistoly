@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { buildDs160VerificationPdf } from "@/lib/ds160/pdf";
-import { generateDs160Pdf } from "@/lib/ds160/service";
+import { generateDs160Pdf, recordDs160FinalGenerated } from "@/lib/ds160/service";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isUuid } from "@/lib/vault/consent";
 import { requireUserId, unconfiguredResponse } from "@/lib/vault/session";
@@ -27,6 +27,7 @@ export async function GET(
     }
 
     const bytes = await buildDs160VerificationPdf({ pages: generated.pages });
+    await recordDs160FinalGenerated(admin, generated.application, travelerId);
     return new NextResponse(Buffer.from(bytes), {
       status: 200,
       headers: {

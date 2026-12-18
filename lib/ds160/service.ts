@@ -350,8 +350,7 @@ export async function saveCeacMeta(
   if (error) return { ok: false as const, status: 500, error: "No se pudo guardar" };
 
   await recordEvent(admin, access.application.id, "ceac_meta_saved", {
-    traveler_id: travelerId,
-    application_id_suffix: meta.applicationId.slice(-4).toUpperCase(),
+    saved: true,
   });
 
   return {
@@ -416,8 +415,16 @@ export async function generateDs160Pdf(admin: AdminClient, userId: string, trave
 
   const answers = await loadAnswers(admin, userId, travelerId, access.application);
   const pages = buildCeacPages(answers);
+  return { ok: true as const, pages, application: access.application, travelerId };
+}
+
+export async function recordDs160FinalGenerated(
+  admin: AdminClient,
+  application: ApplicationRecord,
+  travelerId: string,
+) {
   const generatedAt = new Date().toISOString();
-  const progress = progressRecord(access.application.ds160_progress);
+  const progress = progressRecord(application.ds160_progress);
   progress.ds160_final_generated_at = generatedAt;
 
   await admin
@@ -426,14 +433,14 @@ export async function generateDs160Pdf(admin: AdminClient, userId: string, trave
       ds160_progress: progress as Json,
       last_activity_at: generatedAt,
     })
-    .eq("id", access.application.id);
+    .eq("id", application.id);
 
-  await recordEvent(admin, access.application.id, "ds160_final_generated", {
+  await recordEvent(admin, application.id, "ds160_final_generated", {
     traveler_id: travelerId,
     generated_at: generatedAt,
   });
 
-  return { ok: true as const, pages, generatedAt };
+  return generatedAt;
 }
 
 export async function listPendingCheckoutTravelers(admin: AdminClient, groupId: string, userId?: string) {

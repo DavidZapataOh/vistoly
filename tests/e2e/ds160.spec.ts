@@ -114,6 +114,93 @@ test("ds160 unlocked copilot copies CEAC values and shows the honest preparer", 
   await assertNoHorizontalOverflow(page);
 });
 
+test("switching traveler clears CEAC credentials from the previous person", async ({ page }) => {
+  await page.route("**/api/ds160**", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname !== "/api/ds160") {
+      await route.fallback();
+      return;
+    }
+    const travelerId = url.searchParams.get("travelerId") ?? "titular-1";
+    const isMinor = travelerId === "minor-1";
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        unlocked: true,
+        status: "pagado",
+        activeTravelerId: travelerId,
+        travelers: [
+          {
+            travelerId: "titular-1",
+            role: "titular",
+            roleLabel: "Titular",
+            isMinor: false,
+            canReadAnswers: true,
+            status: "pagado",
+            name: "ANNA MARIA ERIKSSON",
+            short: "ANNA",
+            initials: "AE",
+          },
+          {
+            travelerId: "minor-1",
+            role: "acompanante",
+            roleLabel: "Hijo menor",
+            isMinor: true,
+            canReadAnswers: true,
+            status: "pagado",
+            name: "LUCIA ERIKSSON",
+            short: "LUCIA",
+            initials: "LE",
+          },
+        ],
+        pages: [
+          {
+            id: "personal-1",
+            titleEn: "Personal Information 1",
+            titleEs: "Información personal 1",
+            fields: [
+              {
+                id: "surnames",
+                ceacPageId: "personal-1",
+                ceacLabelEn: "Surnames",
+                helperEs: "Cópialos exactamente como aparecen en el pasaporte.",
+                valueEn: isMinor ? "LUCIA" : "ERIKSSON",
+                copiedHintEs: "Copia este valor exactamente en CEAC.",
+              },
+            ],
+          },
+        ],
+        openRedFlags: 0,
+        missingRequired: 0,
+        signed: false,
+        canSign: true,
+        pdfGenerated: false,
+        ceacMeta: isMinor
+          ? null
+          : {
+              applicationId: "AA00TITULAR1",
+              securityQuestion: "CITY",
+              securityAnswer: "BOGOTA",
+            },
+      }),
+    });
+  });
+
+  await page.goto("/ds160?viajero=titular-1");
+  await expect(page.getByLabel("Application ID")).toHaveValue("AA00TITULAR1");
+  await expect(page.getByLabel("Pregunta de seguridad")).toHaveValue("CITY");
+  await expect(page.getByLabel("Respuesta de seguridad")).toHaveValue("BOGOTA");
+
+  await page.getByRole("button", { name: /LUCIA/ }).click();
+  await expect(page).toHaveURL(/viajero=minor-1/);
+  await expect(page.getByLabel("Application ID")).toHaveValue("");
+  await expect(page.getByLabel("Pregunta de seguridad")).toHaveValue("");
+  await expect(page.getByLabel("Respuesta de seguridad")).toHaveValue("");
+  await assertBannedCopyAbsent(page);
+  await assertNoHorizontalOverflow(page);
+});
+
 test("checkout shows the withdrawal notice and the dossier gate", async ({ page }) => {
   await page.route("**/api/checkout", async (route) => {
     if (route.request().method() === "GET") {

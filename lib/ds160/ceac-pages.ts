@@ -89,7 +89,7 @@ const SCHEMA_PAGE_TO_CEAC: Record<string, CeacPageId> = {
   "security-5": "security",
 };
 
-const CEAC_OPTION_EN: Record<string, Record<string, string>> = {
+export const CEAC_OPTION_EN: Record<string, Record<string, string>> = {
   sex: { M: "MALE", F: "FEMALE", X: "X" },
   maritalStatus: {
     single: "SINGLE",
@@ -100,17 +100,38 @@ const CEAC_OPTION_EN: Record<string, Record<string, string>> = {
     separated: "LEGALLY SEPARATED",
   },
   tripPurpose: {
-    tourism: "TOURISM",
-    business: "BUSINESS",
-    visit: "VISIT",
-    study: "STUDY",
-    other: "OTHER",
+    tourism: "TEMP. BUSINESS PLEASURE VISITOR (B) - TOURISM/MEDICAL TREATMENT (B2)",
+    family: "TEMP. BUSINESS PLEASURE VISITOR (B) - TOURISM/MEDICAL TREATMENT (B2)",
+    shopping_med: "TEMP. BUSINESS PLEASURE VISITOR (B) - TOURISM/MEDICAL TREATMENT (B2)",
+    business: "TEMP. BUSINESS PLEASURE VISITOR (B) - BUSINESS & TOURISM (B1/B2)",
   },
   payer: {
     self: "SELF",
-    family: "OTHER PERSON",
+    family_co: "OTHER PERSON",
+    host_us: "OTHER PERSON",
     employer: "PRESENT EMPLOYER",
+    other: "OTHER PERSON",
+  },
+  companionRelationship: {
+    spouse: "SPOUSE",
+    child: "CHILD",
+    parent: "PARENT",
+    relative: "OTHER RELATIVE",
+    friend: "FRIEND",
     other: "OTHER",
+  },
+  usContactRelationship: {
+    relative: "RELATIVE",
+    friend: "FRIEND",
+    employer: "EMPLOYER",
+    hotel: "OTHER",
+    other: "OTHER",
+  },
+  relativeStatus: {
+    citizen: "U.S. CITIZEN",
+    lpr: "U.S. LEGAL PERMANENT RESIDENT",
+    nonimmigrant: "NONIMMIGRANT",
+    other: "OTHER/I DON'T KNOW",
   },
   occupation: {
     employed: "EMPLOYED",
@@ -143,6 +164,9 @@ function optionEnglish(field: Ds160Field, raw: string): string | null {
 export function ceacValueForField(field: Ds160Field, answers: Ds160Answers): string {
   const raw = answers[field.id];
   if (raw === null || raw === undefined) return "";
+  if (field.type === "email" && typeof raw === "string") {
+    return raw.trim().toUpperCase();
+  }
   if (typeof raw === "string") {
     const option = optionEnglish(field, raw);
     if (option) return option;

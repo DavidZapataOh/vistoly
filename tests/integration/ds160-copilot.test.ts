@@ -152,6 +152,9 @@ describe("DS-160 copilot APIs", () => {
     );
     expect(meta?.applicationId).toBe("AA00BBBB12");
     expect(meta?.securityAnswer).toBe("BOGOTA");
+    const savedEvent = memory.tables.event_logs.find((row) => row.type === "ceac_meta_saved");
+    expect(savedEvent?.payload_min).toEqual({ saved: true });
+    expect(JSON.stringify(savedEvent?.payload_min)).not.toMatch(/BB12|AA00|BOGOTA/);
   });
 
   it("blocks signing while a red flag is open and signs after payment when clear", async () => {

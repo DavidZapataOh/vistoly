@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  CEAC_OPTION_EN,
   CEAC_PAGE_IDS,
   PREPARER_ASSISTED_QUESTION,
   PREPARER_ORGANIZATION,
   PREPARER_RELATIONSHIP,
   buildCeacPages,
+  ceacValueForField,
 } from "@/lib/ds160/ceac-pages";
+import { US_B1B2_DS160_SCHEMA } from "@/lib/visa-engine/ds160/schema";
 import { completeDs160Answers } from "../../helpers/complete-ds160";
 
 describe("CEAC page mapping", () => {
@@ -46,5 +49,59 @@ describe("CEAC page mapping", () => {
     expect(organization?.valueEn).toBe(PREPARER_ORGANIZATION);
     expect(relationship?.valueEn).toBe(PREPARER_RELATIONSHIP);
     expect(sign?.fields.some((field) => field.valueEn === "NO" && field.id === "preparerAssisted")).toBe(false);
+  });
+
+  it("preserves @ in email CEAC values", () => {
+    const emailField = US_B1B2_DS160_SCHEMA.fields.find((field) => field.id === "email");
+    const contactEmailField = US_B1B2_DS160_SCHEMA.fields.find((field) => field.id === "usContactEmail");
+    expect(emailField).toBeTruthy();
+    expect(contactEmailField).toBeTruthy();
+    expect(ceacValueForField(emailField!, { email: "ana.perez@example.com" })).toBe("ANA.PEREZ@EXAMPLE.COM");
+    expect(ceacValueForField(contactEmailField!, { usContactEmail: "host+visa@example.com" })).toBe(
+      "HOST+VISA@EXAMPLE.COM",
+    );
+
+    const pages = buildCeacPages(
+      completeDs160Answers({
+        email: "ana.perez@example.com",
+        usContactEmail: "host+visa@example.com",
+      }),
+    );
+    const email = pages.flatMap((page) => page.fields).find((field) => field.id === "email");
+    const contactEmail = pages.flatMap((page) => page.fields).find((field) => field.id === "usContactEmail");
+    expect(email?.valueEn).toBe("ANA.PEREZ@EXAMPLE.COM");
+    expect(contactEmail?.valueEn).toBe("HOST+VISA@EXAMPLE.COM");
+  });
+
+  it("maps every select option to an explicit CEAC English value", () => {
+    const selectFields = US_B1B2_DS160_SCHEMA.fields.filter((field) => field.type === "select");
+    expect(selectFields.length).toBeGreaterThan(0);
+
+    for (const field of selectFields) {
+      const mapping = CEAC_OPTION_EN[field.id];
+      expect(mapping, `${field.id} is missing a CEAC option map`).toBeTruthy();
+      for (const option of field.options ?? []) {
+        const mapped = mapping?.[option.value];
+        expect(mapped, `${field.id}:${option.value} leaked an internal code`).toBeTruthy();
+        expect(mapped).not.toMatch(/_/);
+        if (option.value !== option.value.toUpperCase() || option.value.includes("_")) {
+          expect(mapped).not.toBe(option.value);
+        }
+        expect(ceacValueForField(field, { [field.id]: option.value })).toBe(mapped);
+      }
+    }
+
+    expect(ceacValueForField(selectFields.find((field) => field.id === "payer")!, { payer: "family_co" })).toBe(
+      "OTHER PERSON",
+    );
+    expect(ceacValueForField(selectFields.find((field) => field.id === "payer")!, { payer: "host_us" })).toBe(
+      "OTHER PERSON",
+    );
+    expect(ceacValueForField(selectFields.find((field) => field.id === "tripPurpose")!, { tripPurpose: "family" })).toBe(
+      "TEMP. BUSINESS PLEASURE VISITOR (B) - TOURISM/MEDICAL TREATMENT (B2)",
+    );
+    expect(
+      ceacValueForField(selectFields.find((field) => field.id === "tripPurpose")!, { tripPurpose: "shopping_med" }),
+    ).toBe("TEMP. BUSINESS PLEASURE VISITOR (B) - TOURISM/MEDICAL TREATMENT (B2)");
   });
 });

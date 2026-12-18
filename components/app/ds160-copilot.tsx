@@ -95,11 +95,11 @@ export function Ds160Copilot() {
         if (!cancelled) {
           setPayload(data);
           setPageIndex(0);
-          if (data.unlocked && data.ceacMeta) {
-            setApplicationId(data.ceacMeta.applicationId);
-            setSecurityQuestion(data.ceacMeta.securityQuestion);
-            setSecurityAnswer(data.ceacMeta.securityAnswer);
-          }
+          setApplicationId(data.unlocked ? (data.ceacMeta?.applicationId ?? "") : "");
+          setSecurityQuestion(data.unlocked ? (data.ceacMeta?.securityQuestion ?? "") : "");
+          setSecurityAnswer(data.unlocked ? (data.ceacMeta?.securityAnswer ?? "") : "");
+          setMetaNote(null);
+          setActionNote(null);
         }
       } catch {
         if (!cancelled) setSessionNote("Cuando el expediente esté pagado, aquí copiarás el DS-160 campo por campo.");
