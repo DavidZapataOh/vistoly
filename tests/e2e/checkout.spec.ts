@@ -17,6 +17,8 @@ test("checkout shows the price breakdown without console errors", async ({ page 
   await page.goto("/checkout");
   await expect(page.getByRole("heading", { name: "Tu pago a Vistoly" })).toBeVisible();
   await expect(page.getByText("Total a Vistoly")).toBeVisible();
+  await expect(page.getByText(/derecho de retracto dentro de los 5 días hábiles/)).toBeVisible();
+  await expect(page.getByText(/USD 185/)).toBeVisible();
   await expect(page.getByRole("checkbox", { name: /Autorizo a Vistoly/ })).not.toBeChecked();
   await expect(page.getByRole("button", { name: "Pagar con Wompi" })).toBeEnabled();
   expect(checkoutCalls).toEqual([]);

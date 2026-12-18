@@ -23,8 +23,12 @@ export type ApplicationRecord = {
   ds160_progress: Json;
   axis_words: Json | null;
   status: ApplicationStatus;
+  ceac_app_id_enc: string | null;
   last_activity_at: string;
 };
+
+const APPLICATION_SELECT =
+  "id, traveler_id, group_id, schema_id, schema_version, answers_enc, ds160_enc, ds160_progress, axis_words, status, ceac_app_id_enc, last_activity_at";
 
 export async function ensureVisaSchema(admin: AdminClient) {
   await admin.from("visa_schemas").upsert(
@@ -87,9 +91,7 @@ export async function ensureApplication(
 ): Promise<ApplicationRecord> {
   const { data: existing } = await admin
     .from("applications")
-    .select(
-      "id, traveler_id, group_id, schema_id, schema_version, answers_enc, ds160_enc, ds160_progress, axis_words, status, last_activity_at",
-    )
+    .select(APPLICATION_SELECT)
     .eq("traveler_id", travelerId)
     .eq("group_id", groupId)
     .order("created_at", { ascending: false })
@@ -105,9 +107,7 @@ export async function ensureApplication(
       schema_id: US_B1B2_CO_SCHEMA.visa,
       schema_version: US_B1B2_CO_SCHEMA.version,
     })
-    .select(
-      "id, traveler_id, group_id, schema_id, schema_version, answers_enc, ds160_enc, ds160_progress, axis_words, status, last_activity_at",
-    )
+    .select(APPLICATION_SELECT)
     .single();
   if (created.error || !created.data) throw new Error("application_insert_failed");
   return created.data as ApplicationRecord;
