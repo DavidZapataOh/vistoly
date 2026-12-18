@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { listPendingCheckoutTravelers } from "@/lib/ds160/service";
 import { loadCheckoutState } from "@/lib/payments/checkout-state";
+import { quoteMembersForGroup } from "@/lib/payments/group-members";
 import { amountDueNowCop, buildGroupQuote } from "@/lib/payments/orders";
 import { integritySignature, wompiConfigured } from "@/lib/payments/wompi";
 import type { PaymentIntent } from "@/lib/payments/types";
@@ -28,19 +29,19 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  let body: Record<string, unknown> = {};
-  try {
-    body = (await request.json()) as Record<string, unknown>;
-  } catch {
-    body = {};
-  }
-
   try {
     const supabase = await createClient();
     const { data: claimsData, error: claimsError } = await supabase.auth.getClaims();
     const userId = claimsData?.claims?.sub;
     if (claimsError || !userId) {
       return NextResponse.json({ error: "Sesión requerida" }, { status: 401 });
+    }
+
+    let body: Record<string, unknown> = {};
+    try {
+      body = (await request.json()) as Record<string, unknown>;
+    } catch {
+      body = {};
     }
 
     const admin = createAdminClient();
@@ -84,9 +85,10 @@ export async function POST(request: Request) {
     }
 
     const people = Math.max(1, members.length);
+    const quoteMembers = await quoteMembersForGroup(admin, groupId);
     const quote = buildGroupQuote({
       groupId,
-      members: Array.from({ length: people }, () => ({ isSecondAttempt: false })),
+      members: quoteMembers.length > 0 ? quoteMembers : Array.from({ length: people }, () => ({ isSecondAttempt: false })),
       includeRadar: body.includeRadar === true,
       clientAmountCop: body.amountCop ?? body.amount ?? body.total,
     });
@@ -108,6 +110,33 @@ export async function POST(request: Request) {
 
     if (orderError || !order) {
       return NextResponse.json({ error: "No se pudo crear el pedido" }, { status: 500 });
+    }
+
+    // AE6: a verified free second attempt has COP 0 service fee. Mark the order
+    // paid without Wompi so /ds160 unlocks. The consular fee stays separate.
+    if (amountCop === 0) {
+      const { error: paidError } = await admin.rpc("mark_order_paid", {
+        p_order_id: order.id,
+        p_wompi_tx_id: `free_second_attempt_${order.id}`,
+        p_amount_in_cents: 0,
+        p_raw_event_id: `free_second_attempt_${order.id}`,
+      });
+      if (paidError) {
+        return NextResponse.json({ error: "No se pudo activar el segundo intento" }, { status: 500 });
+      }
+      return NextResponse.json({
+        orderId: order.id,
+        reference: order.reference,
+        amountInCents: 0,
+        currency: "COP",
+        integritySignature: "",
+        publicKey: null,
+        sandboxReady: false,
+        quote,
+        paid: true,
+        skipWompi: true,
+        redirectTo: "/ds160",
+      });
     }
 
     const amountInCents = order.amount_cop * 100;

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { PersonalConsentField } from "@/components/app/personal-consent-field";
 import { quoteFromPeopleCount } from "@/lib/payments/pricing";
@@ -37,6 +38,7 @@ function wompiCheckoutUrl(intent: CheckoutResponse): string | null {
 }
 
 export function CheckoutPanel() {
+  const router = useRouter();
   const snapshot = useSyncExternalStore(
     subscribeDraft,
     () => draftSnapshot(window.localStorage),
@@ -46,7 +48,7 @@ export function CheckoutPanel() {
   const needsConsent = draft.personalConsent !== true;
   const [accepted, setAccepted] = useState(false);
   const [consentError, setConsentError] = useState<string | null>(null);
-  const [quote] = useState<PriceQuote>(() => quoteFromPeopleCount({ groupId: "local", people: 1 }));
+  const [quote, setQuote] = useState<PriceQuote>(() => quoteFromPeopleCount({ groupId: "local", people: 1 }));
   const [status, setStatus] = useState<string | null>(null);
   const [paying, setPaying] = useState(false);
   const [dossierBlocked, setDossierBlocked] = useState(false);
@@ -64,11 +66,13 @@ export function CheckoutPanel() {
           ready?: boolean;
           paid?: boolean;
           withdrawalEligible?: boolean;
+          quote?: PriceQuote;
         };
         if (cancelled) return;
         if (state.ready === false) setDossierBlocked(true);
         setPaid(state.paid === true);
         setWithdrawalEligible(state.withdrawalEligible === true);
+        if (state.quote) setQuote(state.quote);
       } catch {
         // Keep the public price breakdown when checkout state is unavailable.
       }
@@ -122,7 +126,15 @@ export function CheckoutPanel() {
         );
         return;
       }
-      const payload = (await response.json()) as CheckoutResponse;
+      const payload = (await response.json()) as CheckoutResponse & {
+        skipWompi?: boolean;
+        redirectTo?: string;
+        paid?: boolean;
+      };
+      if (payload.skipWompi || payload.amountInCents === 0) {
+        router.push(payload.redirectTo || "/ds160");
+        return;
+      }
       const checkoutUrl = wompiCheckoutUrl(payload);
       if (!checkoutUrl) {
         setStatus("El checkout queda listo en sandbox cuando estén las llaves de Wompi. El monto siempre lo calcula el servidor.");
@@ -243,7 +255,13 @@ export function CheckoutPanel() {
           disabled={paying}
           className="mt-6 inline-flex min-h-[52px] w-full items-center justify-center rounded-[12px] bg-petroleo px-5 text-[16px] font-semibold text-papel disabled:opacity-50"
         >
-          {paying ? "Abriendo el pago…" : "Pagar con Wompi"}
+          {paying
+            ? quote.serviceTotalCop === 0
+              ? "Activando el segundo intento…"
+              : "Abriendo el pago…"
+            : quote.serviceTotalCop === 0
+              ? "Continuar al DS-160"
+              : "Pagar con Wompi"}
         </button>
       )}
     </section>

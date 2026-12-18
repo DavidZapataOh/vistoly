@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { AccountForm } from "@/components/app/account-form";
+import { OutcomePanel } from "@/components/app/outcome-panel";
 import { VaultPrivacyPanel } from "@/components/app/vault-privacy-panel";
 import { Logo } from "@/components/marketing/shared";
 import { isAnonymousSession, isPermanentAccount, sessionUserId } from "@/lib/auth/account-session";
@@ -77,6 +78,7 @@ export default async function CuentaPage({
             <p className="mt-3 max-w-[42ch] text-[17px] leading-relaxed text-tinta-2">
               Revisa tu bóveda, descarga tus datos o elimina la cuenta cuando lo decidas.
             </p>
+            <OutcomePanel />
             <VaultPrivacyPanel />
           </>
         ) : (

@@ -40,6 +40,8 @@ export function createMemoryAdmin(seed?: {
     event_logs: [],
     orders: [],
     payments: [],
+    message_log: [],
+    revenue_ledger: [],
   };
   const storage = new Map<string, Buffer>();
   const authState = { deleted: false, banned: false };
@@ -62,6 +64,9 @@ export function createMemoryAdmin(seed?: {
         ds160_enc: null,
         ceac_app_id_enc: null,
         axis_words: null,
+        is_second_attempt: false,
+        previous_application_id: null,
+        interview_reported_at: null,
         ...item,
       };
     }
@@ -230,7 +235,46 @@ export function createMemoryAdmin(seed?: {
     return builder;
   }
 
-  async function rpc(fn: string, args: Record<string, string>) {
+  async function rpc(fn: string, args: Record<string, string | number>) {
+    if (fn === "mark_order_paid") {
+      const order = (tables.orders ?? []).find((row) => row.id === args.p_order_id);
+      if (!order) return { data: null, error: { message: "pedido no encontrado" } };
+      if (order.status === "pagado") return { data: "already_paid", error: null };
+      if (order.status !== "pendiente") return { data: order.status, error: null };
+      order.status = "pagado";
+      tables.payments = [
+        ...(tables.payments ?? []),
+        {
+          id: crypto.randomUUID(),
+          order_id: order.id,
+          wompi_tx_id: String(args.p_wompi_tx_id ?? ""),
+          status: "APPROVED",
+          amount_in_cents: Number(args.p_amount_in_cents ?? 0),
+          raw_event_id: String(args.p_raw_event_id ?? ""),
+          created_at: new Date().toISOString(),
+        },
+      ];
+      tables.applications = (tables.applications ?? []).map((row) =>
+        row.group_id === order.group_id &&
+        (row.status === "escaner" || row.status === "expediente" || row.status === "ds160_listo")
+          ? { ...row, status: "pagado" }
+          : row,
+      );
+      const already = (tables.revenue_ledger ?? []).some((row) => row.order_id === order.id);
+      if (!already) {
+        tables.revenue_ledger = [
+          ...(tables.revenue_ledger ?? []),
+          {
+            id: crypto.randomUUID(),
+            order_id: order.id,
+            amount_cop: Number(order.amount_cop ?? 0),
+            recorded_at: new Date().toISOString(),
+            fiscal_year: new Date().getFullYear(),
+          },
+        ];
+      }
+      return { data: "paid", error: null };
+    }
     if (fn !== "transition_application_status") {
       return { data: null, error: { message: `unknown_rpc_${fn}` } };
     }
@@ -243,7 +287,12 @@ export function createMemoryAdmin(seed?: {
       (args.p_from === "escaner" && (args.p_to === "expediente" || args.p_to === "pagado")) ||
       (args.p_from === "expediente" && (args.p_to === "ds160_listo" || args.p_to === "pagado")) ||
       (args.p_from === "ds160_listo" && args.p_to === "pagado") ||
-      (args.p_from === "pagado" && args.p_to === "firmado");
+      (args.p_from === "pagado" && args.p_to === "firmado") ||
+      (args.p_from === "firmado" &&
+        (args.p_to === "entrevista" || args.p_to === "aprobada" || args.p_to === "negada_214b")) ||
+      (args.p_from === "entrevista" && (args.p_to === "aprobada" || args.p_to === "negada_214b")) ||
+      (args.p_from === "negada_214b" && args.p_to === "segundo_intento") ||
+      (args.p_from === "segundo_intento" && args.p_to === "expediente");
     if (!allowed) return { data: null, error: { message: "status transition is not allowed" } };
     const next = {
       ...application,

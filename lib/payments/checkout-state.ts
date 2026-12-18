@@ -2,8 +2,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/db/types";
 import { listPendingCheckoutTravelers } from "@/lib/ds160/service";
 import { isWithinBusinessDays } from "@/lib/payments/business-days";
+import { quoteMembersForGroup } from "@/lib/payments/group-members";
 import { amountDueNowCop, buildGroupQuote } from "@/lib/payments/orders";
-import { quoteFromPeopleCount } from "@/lib/payments/pricing";
 
 type AdminClient = SupabaseClient<Database>;
 
@@ -113,7 +113,11 @@ export async function loadCheckoutState(admin: AdminClient, userId: string, grou
     }
   }
 
-  const quote = quoteFromPeopleCount({ groupId: resolvedGroupId, people });
+  const quoteMembers = await quoteMembersForGroup(admin, resolvedGroupId);
+  const quote = buildGroupQuote({
+    groupId: resolvedGroupId,
+    members: quoteMembers.length > 0 ? quoteMembers : Array.from({ length: people }, () => ({ isSecondAttempt: false })),
+  });
   return {
     groupId: resolvedGroupId,
     ready: pendingTravelers.length === 0 && Boolean(members && members.length > 0),
@@ -123,13 +127,8 @@ export async function loadCheckoutState(admin: AdminClient, userId: string, grou
     withdrawalEligible,
     withdrawalReason,
     quote,
-    amountDueNowCop: amountDueNowCop(
-      buildGroupQuote({
-        groupId: resolvedGroupId,
-        members: Array.from({ length: people }, () => ({ isSecondAttempt: false })),
-      }),
-      "ds160",
-    ),
+    amountDueNowCop: amountDueNowCop(quote, "ds160"),
+    freeSecondAttempt: quote.serviceTotalCop === 0 && quote.secondAttempt,
   };
 }
 

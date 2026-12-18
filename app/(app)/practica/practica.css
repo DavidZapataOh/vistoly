@@ -1,0 +1,109 @@
+@import "../expediente/expediente.css";
+
+.pr-modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 0 0 20px;
+}
+
+.pr-mode {
+  min-height: 48px;
+  border-radius: var(--ex-r-pill);
+  border: 1px solid var(--ex-linea);
+  background: var(--ex-blanco);
+  color: var(--ex-tinta);
+  font-size: 15px;
+  font-weight: 600;
+  padding: 10px 14px;
+}
+
+.pr-mode[aria-pressed="true"] {
+  background: var(--ex-petroleo);
+  border-color: var(--ex-petroleo);
+  color: var(--ex-blanco);
+}
+
+.pr-card {
+  background: var(--ex-blanco);
+  border: 1px solid var(--ex-linea);
+  border-radius: var(--ex-r-card);
+  padding: 22px;
+}
+
+.pr-card h2 {
+  font-family: var(--font-display);
+  font-size: 26px;
+  line-height: 1.2;
+  margin: 0 0 10px;
+}
+
+.pr-why {
+  color: var(--ex-tinta-2);
+  font-size: 15px;
+  line-height: 1.45;
+  margin: 0 0 16px;
+}
+
+.pr-card textarea {
+  width: 100%;
+  min-height: 120px;
+  border: 1px solid var(--ex-linea-fuerte);
+  border-radius: var(--ex-r-md);
+  padding: 12px 14px;
+  font-size: 16px;
+  resize: vertical;
+  background: var(--ex-papel);
+  color: var(--ex-tinta);
+}
+
+.pr-verdict {
+  margin-top: 14px;
+  border-radius: var(--ex-r-md);
+  padding: 12px 14px;
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.pr-verdict.clara {
+  background: var(--ex-exito-bg);
+  color: var(--ex-exito);
+}
+
+.pr-verdict.dudas {
+  background: var(--ex-alerta-bg);
+  color: var(--ex-alerta);
+}
+
+.pr-cue {
+  margin-top: 14px;
+  background: var(--ex-petroleo-50);
+  border-radius: var(--ex-r-md);
+  padding: 12px 14px;
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.pr-nav {
+  display: flex;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.pr-nav button {
+  flex: 1;
+  min-height: 48px;
+}
+
+.pr-empty {
+  background: var(--ex-blanco);
+  border: 1px solid var(--ex-linea);
+  border-radius: var(--ex-r-card);
+  padding: 22px;
+}
+
+@media (max-width: 640px) {
+  .pr-modes {
+    grid-template-columns: 1fr;
+  }
+}
