@@ -1,0 +1,206 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { ExpedienteShell, formatCop } from "@/components/app/expediente-shell";
+import { clientChapters, clientFieldsForChapter, clientProgress } from "@/lib/expediente/client-schema";
+import type { Ds160Answers } from "@/lib/visa-engine/ds160/types";
+import "@/app/(app)/expediente/expediente.css";
+
+type Flag = {
+  id: string;
+  titleEs: string;
+  detailEs: string;
+  citation: string | null;
+  chapter: string;
+  severity: string;
+};
+
+type ReviewState = {
+  status: string;
+  unlocked: boolean;
+  missing: Array<{ id: string; chapter: string; labelEs: string }>;
+  flags: Flag[];
+  blockers?: { missing: Array<{ id: string; chapter: string; labelEs: string }>; flags: Flag[] };
+};
+
+export function ExpedienteReview() {
+  const chapters = clientChapters();
+  const [answers, setAnswers] = useState<Ds160Answers>({});
+  const [travelerId, setTravelerId] = useState<string | null>(null);
+  const [flags, setFlags] = useState<Flag[]>([]);
+  const [missing, setMissing] = useState<Array<{ id: string; chapter: string; labelEs: string }>>([]);
+  const [status, setStatus] = useState("expediente");
+  const [unlocked, setUnlocked] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const [price, setPrice] = useState(199000);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      try {
+        const response = await fetch("/api/expediente");
+        if (!response.ok) {
+          if (!cancelled) setNote("Inicia sesión para validar tu expediente.");
+          return;
+        }
+        const data = (await response.json()) as {
+          activeTravelerId: string | null;
+          active: { answers: Ds160Answers | null; flags: Flag[]; status: string } | null;
+          pricing?: { serviceTotalCop: number };
+        };
+        if (cancelled) return;
+        setTravelerId(data.activeTravelerId);
+        setAnswers(data.active?.answers ?? {});
+        setFlags(data.active?.flags ?? []);
+        setStatus(data.active?.status ?? "expediente");
+        if (data.pricing?.serviceTotalCop) setPrice(data.pricing.serviceTotalCop);
+      } catch {
+        if (!cancelled) setNote("Inicia sesión para validar tu expediente.");
+      }
+    }
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const progress = clientProgress(answers);
+
+  async function validate() {
+    if (!travelerId) {
+      setMissing(
+        chapters.flatMap((chapter) =>
+          clientFieldsForChapter(chapter.id, answers)
+            .filter((field) => field.required && (answers[field.id] === undefined || answers[field.id] === "" || answers[field.id] === false))
+            .map((field) => ({ id: field.id, chapter: field.chapter, labelEs: field.labelEs })),
+        ),
+      );
+      setNote("Faltan campos obligatorios. Complétalos antes de marcar el DS-160 como listo.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const response = await fetch(`/api/expediente/${travelerId}/review`, { method: "POST" });
+      const data = (await response.json()) as ReviewState & { error?: string };
+      if (!response.ok) {
+        setNote(data.error ?? "No se pudo validar el expediente.");
+        return;
+      }
+      setStatus(data.status);
+      setUnlocked(data.unlocked);
+      setMissing(data.missing ?? []);
+      setFlags(data.flags ?? []);
+      setNote(
+        data.unlocked
+          ? "Tu DS-160 quedó listo. El siguiente paso es el pago del servicio."
+          : "Todavía hay campos o puntos abiertos. Corrígelos para desbloquear ds160_listo.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <ExpedienteShell badge="Expediente · Revisión" progress={90}>
+      <main className="ex-wrap-wide">
+        <h1 className="ex-title">Revisa tu expediente antes de seguir</h1>
+        <p className="ex-subtitle">Estos son los datos que pasarán al DS-160. Corrige lo que haga falta desde cada sección.</p>
+
+        <div className="ex-app-grid">
+          <div>
+            {chapters.map((chapter) => {
+              const count = progress.chapters[chapter.id] ?? { done: 0, total: 0 };
+              const complete = count.total > 0 && count.done === count.total;
+              const chapterMissing = missing.filter((item) => item.chapter === chapter.id);
+              return (
+                <section key={chapter.id} className="ex-panel ex-summary">
+                  <div className="ex-summary-head">
+                    <h2 className="ex-summary-title">
+                      {chapter.labelEs}{" "}
+                      <span className={`ex-status-pill ${complete ? "done" : "review"}`}>
+                        {complete ? "Completo" : `${count.done}/${count.total}`}
+                      </span>
+                    </h2>
+                    <Link href={`/expediente/${chapter.id}`} className="ex-edit-link">
+                      Editar
+                    </Link>
+                  </div>
+                  {chapterMissing.length > 0 ? (
+                    <ul className="ex-kv">
+                      {chapterMissing.map((item) => (
+                        <li key={item.id} className="ex-kv-row">
+                          <Link href={`/expediente/${chapter.id}`}>{item.labelEs}</Link>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </section>
+              );
+            })}
+          </div>
+
+          <aside className="ex-side">
+            <div className="ex-panel ex-flags">
+              <div className="ex-flags-head">
+                <h2 className="ex-side-title" style={{ margin: 0 }}>
+                  Revisión de coherencia
+                </h2>
+                <span className={`ex-status-pill ${flags.length ? "review" : "done"}`}>
+                  {flags.length ? `${flags.length} abierto${flags.length === 1 ? "" : "s"}` : "Sin pendientes"}
+                </span>
+              </div>
+              {flags.map((flag) => (
+                <div key={flag.id} className="ex-flag">
+                  <p className="ex-flag-q">{flag.titleEs}</p>
+                  <p className="ex-flag-text">{flag.detailEs}</p>
+                  {flag.citation ? (
+                    <p className="ex-flag-source">
+                      <strong>Fuente oficial:</strong> {flag.citation}
+                    </p>
+                  ) : null}
+                  <Link href={`/expediente/${flag.chapter}`} className="ex-edit-link">
+                    Corregir en la sección
+                  </Link>
+                </div>
+              ))}
+            </div>
+
+            <div className="ex-panel ex-pay-card">
+              <h2 className="ex-pay-title">Cuando todo esté en orden, desbloqueas el pago</h2>
+              <p className="ex-pay-text">Pagas solo cuando tu DS-160 está listo. Después te guiamos para copiarlo en la página oficial.</p>
+              <div className="ex-price-box">
+                <div className="ex-price-line total">
+                  <span>Servicio Vistoly</span>
+                  <span className="amt">{formatCop(price)}</span>
+                </div>
+                <p className="ex-fee-note">
+                  Tasa consular aparte · <span className="ex-mono">USD 185</span>. La pagas directo en el portal oficial.
+                </p>
+              </div>
+              <button type="button" className="ex-btn-primary" onClick={() => void validate()} disabled={busy}>
+                Validar expediente
+              </button>
+              {unlocked || status === "ds160_listo" ? (
+                <p className="ex-pay-block ok">ds160_listo desbloqueado. Ya puedes pasar al pago.</p>
+              ) : (
+                <p className="ex-pay-block">
+                  {missing.length > 0
+                    ? `Faltan ${missing.length} campos obligatorios.`
+                    : "Valida el expediente para ver si ya puede quedar listo."}
+                </p>
+              )}
+              {note ? <p className="ex-pay-text">{note}</p> : null}
+              {unlocked ? (
+                <Link href="/checkout" className="ex-btn-primary" style={{ marginTop: 12 }}>
+                  Ir a pagar · {formatCop(price)}
+                </Link>
+              ) : null}
+            </div>
+          </aside>
+        </div>
+      </main>
+    </ExpedienteShell>
+  );
+}

@@ -32,8 +32,10 @@ export function createMemoryAdmin(seed?: {
     travelers: seed?.travelers ? [...seed.travelers] : [],
     travel_groups: [],
     group_members: [],
+    visa_schemas: [],
     vault_documents: seed?.documents ? [...seed.documents] : [],
     applications: seed?.applications ? [...seed.applications] : [],
+    coherence_flags: [],
     consent_logs: seed?.consents ? [...seed.consents] : [],
     event_logs: [],
   };
@@ -41,10 +43,52 @@ export function createMemoryAdmin(seed?: {
   const authState = { deleted: false, banned: false };
   const failOn = seed?.failOn ?? [];
 
-  function tableFailure(table: string, op: "select" | "insert" | "update" | "delete") {
-    return failOn.some((item) => item.table === table && item.op === op)
-      ? { message: `${table}_${op}_failed` }
+  function tableFailure(table: string, op: "select" | "insert" | "update" | "delete" | "upsert") {
+    const normalized = op === "upsert" ? "insert" : op;
+    return failOn.some((item) => item.table === table && item.op === normalized)
+      ? { message: `${table}_${normalized}_failed` }
       : null;
+  }
+
+  function withDefaults(table: string, item: Row): Row {
+    if (table === "applications") {
+      return {
+        status: "escaner",
+        ds160_progress: {},
+        last_activity_at: new Date().toISOString(),
+        answers_enc: null,
+        ds160_enc: null,
+        axis_words: null,
+        ...item,
+      };
+    }
+    if (table === "travelers") {
+      return {
+        dek_version: 1,
+        keep_vault: false,
+        deleted_at: null,
+        ...item,
+      };
+    }
+    if (table === "group_members") {
+      return {
+        is_minor: false,
+        guardian_traveler_id: null,
+        ...item,
+      };
+    }
+    return item;
+  }
+
+  function conflictMatch(table: string, existing: Row, incoming: Row): boolean {
+    if (table === "group_members") {
+      return existing.group_id === incoming.group_id && existing.traveler_id === incoming.traveler_id;
+    }
+    if (table === "visa_schemas") {
+      return existing.id === incoming.id && existing.version === incoming.version;
+    }
+    if (incoming.id !== undefined) return existing.id === incoming.id;
+    return false;
   }
 
   function storageFailure(op: "remove" | "download" | "upload") {
@@ -53,7 +97,7 @@ export function createMemoryAdmin(seed?: {
 
   function from(table: string) {
     const filters: Filter[] = [];
-    let mode: "select" | "insert" | "update" | "delete" = "select";
+    let mode: "select" | "insert" | "update" | "delete" | "upsert" = "select";
     let payload: Row | Row[] | null = null;
     let limitCount: number | null = null;
     const orderings: { column: string; ascending: boolean }[] = [];
@@ -77,7 +121,7 @@ export function createMemoryAdmin(seed?: {
         return builder;
       },
       upsert(value: Row) {
-        mode = "insert";
+        mode = "upsert";
         payload = value;
         return builder;
       },
@@ -121,16 +165,31 @@ export function createMemoryAdmin(seed?: {
       const failure = tableFailure(table, mode);
       if (failure) return { data: [], error: failure };
       const rows = tables[table] ?? [];
-      if (mode === "insert") {
+      if (mode === "insert" || mode === "upsert") {
         const incoming = Array.isArray(payload) ? payload : [payload ?? {}];
-        const inserted = incoming.map((item) => ({
-          id: (item.id as string | undefined) ?? crypto.randomUUID(),
-          created_at: (item.created_at as string | undefined) ?? new Date().toISOString(),
-          updated_at: (item.updated_at as string | undefined) ?? new Date().toISOString(),
-          ...item,
-        }));
-        tables[table] = [...rows, ...inserted];
-        return { data: inserted, error: null };
+        const written: Row[] = [];
+        let nextRows = [...rows];
+        for (const raw of incoming) {
+          const item = withDefaults(table, raw);
+          const existingIndex =
+            mode === "upsert" ? nextRows.findIndex((row) => conflictMatch(table, row, item)) : -1;
+          if (existingIndex >= 0) {
+            const merged = { ...nextRows[existingIndex], ...item };
+            nextRows[existingIndex] = merged;
+            written.push(merged);
+            continue;
+          }
+          const inserted = {
+            id: (item.id as string | undefined) ?? crypto.randomUUID(),
+            created_at: (item.created_at as string | undefined) ?? new Date().toISOString(),
+            updated_at: (item.updated_at as string | undefined) ?? new Date().toISOString(),
+            ...item,
+          };
+          nextRows = [...nextRows, inserted];
+          written.push(inserted);
+        }
+        tables[table] = nextRows;
+        return { data: written, error: null };
       }
       if (mode === "update") {
         const updated: Row[] = [];
@@ -168,11 +227,35 @@ export function createMemoryAdmin(seed?: {
     return builder;
   }
 
+  async function rpc(fn: string, args: Record<string, string>) {
+    if (fn !== "transition_application_status") {
+      return { data: null, error: { message: `unknown_rpc_${fn}` } };
+    }
+    const application = (tables.applications ?? []).find((row) => row.id === args.p_application_id);
+    if (!application) return { data: null, error: { message: "application not found" } };
+    if (application.status !== args.p_from) {
+      return { data: null, error: { message: "application status does not match expected from-state" } };
+    }
+    const allowed =
+      (args.p_from === "escaner" && (args.p_to === "expediente" || args.p_to === "pagado")) ||
+      (args.p_from === "expediente" && (args.p_to === "ds160_listo" || args.p_to === "pagado")) ||
+      (args.p_from === "ds160_listo" && args.p_to === "pagado");
+    if (!allowed) return { data: null, error: { message: "status transition is not allowed" } };
+    const next = {
+      ...application,
+      status: args.p_to,
+      last_activity_at: new Date().toISOString(),
+    };
+    tables.applications = (tables.applications ?? []).map((row) => (row.id === application.id ? next : row));
+    return { data: next, error: null };
+  }
+
   return {
     tables,
     storage,
     authState,
     from,
+    rpc,
     storageApi: {
       from() {
         return {
@@ -221,6 +304,7 @@ export function createMemoryAdmin(seed?: {
 export function asAdminClient(memory: ReturnType<typeof createMemoryAdmin>) {
   return {
     from: memory.from,
+    rpc: memory.rpc,
     storage: memory.storageApi,
     auth: memory.auth,
   };

@@ -3,6 +3,7 @@ import type { ConsentChannel, ConsentPurpose } from "@/lib/db/types";
 
 export const PERSONAL_DATA_TEXT_VERSION = "2026-12-18.personal.v1";
 export const SENSITIVE_DATA_TEXT_VERSION = "2026-12-18.sensitive.v1";
+export const MINOR_REPRESENTATION_TEXT_VERSION = "2026-12-18.minor.v1";
 
 export const CONSENT_PURPOSES: readonly ConsentPurpose[] = [
   "datos_personales",
