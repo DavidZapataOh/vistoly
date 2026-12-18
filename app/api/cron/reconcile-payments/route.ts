@@ -1,15 +1,20 @@
+import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { processWompiEvent } from "@/lib/payments/process-event";
 import { createSupabasePaymentStore } from "@/lib/payments/store";
-import { eventChecksum, wompiApiBase, type WompiEventPayload } from "@/lib/payments/wompi";
+import { eventChecksum, preferApprovedTransaction, wompiApiBase, type WompiEventPayload } from "@/lib/payments/wompi";
 import { captureServerEvent } from "@/lib/analytics/server";
 
 function authorized(request: Request): boolean {
   const secret = process.env.CRON_SECRET;
-  if (!secret) return process.env.NODE_ENV !== "production";
-  const header = request.headers.get("authorization");
-  return header === `Bearer ${secret}`;
+  if (!secret) return false;
+  const header = request.headers.get("authorization") ?? "";
+  const expected = `Bearer ${secret}`;
+  const received = Buffer.from(header);
+  const wanted = Buffer.from(expected);
+  if (received.length !== wanted.length) return false;
+  return timingSafeEqual(received, wanted);
 }
 
 export async function GET(request: Request) {
@@ -46,9 +51,10 @@ export async function GET(request: Request) {
           status: string;
           amount_in_cents: number;
           reference: string;
+          currency?: string;
         }>;
       };
-      const transaction = payload.data?.[0];
+      const transaction = preferApprovedTransaction(payload.data);
       if (!transaction) continue;
 
       const event: WompiEventPayload = {
