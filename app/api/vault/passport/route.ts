@@ -8,19 +8,19 @@ const SENSITIVE_CONSENT_REQUIRED =
   "Necesitas autorizar el tratamiento de los datos sensibles del pasaporte para continuar. Si prefieres, puedes escribir los datos a mano.";
 
 export async function POST(request: Request) {
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "Cuerpo inválido" }, { status: 400 });
-  }
-
   try {
     const supabase = await createClient();
     const { data: claimsData, error: claimsError } = await supabase.auth.getClaims();
     const userId = claimsData?.claims?.sub;
     if (claimsError || !userId) {
       return NextResponse.json({ error: "Sesión requerida" }, { status: 401 });
+    }
+
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ error: "Cuerpo inválido" }, { status: 400 });
     }
 
     const admin = createAdminClient();

@@ -3,7 +3,7 @@
 
 begin;
 set search_path = public, extensions, auth;
-select plan(16);
+select plan(19);
 
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at, is_anonymous)
 values
@@ -199,6 +199,53 @@ select throws_ok(
   null,
   'consent_logs remains append-only after the traveler_id column'
 );
+
+select lives_ok(
+  $$delete from public.travelers where id = 'a1111111-1111-1111-1111-111111111111'$$,
+  'deleting a traveler referenced by consent_logs succeeds'
+);
+
+select is(
+  (
+    select count(*)::int
+    from public.consent_logs
+    where purpose = 'menor_representado'
+      and subject_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
+      and traveler_id = 'a1111111-1111-1111-1111-111111111111'
+  ),
+  1,
+  'consent_logs row remains after the referenced traveler is deleted'
+);
+
+select is(
+  (
+    select hash = encode(
+      extensions.digest(
+        concat_ws(
+          '|',
+          coalesce(prev_hash, ''),
+          subject_id::text,
+          purpose,
+          channel,
+          text_version,
+          case when granted then 'true' else 'false' end,
+          coalesce(ip_hash, ''),
+          created_at::text
+        ),
+        'sha256'
+      ),
+      'hex'
+    )
+    from public.consent_logs
+    where purpose = 'menor_representado'
+      and subject_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
+  ),
+  true,
+  'consent hash stays intact after the referenced traveler is deleted'
+);
+
+insert into public.travelers (id, owner_id) values
+  ('a1111111-1111-1111-1111-111111111111', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa');
 
 -- vault_documents RLS denies anon / authenticated
 insert into public.vault_documents (traveler_id, kind, ciphertext)

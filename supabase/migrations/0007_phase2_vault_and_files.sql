@@ -82,11 +82,13 @@ grant update (
 
 -- ---------------------------------------------------------------------------
 -- consent_logs: optional traveler link for guardian representation.
+-- traveler_id is intentionally not a foreign key: consent_logs rejects UPDATE,
+-- so ON DELETE SET NULL would block Ley 1581 traveler/account deletion.
 -- Existing hash-chain payload is unchanged so historical rows stay verifiable.
 -- ---------------------------------------------------------------------------
 
 alter table public.consent_logs
-  add column traveler_id uuid references public.travelers (id) on delete set null;
+  add column traveler_id uuid;
 
 create index consent_logs_traveler_id_idx on public.consent_logs (traveler_id);
 

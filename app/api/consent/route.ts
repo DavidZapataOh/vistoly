@@ -5,6 +5,7 @@ import {
   hashIp,
   isConsentChannel,
   isConsentPurpose,
+  isUuid,
   PERSONAL_DATA_TEXT_VERSION,
   SENSITIVE_DATA_TEXT_VERSION,
 } from "@/lib/vault/consent";
@@ -58,8 +59,34 @@ export async function POST(request: Request) {
       }
     }
 
-    const travelerId =
-      typeof body.travelerId === "string" && body.travelerId.trim() ? body.travelerId.trim() : null;
+    const travelerIdProvided = body.travelerId !== undefined && body.travelerId !== null;
+    let travelerId: string | null = null;
+
+    if (body.purpose === "menor_representado") {
+      if (!isUuid(body.travelerId)) {
+        return NextResponse.json({ error: "travelerId inválido" }, { status: 400 });
+      }
+      travelerId = body.travelerId.trim();
+      const { data: traveler, error: travelerError } = await admin
+        .from("travelers")
+        .select("id, owner_id")
+        .eq("id", travelerId)
+        .maybeSingle();
+      if (travelerError) {
+        return NextResponse.json({ error: "No se pudo registrar la autorización" }, { status: 500 });
+      }
+      if (!traveler) {
+        return NextResponse.json({ error: "Viajero no encontrado" }, { status: 404 });
+      }
+      if (traveler.owner_id !== userId) {
+        return NextResponse.json({ error: "No autorizado" }, { status: 403 });
+      }
+    } else if (travelerIdProvided) {
+      return NextResponse.json(
+        { error: "travelerId solo aplica a menor_representado" },
+        { status: 400 },
+      );
+    }
 
     const { data: inserted, error: insertError } = await admin
       .from("consent_logs")

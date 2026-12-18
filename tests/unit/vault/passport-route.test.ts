@@ -39,6 +39,20 @@ describe("POST /api/vault/passport", () => {
     expect(hasCurrentSensitiveConsent).not.toHaveBeenCalled();
   });
 
+  it("returns 401 before parsing malformed JSON when the session is missing", async () => {
+    getClaims.mockResolvedValue({ data: { claims: null }, error: null });
+    const { POST } = await import("@/app/api/vault/passport/route");
+    const response = await POST(
+      new Request("http://localhost/api/vault/passport", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{not-json",
+      }),
+    );
+    expect(response.status).toBe(401);
+    expect(hasCurrentSensitiveConsent).not.toHaveBeenCalled();
+  });
+
   it("returns 403 when sensitive consent is missing or revoked", async () => {
     getClaims.mockResolvedValue({
       data: { claims: { sub: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" } },
