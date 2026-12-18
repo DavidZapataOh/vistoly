@@ -32,9 +32,9 @@ async function persistIfAllowed(draft: ScanDraft) {
   }
 }
 
-async function recordPersonalConsent(granted: boolean) {
+async function recordPersonalConsent(granted: boolean): Promise<boolean> {
   try {
-    await fetch("/api/consent", {
+    const response = await fetch("/api/consent", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -44,8 +44,9 @@ async function recordPersonalConsent(granted: boolean) {
         channel: "web",
       }),
     });
+    return response.ok;
   } catch {
-    // Consent stays on the device until the server can record it.
+    return false;
   }
 }
 
@@ -100,8 +101,11 @@ export function ScannerApp() {
 
   async function decideConsent(granted: boolean) {
     const next = granted ? grantPersonalConsent(draft) : { ...draft, personalConsent: false };
-    save(next);
-    await recordPersonalConsent(granted);
+    writeDraft(window.localStorage, next);
+    const recorded = await recordPersonalConsent(granted);
+    if (recorded && granted) {
+      void persistIfAllowed(next);
+    }
   }
 
   function jumpToFlag(flag: CoherenceFlag) {
