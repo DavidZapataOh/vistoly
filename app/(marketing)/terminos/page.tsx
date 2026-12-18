@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Nav, Footer } from "@/components/shared";
+import { Nav, Footer } from "@/components/marketing/shared";
 
 export const metadata: Metadata = { title: "Términos y retracto · Vistoly" };
 

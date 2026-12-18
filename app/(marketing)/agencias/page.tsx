@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Image from "next/image";
-import { Nav, Footer, ICheck } from "@/components/shared";
+import { Nav, Footer, ICheck } from "@/components/marketing/shared";
 
 export const metadata: Metadata = { title: "Vistoly para agencias de viaje · RNT", description: "Tus clientes llenan su DS-160 solos, en español y desde el celular. Tú ves el avance y ganas comisión por cada trámite." };
 
