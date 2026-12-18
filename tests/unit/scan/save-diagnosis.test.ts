@@ -18,12 +18,12 @@ afterEach(() => {
 });
 
 describe("saveDiagnosisToServer", () => {
-  it("posts personal-data consent and uploads answers before marking the local draft", async () => {
+  it("posts personal-data consent and uploads v2 answers before marking the local draft", async () => {
     const storage = memoryStorage();
     writeDraft(storage, {
       ...emptyDraft(),
-      answers: { trip_purpose: "turismo" },
-      cardId: "visa_history",
+      answers: { purpose: "tourism", durationDays: 12, ties: ["work", "family"] },
+      cardId: "companion",
     });
 
     const calls: Array<{ url: string; body: unknown }> = [];
@@ -48,7 +48,7 @@ describe("saveDiagnosisToServer", () => {
     });
     expect(calls[1]).toMatchObject({
       url: "/api/scan/answers",
-      body: { answers: { trip_purpose: "turismo" } },
+      body: { answers: { purpose: "tourism", durationDays: 12, ties: ["work", "family"] } },
     });
     const saved = readDraft(storage);
     expect(saved.personalConsent).toBe(true);
@@ -59,7 +59,7 @@ describe("saveDiagnosisToServer", () => {
     const storage = memoryStorage();
     writeDraft(storage, {
       ...emptyDraft(),
-      answers: { trip_purpose: "turismo" },
+      answers: { purpose: "tourism" },
     });
     vi.stubGlobal("fetch", vi.fn(async () => new Response("no", { status: 401 })));
 

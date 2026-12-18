@@ -1,15 +1,39 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, useSyncExternalStore } from "react";
-import { ScannerCard } from "@/components/app/scanner-card";
-import { Thermometer } from "@/components/app/thermometer";
-import { Logo } from "@/components/marketing/shared";
-import { FLAG_CARD } from "@/lib/scan/labels";
-import { draftSnapshot, subscribeDraft, writeDraft, type ScanDraft } from "@/lib/scan/storage";
-import { cardsForAnswers, evaluateThermometer } from "@/lib/visa-engine/thermometer";
-import type { CoherenceFlag } from "@/lib/visa-engine/types";
+import { useSyncExternalStore } from "react";
+import { ScanIcon } from "@/components/app/scanner-icons";
+import { ScannerHeader } from "@/components/app/scanner-header";
+import {
+  clearDraft,
+  draftSnapshot,
+  subscribeDraft,
+  writeDraft,
+  type ScanDraft,
+} from "@/lib/scan/storage";
+import {
+  clampDurationDays,
+  durationContext,
+  durationLabel,
+  durationRangeId,
+} from "@/lib/visa-engine/duration";
+import { isScanComplete } from "@/lib/visa-engine/parse-answers";
+import { questionIndex, SCAN_QUESTIONS, SCAN_STEP_COUNT } from "@/lib/visa-engine/questions";
+import {
+  DEFAULT_DURATION_DAYS,
+  DURATION_MAX,
+  DURATION_MIN,
+  type QuestionId,
+  type ScanAnswers,
+  type TieValue,
+} from "@/lib/visa-engine/types";
+import "@/app/scanner.css";
+
+function currentAnswered(questionId: QuestionId, answers: ScanAnswers): boolean {
+  if (questionId === "durationDays") return typeof answers.durationDays === "number";
+  if (questionId === "ties") return Array.isArray(answers.ties);
+  return Boolean(answers[questionId]);
+}
 
 export function ScannerApp() {
   const router = useRouter();
@@ -19,139 +43,193 @@ export function ScannerApp() {
     () => draftSnapshot(null),
   );
   const draft = JSON.parse(snapshot) as ScanDraft;
-  const [clarifyId, setClarifyId] = useState<string | null>(null);
+  const step = questionIndex(draft.cardId);
+  const question = SCAN_QUESTIONS[step] ?? SCAN_QUESTIONS[0];
+  const answers = draft.answers;
+  const durationDays = clampDurationDays(answers.durationDays ?? DEFAULT_DURATION_DAYS);
+  const progress = Math.round(((step + 1) / SCAN_STEP_COUNT) * 100);
 
-  const cards = useMemo(() => cardsForAnswers(draft.answers), [draft.answers]);
-  const result = useMemo(() => evaluateThermometer(draft.answers), [draft.answers]);
-  const currentIndex = Math.max(
-    0,
-    cards.findIndex((card) => card.id === (draft.cardId ?? cards[0]?.id)),
-  );
-  const current = cards[currentIndex] ?? cards[0];
-  const openFlags = result.flags.filter((flag) => flag.resolvedAt === null);
-  const clarify = openFlags.find((flag) => flag.id === clarifyId) ?? null;
+  const canContinue = question
+    ? question.id === "durationDays" || question.id === "ties" || currentAnswered(question.id, answers)
+    : false;
 
   function save(next: ScanDraft) {
     writeDraft(window.localStorage, next);
   }
 
-  function answer(value: string) {
-    if (!current) return;
-    const answers = { ...draft.answers, [current.id]: value };
-    const nextCards = cardsForAnswers(answers);
-    const answeredIndex = nextCards.findIndex((card) => card.id === current.id);
-    const upcoming = nextCards[answeredIndex + 1];
-    const next: ScanDraft = {
-      ...draft,
-      answers,
-      cardId: upcoming?.id ?? current.id,
-    };
-    save(next);
-    if (!upcoming) router.push("/resultado");
+  function setAnswers(nextAnswers: ScanAnswers, cardId: QuestionId | null = question.id) {
+    save({ ...draft, answers: nextAnswers, cardId });
+  }
+
+  function selectCard(value: string) {
+    if (!question || question.type !== "cards") return;
+    setAnswers({ ...answers, [question.id]: value });
+  }
+
+  function toggleTie(value: TieValue) {
+    const current = Array.isArray(answers.ties) ? [...answers.ties] : [];
+    const index = current.indexOf(value);
+    if (index >= 0) current.splice(index, 1);
+    else current.push(value);
+    setAnswers({ ...answers, ties: current });
+  }
+
+  function setDuration(days: number) {
+    setAnswers({ ...answers, durationDays: clampDurationDays(days) });
   }
 
   function goBack() {
-    if (currentIndex <= 0) return;
-    save({ ...draft, cardId: cards[currentIndex - 1]?.id ?? null });
+    if (step <= 0) return;
+    const previous = SCAN_QUESTIONS[step - 1];
+    save({ ...draft, cardId: previous?.id ?? "purpose" });
   }
 
-  function jumpToFlag(flag: CoherenceFlag) {
-    const cardId = flag.ruleId ? FLAG_CARD[flag.ruleId] : null;
-    if (cardId) save({ ...draft, cardId });
-    setClarifyId(null);
+  function goNext() {
+    if (!question) return;
+    let nextAnswers = answers;
+    if (question.id === "durationDays" && typeof answers.durationDays !== "number") {
+      nextAnswers = { ...answers, durationDays };
+    }
+    if (question.id === "ties" && !Array.isArray(answers.ties)) {
+      nextAnswers = { ...nextAnswers, ties: [] };
+    }
+    if (step < SCAN_STEP_COUNT - 1) {
+      const upcoming = SCAN_QUESTIONS[step + 1];
+      save({ ...draft, answers: nextAnswers, cardId: upcoming?.id ?? question.id });
+      return;
+    }
+    save({ ...draft, answers: nextAnswers, cardId: question.id });
+    if (isScanComplete(nextAnswers) || isScanComplete({ ...nextAnswers, durationDays, ties: nextAnswers.ties ?? [] })) {
+      router.push("/resultado");
+    }
   }
 
-  if (!current) {
+  function restart() {
+    clearDraft(window.localStorage);
+  }
+
+  if (!question) {
     return (
-      <main className="min-h-dvh bg-papel px-5 py-10">
-        <p className="text-[16px] text-tinta-2">Cargando tu diagnóstico…</p>
+      <main className="scan-shell">
+        <p className="scan-wrap">Cargando tu diagnóstico…</p>
       </main>
     );
   }
 
-  const progress = Math.round(((currentIndex + 1) / cards.length) * 100);
+  const durationCtx = durationContext(durationDays);
+  const activeRange = durationRangeId(durationDays);
 
   return (
-    <main className="min-h-dvh bg-papel">
-      <header className="border-b border-linea">
-        <div className="mx-auto flex h-16 w-full max-w-[720px] items-center justify-between px-5">
-          <Logo />
-          <Link href="/cuenta?next=/escaner" className="text-[14px] font-medium text-petroleo">
-            Guardar progreso
-          </Link>
-        </div>
-      </header>
+    <main className="scan-shell">
+      <ScannerHeader
+        badge={`Paso ${step + 1} de ${SCAN_STEP_COUNT}`}
+        actionLabel="Reiniciar"
+        onAction={restart}
+        showProgress
+        progress={progress}
+      />
 
-      <div className="mx-auto w-full max-w-[720px] px-5 py-6">
-        <div className="mb-5">
-          <div className="flex items-center justify-between text-[13px] text-tinta-2">
-            <span>
-              Pregunta {currentIndex + 1} de {cards.length}
-            </span>
-            <span>Diagnóstico gratis</span>
-          </div>
-          <div
-            className="mt-2 h-1.5 overflow-hidden rounded-full bg-linea"
-            role="progressbar"
-            aria-valuemin={1}
-            aria-valuemax={cards.length}
-            aria-valuenow={currentIndex + 1}
-          >
-            <div className="h-full bg-petroleo" style={{ width: `${progress}%` }} />
-          </div>
-        </div>
+      <section className="scan-wrap" aria-live="polite">
+        <h1 className="scan-q-title">{question.title}</h1>
+        <p className="scan-q-subtitle">{question.subtitle}</p>
 
-        {openFlags.length > 0 ? (
-          <section
-            role="status"
-            className="mb-5 rounded-[16px] border border-alerta/30 bg-mango-100 p-4"
-          >
-            <p className="text-[15px] font-semibold text-tinta">Esto no cuadra</p>
-            <p className="mt-1 text-[14px] leading-snug text-tinta">
-              {openFlags[0]?.consulQuestionEs}
-            </p>
-            <button
-              type="button"
-              onClick={() => setClarifyId(openFlags[0]?.id ?? null)}
-              className="mt-3 text-[14px] font-semibold text-petroleo underline underline-offset-4"
-            >
-              Dejarlo claro
-            </button>
-            {clarify ? (
-              <div className="mt-3 border-t border-alerta/20 pt-3">
-                <p className="text-[14px] text-tinta">{clarify.consulQuestionEs}</p>
-                <p className="mt-1 text-[13px] text-tinta-2">Fuente: {clarify.citation}</p>
+        {question.type === "cards" || question.type === "multi" ? (
+          <div className="scan-card-grid">
+            {(question.options ?? []).map((option) => {
+              const selected =
+                question.type === "multi"
+                  ? Array.isArray(answers.ties) && answers.ties.includes(option.value as TieValue)
+                  : answers[question.id] === option.value;
+              return (
                 <button
+                  key={option.value}
                   type="button"
-                  onClick={() => jumpToFlag(clarify)}
-                  className="mt-3 min-h-[44px] rounded-[10px] bg-petroleo px-4 text-[14px] font-semibold text-papel"
+                  className="scan-option-card"
+                  aria-pressed={selected}
+                  onClick={() =>
+                    question.type === "multi" ? toggleTie(option.value as TieValue) : selectCard(option.value)
+                  }
                 >
-                  Revisar esa respuesta
+                  <span className="scan-option-top">
+                    <span className="scan-option-icon">
+                      <ScanIcon name={option.icon} />
+                    </span>
+                    <span className="scan-option-check">{selected ? <ScanIcon name="check" size={12} /> : null}</span>
+                  </span>
+                  <span className="scan-option-title">{option.label}</span>
+                  <span className="scan-option-desc">{option.desc}</span>
                 </button>
-              </div>
-            ) : null}
-          </section>
-        ) : null}
+              );
+            })}
+          </div>
+        ) : (
+          <div className="scan-duration-panel">
+            <div className="scan-range-chips">
+              {(question.ranges ?? []).map((range) => (
+                <button
+                  key={range.id}
+                  type="button"
+                  className="scan-range-chip"
+                  aria-pressed={activeRange === range.id}
+                  onClick={() => setDuration(range.days)}
+                >
+                  <span className="scan-range-chip-label">{range.label}</span>
+                  <span className="scan-range-chip-sub">{range.sub}</span>
+                </button>
+              ))}
+            </div>
+            <div className="scan-slider-readout">
+              <span className="scan-slider-value">{durationLabel(durationDays)}</span>
+              <span className={"scan-slider-context" + (durationCtx.warn ? " warn" : "")}>{durationCtx.text}</span>
+            </div>
+            <input
+              className="scan-days-slider"
+              type="range"
+              min={DURATION_MIN}
+              max={DURATION_MAX}
+              value={durationDays}
+              aria-label="Días estimados de viaje"
+              onChange={(event) => setDuration(Number(event.target.value))}
+            />
+            <div className="scan-slider-scale">
+              <span>3 días</span>
+              <span>15 días</span>
+              <span>30 días</span>
+              <span>60 días</span>
+              <span>90 días</span>
+            </div>
+          </div>
+        )}
 
-        <ScannerCard card={current} value={draft.answers[current.id]} onSelect={answer} />
+        <details className="scan-consul-note" key={question.id}>
+          <summary>
+            <ScanIcon name="info" size={16} />
+            ¿Por qué pregunta esto un cónsul?
+          </summary>
+          <p>{question.why}</p>
+        </details>
 
-        <div className="mt-5">
-          <Thermometer result={result} compact />
-          <p className="mt-3 text-[13px] leading-snug text-tinta-2">
-            Tus respuestas se quedan en este navegador hasta que decidas guardarlas.
-          </p>
-        </div>
-
-        {currentIndex > 0 ? (
+        <div className="scan-nav-actions">
           <button
             type="button"
+            className="scan-btn-back"
             onClick={goBack}
-            className="mt-5 min-h-[48px] text-[15px] font-medium text-petroleo"
+            style={{ visibility: step === 0 ? "hidden" : "visible" }}
           >
-            Volver a la pregunta anterior
+            <ScanIcon name="back" size={16} />
+            Anterior
           </button>
-        ) : null}
-      </div>
+          <button type="button" className="scan-btn-primary" onClick={goNext} disabled={!canContinue}>
+            {step === SCAN_STEP_COUNT - 1 ? "Ver mi diagnóstico" : "Continuar"}
+            <ScanIcon name="next" size={16} />
+          </button>
+        </div>
+
+        <p className="scan-local-note">
+          <ScanIcon name="lock" size={15} />
+          Tus respuestas se quedan en este navegador hasta que decidas guardarlas.
+        </p>
+      </section>
     </main>
   );
 }

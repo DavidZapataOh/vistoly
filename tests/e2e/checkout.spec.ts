@@ -28,7 +28,7 @@ test("checkout requires Ley 1581 consent before creating an order", async ({ pag
     window.localStorage.setItem(
       "vistoly.scan.v1",
       JSON.stringify({
-        answers: { trip_purpose: "turismo" },
+        answers: { purpose: "tourism", durationDays: 12, ties: ["work"] },
         cardId: null,
         personalConsent: null,
         sensitiveConsent: false,
@@ -85,7 +85,7 @@ test("checkout skips the consent checkbox after personal consent is granted", as
     window.localStorage.setItem(
       "vistoly.scan.v1",
       JSON.stringify({
-        answers: { trip_purpose: "turismo" },
+        answers: { purpose: "tourism", durationDays: 12, ties: ["work"] },
         cardId: null,
         personalConsent: true,
         sensitiveConsent: false,

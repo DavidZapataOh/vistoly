@@ -1,65 +1,45 @@
 import { expect, test, type Page } from "@playwright/test";
 
-async function answer(page: Page, label: string) {
-  await page.getByRole("button", { name: label, exact: true }).click();
+async function choose(page: Page, label: string) {
+  await page.getByRole("button", { name: new RegExp(label) }).click();
 }
 
-async function completeScan(page: Page, days = "15 días") {
-  await answer(page, "Turismo");
-  await finishScan(page, days);
+async function continueStep(page: Page) {
+  await page.getByRole("button", { name: /Continuar|Ver mi diagnóstico/ }).click();
 }
 
-async function finishScan(page: Page, days = "15 días") {
-  await answer(page, "Nunca");
-  await answer(page, "Trabajo como empleado");
-  await answer(page, "Más de 3 años");
-  await answer(page, "Menos de 2 millones");
-  await answer(page, "Yo");
-  await answer(page, days);
-  await answer(page, "Nunca");
-  await answer(page, "Mi trabajo");
-  await answer(page, "Hotel");
+async function completeScan(page: Page) {
+  await choose(page, "Turismo o vacaciones");
+  await continueStep(page);
+
+  await expect(page.getByRole("heading", { name: "¿Cuánto tiempo planeas quedarte?" })).toBeVisible();
+  await page.getByRole("button", { name: /1 a 2 semanas/ }).click();
+  await expect(page.getByText("12 días")).toBeVisible();
+  await page.locator('input[type="range"]').fill("14");
+  await expect(page.getByText("14 días")).toBeVisible();
+  await continueStep(page);
+
+  await choose(page, "Solo o sola");
+  await continueStep(page);
+  await choose(page, "Empleado con contrato");
+  await continueStep(page);
+  await choose(page, "2 a 5 años");
+  await continueStep(page);
+  await choose(page, "Yo con mis ingresos");
+  await continueStep(page);
+
+  await expect(page.getByRole("heading", { name: "¿Qué te hace volver después del viaje?" })).toBeVisible();
+  await choose(page, "Trabajo o negocio activo");
+  await choose(page, "Familia o hijos en Colombia");
+  await continueStep(page);
+
+  await choose(page, "Latinoamérica o el Caribe");
+  await continueStep(page);
+  await choose(page, "Es mi primera vez aplicando");
+  await page.getByRole("button", { name: /Ver mi diagnóstico/ }).click();
 }
 
-test("full scan reaches a word-only thermometer result", async ({ page }) => {
-  await page.goto("/escaner");
-  await completeScan(page);
-  await expect(page).toHaveURL(/\/resultado/);
-  await expect(page.getByText("Arraigo")).toBeVisible();
-  await expect(page.getByText("Finanzas")).toBeVisible();
-  await expect(page.getByText("Coherencia")).toBeVisible();
-  await expect(page.getByText("Plan de viaje")).toBeVisible();
-  const body = await page.locator("main").innerText();
-  expect(body).not.toMatch(/%/);
-  expect(body.toLowerCase()).not.toContain("aprobación");
-  expect(body).toMatch(/Sólido|Mejorable|Revisar/);
-});
-
-test("a contradiction shows Dejarlo claro with the consul question and source", async ({ page }) => {
-  await page.goto("/escaner");
-  await answer(page, "Turismo");
-  await answer(page, "Nunca");
-  await answer(page, "Trabajo como empleado");
-  await answer(page, "Más de 3 años");
-  await answer(page, "Menos de 2 millones");
-  await answer(page, "Yo");
-  await answer(page, "45 días");
-  await expect(page.getByRole("status")).toContainText("Esto no cuadra");
-  await page.getByRole("button", { name: "Dejarlo claro" }).click();
-  await expect(page.getByRole("status")).toContainText("¿Cómo cubres más de 30 días");
-  await expect(page.getByRole("status")).toContainText("Fuente:");
-});
-
-test("reloading mid-scan resumes on the same card", async ({ page }) => {
-  await page.goto("/escaner");
-  await answer(page, "Turismo");
-  await answer(page, "Nunca");
-  await expect(page.getByRole("heading", { name: "¿A qué te dedicas hoy en Colombia?" })).toBeVisible();
-  await page.reload();
-  await expect(page.getByRole("heading", { name: "¿A qué te dedicas hoy en Colombia?" })).toBeVisible();
-});
-
-test("ten questions run locally with no consent interruption or server writes", async ({ page }) => {
+test("full 9-step scan reaches the editorial diagnostic", async ({ page }) => {
   const writes: string[] = [];
   page.on("request", (request) => {
     const url = request.url();
@@ -72,32 +52,90 @@ test("ten questions run locally with no consent interruption or server writes", 
   });
 
   await page.goto("/escaner");
+  await expect(page.getByText("Paso 1 de 9")).toBeVisible();
   await expect(page.getByText("Tus respuestas se quedan en este navegador hasta que decidas guardarlas.")).toBeVisible();
-  await expect(page.getByText("¿Quieres guardar tu avance en Vistoly?")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Sí, guardar mi avance" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "No, continuar sin guardar" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Acepto el tratamiento de datos personales" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Seguir solo en este teléfono" })).toHaveCount(0);
-
+  await expect(page.getByText("Tu Termómetro")).toHaveCount(0);
   await completeScan(page);
   await expect(page).toHaveURL(/\/resultado/);
+  await expect(page.locator("h1.scan-verdict-title")).toBeVisible();
+  await expect(page.getByText("Cómo leería tu perfil un cónsul")).toBeVisible();
+  await expect(page.getByText("Propósito del viaje")).toBeVisible();
+  await expect(page.getByText("Arraigo en Colombia")).toBeVisible();
+  await expect(page.getByText("Solvencia financiera")).toBeVisible();
+  await expect(page.getByText("Historial y coherencia")).toBeVisible();
+  await expect(page.getByText("Qué podría preguntarte el cónsul y cómo dejarlo claro")).toBeVisible();
+  await expect(page.getByText("Cómo dejarlo claro:")).toHaveCount(3);
+  await expect(page.getByRole("link", { name: /Empezar mi trámite/ })).toHaveAttribute("href", "/checkout");
   await expect(page.getByRole("link", { name: "Guardar mi diagnóstico" })).toHaveAttribute(
     "href",
     "/cuenta?next=/resultado",
   );
-  await expect(page.getByRole("link", { name: "Continuar con el plan" })).toHaveAttribute(
-    "href",
-    "/checkout",
-  );
-
-  const draft = await page.evaluate(() => window.localStorage.getItem("vistoly.scan.v1"));
-  expect(draft).toContain("turismo");
-  expect(draft).toContain('"personalConsent":null');
-  expect(draft).toContain('"sensitiveConsent":false');
+  const body = await page.locator("main").innerText();
+  expect(body).not.toMatch(/%/);
+  expect(body.toLowerCase()).not.toContain("aprobación");
+  expect(body.toLowerCase()).toMatch(/sólido|por aclarar|punto sensible/);
   expect(writes).toEqual([]);
 });
 
-test("scanner and result have no horizontal overflow", async ({ page }, testInfo) => {
+test("Q2 duration chips and slider stay in sync", async ({ page }) => {
+  await page.goto("/escaner");
+  await choose(page, "Turismo o vacaciones");
+  await continueStep(page);
+  await page.getByRole("button", { name: /Más de 1 mes/ }).click();
+  await expect(page.getByText("45 días")).toBeVisible();
+  await expect(page.getByText("Estancia larga: el cónsul preguntará por tu arraigo")).toBeVisible();
+  await page.locator('input[type="range"]').fill("8");
+  await expect(page.getByText("8 días")).toBeVisible();
+  await expect(page.getByRole("button", { name: /1 a 2 semanas/ })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("Q7 allows multi-select ties", async ({ page }) => {
+  await page.goto("/escaner");
+  await choose(page, "Turismo o vacaciones");
+  await continueStep(page);
+  await continueStep(page);
+  await choose(page, "Solo o sola");
+  await continueStep(page);
+  await choose(page, "Empleado con contrato");
+  await continueStep(page);
+  await choose(page, "2 a 5 años");
+  await continueStep(page);
+  await choose(page, "Yo con mis ingresos");
+  await continueStep(page);
+
+  const work = page.getByRole("button", { name: /Trabajo o negocio activo/ });
+  const family = page.getByRole("button", { name: /Familia o hijos en Colombia/ });
+  await work.click();
+  await family.click();
+  await expect(work).toHaveAttribute("aria-pressed", "true");
+  await expect(family).toHaveAttribute("aria-pressed", "true");
+  await family.click();
+  await expect(family).toHaveAttribute("aria-pressed", "false");
+});
+
+test("reloading mid-scan resumes on the same question", async ({ page }) => {
+  await page.goto("/escaner");
+  await choose(page, "Turismo o vacaciones");
+  await continueStep(page);
+  await continueStep(page);
+  await expect(page.getByRole("heading", { name: "¿Con quién vas a viajar?" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "¿Con quién vas a viajar?" })).toBeVisible();
+});
+
+test("incomplete resultado shows an empty state instead of crashing", async ({ page }) => {
+  await page.goto("/resultado");
+  await expect(page.getByRole("heading", { name: "Todavía no hay un diagnóstico completo" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Empezar el diagnóstico/ })).toHaveAttribute("href", "/escaner");
+});
+
+test("scanner and result have no horizontal overflow or console errors", async ({ page }, testInfo) => {
+  const errors: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  page.on("pageerror", (error) => errors.push(error.message));
+
   await page.goto("/escaner");
   const scanOverflow = await page.evaluate(() => ({
     scrollWidth: document.documentElement.scrollWidth,
@@ -105,20 +143,13 @@ test("scanner and result have no horizontal overflow", async ({ page }, testInfo
   }));
   expect(scanOverflow.scrollWidth).toBeLessThanOrEqual(scanOverflow.clientWidth);
 
-  await answer(page, "Turismo");
-  await expect(page.getByText("¿Quieres guardar tu avance en Vistoly?")).toHaveCount(0);
-  const consentOverflow = await page.evaluate(() => ({
-    scrollWidth: document.documentElement.scrollWidth,
-    clientWidth: document.documentElement.clientWidth,
-  }));
-  expect(consentOverflow.scrollWidth).toBeLessThanOrEqual(consentOverflow.clientWidth);
-
-  await finishScan(page);
+  await completeScan(page);
   await expect(page).toHaveURL(/\/resultado/);
   const resultOverflow = await page.evaluate(() => ({
     scrollWidth: document.documentElement.scrollWidth,
     clientWidth: document.documentElement.clientWidth,
   }));
   expect(resultOverflow.scrollWidth).toBeLessThanOrEqual(resultOverflow.clientWidth);
+  expect(errors).toEqual([]);
   expect(["desktop", "mobile"]).toContain(testInfo.project.name);
 });

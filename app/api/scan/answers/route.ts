@@ -3,8 +3,9 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { encryptWithDek, generateDek, serializeCipher } from "@/lib/vault/crypto";
 import { createEnvKeyProvider } from "@/lib/vault/keys/env-provider";
-import { US_B1B2_CO_SCHEMA, evaluateThermometer } from "@/lib/visa-engine/thermometer";
-import type { Answers } from "@/lib/visa-engine/types";
+import { evaluateDiagnostic, pillarAxisWords } from "@/lib/visa-engine/evaluate";
+import { answersToPayload, validateScanPayload } from "@/lib/visa-engine/parse-answers";
+import { SCAN_QUESTIONS, US_B1B2_CO_SCHEMA } from "@/lib/visa-engine/questions";
 import type { Json } from "@/lib/db/types";
 
 async function latestPersonalConsent(admin: ReturnType<typeof createAdminClient>, userId: string) {
@@ -20,14 +21,18 @@ async function latestPersonalConsent(admin: ReturnType<typeof createAdminClient>
 }
 
 export async function POST(request: Request) {
-  let body: { answers?: Answers };
+  let body: { answers?: unknown };
   try {
-    body = (await request.json()) as { answers?: Answers };
+    body = (await request.json()) as { answers?: unknown };
   } catch {
     return NextResponse.json({ error: "Cuerpo inválido" }, { status: 400 });
   }
 
-  const answers = body.answers ?? {};
+  const parsed = validateScanPayload(body.answers ?? {});
+  if (!parsed.ok) {
+    return NextResponse.json({ error: parsed.error }, { status: 400 });
+  }
+  const answers = answersToPayload(parsed.answers);
 
   try {
     const supabase = await createClient();
@@ -53,8 +58,8 @@ export async function POST(request: Request) {
       version: US_B1B2_CO_SCHEMA.version,
       destination: "US",
       origin_packs: US_B1B2_CO_SCHEMA.originPacks,
-      cards_json: US_B1B2_CO_SCHEMA.cards as unknown as Json,
-      rules_json: US_B1B2_CO_SCHEMA.rules as unknown as Json,
+      cards_json: SCAN_QUESTIONS as unknown as Json,
+      rules_json: [] as unknown as Json,
     });
     if (schemaError) {
       return NextResponse.json({ error: "No se pudo guardar" }, { status: 500 });
@@ -124,10 +129,8 @@ export async function POST(request: Request) {
     }
 
     const cipher = encryptWithDek(JSON.stringify(answers), dek, 1);
-    const thermometer = evaluateThermometer(answers);
-    const axisWords = Object.fromEntries(
-      Object.entries(thermometer.axes).map(([axis, value]) => [axis, value.word]),
-    ) as Json;
+    const diagnostic = evaluateDiagnostic(parsed.answers);
+    const axisWords = pillarAxisWords(diagnostic) as Json;
 
     const { data: existing } = await admin
       .from("applications")
