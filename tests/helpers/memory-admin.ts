@@ -12,6 +12,12 @@ function matches(row: Row, filters: Filter[]): boolean {
   });
 }
 
+export type MemoryAdminFailure = {
+  table?: string;
+  op?: "select" | "insert" | "update" | "delete";
+  storage?: "remove" | "download" | "upload";
+};
+
 export function createMemoryAdmin(seed?: {
   userId?: string;
   travelers?: Row[];
@@ -19,6 +25,7 @@ export function createMemoryAdmin(seed?: {
   applications?: Row[];
   consents?: Row[];
   profiles?: Row[];
+  failOn?: MemoryAdminFailure[];
 }) {
   const tables: Record<string, Row[]> = {
     profiles: seed?.profiles ? [...seed.profiles] : [],
@@ -32,6 +39,17 @@ export function createMemoryAdmin(seed?: {
   };
   const storage = new Map<string, Buffer>();
   const authState = { deleted: false, banned: false };
+  const failOn = seed?.failOn ?? [];
+
+  function tableFailure(table: string, op: "select" | "insert" | "update" | "delete") {
+    return failOn.some((item) => item.table === table && item.op === op)
+      ? { message: `${table}_${op}_failed` }
+      : null;
+  }
+
+  function storageFailure(op: "remove" | "download" | "upload") {
+    return failOn.some((item) => item.storage === op) ? { message: `storage_${op}_failed` } : null;
+  }
 
   function from(table: string) {
     const filters: Filter[] = [];
@@ -84,19 +102,24 @@ export function createMemoryAdmin(seed?: {
         return builder;
       },
       async maybeSingle() {
-        const rows = await execute();
-        return { data: rows[0] ?? null, error: null };
+        const result = await execute();
+        return { data: result.data[0] ?? null, error: result.error };
       },
       async single() {
-        const rows = await execute();
-        return { data: rows[0] ?? null, error: rows[0] ? null : { message: "not found" } };
+        const result = await execute();
+        return {
+          data: result.data[0] ?? null,
+          error: result.error ?? (result.data[0] ? null : { message: "not found" }),
+        };
       },
-      then(resolve: (value: { data: Row[]; error: null }) => unknown) {
-        return execute().then((data) => resolve({ data, error: null }));
+      then(resolve: (value: { data: Row[]; error: { message: string } | null }) => unknown) {
+        return execute().then((result) => resolve(result));
       },
     };
 
-    async function execute(): Promise<Row[]> {
+    async function execute(): Promise<{ data: Row[]; error: { message: string } | null }> {
+      const failure = tableFailure(table, mode);
+      if (failure) return { data: [], error: failure };
       const rows = tables[table] ?? [];
       if (mode === "insert") {
         const incoming = Array.isArray(payload) ? payload : [payload ?? {}];
@@ -107,7 +130,7 @@ export function createMemoryAdmin(seed?: {
           ...item,
         }));
         tables[table] = [...rows, ...inserted];
-        return inserted;
+        return { data: inserted, error: null };
       }
       if (mode === "update") {
         const updated: Row[] = [];
@@ -117,7 +140,7 @@ export function createMemoryAdmin(seed?: {
           updated.push(next);
           return next;
         });
-        return updated;
+        return { data: updated, error: null };
       }
       if (mode === "delete") {
         const kept: Row[] = [];
@@ -127,7 +150,7 @@ export function createMemoryAdmin(seed?: {
           else kept.push(row);
         }
         tables[table] = kept;
-        return removed;
+        return { data: removed, error: null };
       }
 
       let selected = rows.filter((row) => matches(row, filters));
@@ -139,7 +162,7 @@ export function createMemoryAdmin(seed?: {
         });
       }
       if (limitCount !== null) selected = selected.slice(0, limitCount);
-      return selected;
+      return { data: selected, error: null };
     }
 
     return builder;
@@ -154,6 +177,8 @@ export function createMemoryAdmin(seed?: {
       from() {
         return {
           async upload(path: string, body: Buffer | ArrayBuffer | Blob) {
+            const failure = storageFailure("upload");
+            if (failure) return { data: null, error: failure };
             const bytes = Buffer.isBuffer(body)
               ? body
               : body instanceof ArrayBuffer
@@ -163,10 +188,14 @@ export function createMemoryAdmin(seed?: {
             return { data: { path }, error: null };
           },
           async remove(paths: string[]) {
+            const failure = storageFailure("remove");
+            if (failure) return { data: null, error: failure };
             for (const path of paths) storage.delete(path);
             return { data: paths, error: null };
           },
           async download(path: string) {
+            const failure = storageFailure("download");
+            if (failure) return { data: null, error: failure };
             const bytes = storage.get(path);
             if (!bytes) return { data: null, error: { message: "missing" } };
             return { data: new Blob([Uint8Array.from(bytes)]), error: null };

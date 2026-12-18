@@ -130,6 +130,17 @@ export async function savePassportToVault(
     if (bytes.length === 0 || bytes.length > 6_000_000) {
       return { ok: false, status: 400, error: "La imagen no es válida" };
     }
+    const { data: existingImage } = await admin
+      .from("vault_documents")
+      .select("storage_path")
+      .eq("traveler_id", keyed.id)
+      .eq("kind", "passport_image")
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    const previousPath =
+      typeof existingImage?.storage_path === "string" ? existingImage.storage_path : null;
+
     const encrypted = encryptBytes(bytes, dek);
     const storagePath = `traveler/${keyed.id}/passport-${randomUUID()}.bin`;
     const { error: uploadError } = await admin.storage.from("vault").upload(storagePath, encrypted, {
@@ -147,6 +158,12 @@ export async function savePassportToVault(
         expiresAt,
       }),
     );
+    if (previousPath && previousPath !== storagePath) {
+      const { error: cleanupError } = await admin.storage.from("vault").remove([previousPath]);
+      if (cleanupError) {
+        console.error("vault_image_replace_cleanup_failed");
+      }
+    }
   }
 
   await admin.from("event_logs").insert({

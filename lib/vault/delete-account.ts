@@ -11,42 +11,72 @@ export type DeleteAccountResult = {
   profileScrubbed: boolean;
 };
 
+export class AccountDeletionError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "AccountDeletionError";
+  }
+}
+
 export async function cryptoShredAccount(
   admin: AdminClient,
   userId: string,
 ): Promise<DeleteAccountResult> {
-  const { data: travelers } = await admin
+  const { data: travelers, error: travelersError } = await admin
     .from("travelers")
     .select("id, dek_wrapped")
     .eq("owner_id", userId);
+  if (travelersError) {
+    throw new AccountDeletionError("traveler_lookup_failed");
+  }
 
   const travelerIds = (travelers ?? []).map((row) => row.id);
   const storagePaths: string[] = [];
 
   if (travelerIds.length > 0) {
-    const { data: documents } = await admin
+    const { data: documents, error: documentsError } = await admin
       .from("vault_documents")
       .select("id, storage_path")
       .in("traveler_id", travelerIds);
+    if (documentsError) {
+      throw new AccountDeletionError("document_lookup_failed");
+    }
     for (const doc of documents ?? []) {
       if (doc.storage_path) storagePaths.push(doc.storage_path);
     }
     if (storagePaths.length > 0) {
-      await admin.storage.from("vault").remove(storagePaths);
+      const { error: storageError } = await admin.storage.from("vault").remove(storagePaths);
+      if (storageError) {
+        throw new AccountDeletionError("storage_delete_failed");
+      }
     }
-    await admin.from("vault_documents").delete().in("traveler_id", travelerIds);
+    const { error: deleteDocumentsError } = await admin
+      .from("vault_documents")
+      .delete()
+      .in("traveler_id", travelerIds);
+    if (deleteDocumentsError) {
+      throw new AccountDeletionError("document_delete_failed");
+    }
   }
 
   const now = new Date().toISOString();
-  await admin
+  const { error: shredError } = await admin
     .from("travelers")
     .update({ dek_wrapped: null, deleted_at: now, keep_vault: false })
     .eq("owner_id", userId);
+  if (shredError) {
+    throw new AccountDeletionError("crypto_shred_failed");
+  }
 
-  await admin.from("applications").update({ answers_enc: null, ds160_enc: null }).in(
-    "traveler_id",
-    travelerIds.length > 0 ? travelerIds : ["00000000-0000-0000-0000-000000000000"],
-  );
+  if (travelerIds.length > 0) {
+    const { error: applicationsError } = await admin
+      .from("applications")
+      .update({ answers_enc: null, ds160_enc: null })
+      .in("traveler_id", travelerIds);
+    if (applicationsError) {
+      throw new AccountDeletionError("application_scrub_failed");
+    }
+  }
 
   // consent_logs.subject_id references profiles ON DELETE RESTRICT, and
   // consent_logs itself is append-only. Deleting the auth user would cascade

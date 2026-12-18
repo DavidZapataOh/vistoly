@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { encryptBytes } from "@/lib/vault/bytes";
 import { decryptWithDek, encryptWithDek, generateDek, parseCipher, serializeCipher } from "@/lib/vault/crypto";
 import { createEnvKeyProvider } from "@/lib/vault/keys/env-provider";
 import { cryptoShredAccount } from "@/lib/vault/delete-account";
@@ -98,8 +99,52 @@ describe("vault data-subject rights", () => {
     expect(exported.travelers).toHaveLength(1);
     expect(exported.vaultDocuments).toHaveLength(1);
     expect(exported.vaultDocuments[0]?.content).toEqual({ passportNumber: "L898902C3" });
+    expect(exported.vaultDocuments[0]?.image).toBeNull();
     expect(JSON.stringify(exported)).not.toContain("ZZ0000000");
     expect(JSON.stringify(exported)).not.toContain("otra@example.com");
+  });
+
+  it("includes a decrypted passport image in the export when one was stored", async () => {
+    const provider = createEnvKeyProvider();
+    const dek = generateDek();
+    const wrapped = await provider.wrapDek(dek, { travelerId: TRAVELER });
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xd9, 0x00, 0x01]);
+    const storagePath = `traveler/${TRAVELER}/passport-export.bin`;
+    const memory = createMemoryAdmin({
+      profiles: [{ id: USER, email: "ana@example.com", created_at: "2026-01-01T00:00:00.000Z" }],
+      travelers: [
+        {
+          id: TRAVELER,
+          owner_id: USER,
+          country_origin: "CO",
+          dek_wrapped: wrapped.wrapped,
+          dek_provider: "env",
+          dek_version: 1,
+          keep_vault: false,
+          deleted_at: null,
+          created_at: "2026-01-01T00:00:00.000Z",
+        },
+      ],
+      documents: [
+        {
+          id: "img-1",
+          traveler_id: TRAVELER,
+          kind: "passport_image",
+          ciphertext: null,
+          storage_path: storagePath,
+          expires_at: "2027-01-01T00:00:00.000Z",
+          created_at: "2026-01-01T00:00:00.000Z",
+        },
+      ],
+    });
+    memory.storage.set(storagePath, encryptBytes(jpeg, dek));
+
+    const exported = await exportSubjectData(asAdminClient(memory) as never, USER);
+    expect(exported.vaultDocuments).toHaveLength(1);
+    expect(exported.vaultDocuments[0]?.image).toEqual({
+      mimeType: "image/jpeg",
+      base64: jpeg.toString("base64"),
+    });
   });
 
   it("crypto-shreds the traveler DEK so ciphertext can no longer be decrypted", async () => {
@@ -155,6 +200,71 @@ describe("vault data-subject rights", () => {
       }
       decryptWithDek(parseCipher(serializeCipher(cipher)), dek);
     }).toThrow(/DEK is missing/);
+  });
+
+  it("fails account deletion when storage or document cleanup errors", async () => {
+    const provider = createEnvKeyProvider();
+    const dek = generateDek();
+    const wrapped = await provider.wrapDek(dek, { travelerId: TRAVELER });
+    const memory = createMemoryAdmin({
+      profiles: [{ id: USER, email: "ana@example.com" }],
+      travelers: [
+        {
+          id: TRAVELER,
+          owner_id: USER,
+          dek_wrapped: wrapped.wrapped,
+          dek_provider: "env",
+          dek_version: 1,
+          keep_vault: true,
+          deleted_at: null,
+        },
+      ],
+      documents: [
+        {
+          id: "d1",
+          traveler_id: TRAVELER,
+          kind: "passport_image",
+          ciphertext: null,
+          storage_path: `traveler/${TRAVELER}/passport-1.bin`,
+          expires_at: "2027-01-01T00:00:00.000Z",
+        },
+      ],
+      failOn: [{ storage: "remove" }],
+    });
+    memory.storage.set(`traveler/${TRAVELER}/passport-1.bin`, Buffer.from("cipher"));
+
+    await expect(cryptoShredAccount(asAdminClient(memory) as never, USER)).rejects.toThrow(
+      /storage_delete_failed/,
+    );
+    expect(memory.tables.travelers[0]?.dek_wrapped).toBe(wrapped.wrapped);
+    expect(memory.tables.vault_documents).toHaveLength(1);
+    expect(memory.storage.size).toBe(1);
+  });
+
+  it("fails account deletion when crypto-shredding the traveler DEK errors", async () => {
+    const provider = createEnvKeyProvider();
+    const dek = generateDek();
+    const wrapped = await provider.wrapDek(dek, { travelerId: TRAVELER });
+    const memory = createMemoryAdmin({
+      profiles: [{ id: USER, email: "ana@example.com" }],
+      travelers: [
+        {
+          id: TRAVELER,
+          owner_id: USER,
+          dek_wrapped: wrapped.wrapped,
+          dek_provider: "env",
+          dek_version: 1,
+          keep_vault: true,
+          deleted_at: null,
+        },
+      ],
+      failOn: [{ table: "travelers", op: "update" }],
+    });
+
+    await expect(cryptoShredAccount(asAdminClient(memory) as never, USER)).rejects.toThrow(
+      /crypto_shred_failed/,
+    );
+    expect(memory.tables.travelers[0]?.dek_wrapped).toBe(wrapped.wrapped);
   });
 });
 

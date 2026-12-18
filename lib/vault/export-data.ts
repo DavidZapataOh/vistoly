@@ -1,9 +1,18 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/lib/db/types";
-import { decryptVaultCiphertext, isTextVaultKind } from "@/lib/vault/decrypt-document";
+import {
+  decryptVaultBlob,
+  decryptVaultCiphertext,
+  isTextVaultKind,
+} from "@/lib/vault/decrypt-document";
 import type { TravelerRecord } from "@/lib/vault/travelers";
 
 type AdminClient = SupabaseClient<Database>;
+
+export type ExportedVaultImage = {
+  mimeType: string;
+  base64: string;
+};
 
 function asTraveler(row: {
   id: string;
@@ -15,6 +24,55 @@ function asTraveler(row: {
   deleted_at: string | null;
 }): TravelerRecord {
   return row;
+}
+
+function sniffImageMime(bytes: Buffer): string {
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return "image/jpeg";
+  }
+  if (
+    bytes.length >= 8 &&
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47
+  ) {
+    return "image/png";
+  }
+  if (
+    bytes.length >= 12 &&
+    bytes.toString("ascii", 0, 4) === "RIFF" &&
+    bytes.toString("ascii", 8, 12) === "WEBP"
+  ) {
+    return "image/webp";
+  }
+  return "application/octet-stream";
+}
+
+async function storageObjectBytes(data: Blob | ArrayBuffer | Buffer): Promise<Buffer> {
+  if (Buffer.isBuffer(data)) return data;
+  if (data instanceof ArrayBuffer) return Buffer.from(data);
+  return Buffer.from(await data.arrayBuffer());
+}
+
+async function exportStoredImage(
+  admin: AdminClient,
+  traveler: TravelerRecord,
+  storagePath: string,
+): Promise<ExportedVaultImage | null> {
+  if (!traveler.dek_wrapped) return null;
+  try {
+    const { data, error } = await admin.storage.from("vault").download(storagePath);
+    if (error || !data) return null;
+    const encrypted = await storageObjectBytes(data as Blob | ArrayBuffer | Buffer);
+    const plain = await decryptVaultBlob(traveler, encrypted);
+    return {
+      mimeType: sniffImageMime(plain),
+      base64: plain.toString("base64"),
+    };
+  } catch {
+    return null;
+  }
 }
 
 export async function exportSubjectData(admin: AdminClient, userId: string) {
@@ -50,6 +108,10 @@ export async function exportSubjectData(admin: AdminClient, userId: string) {
           plaintext = null;
         }
       }
+      let image: ExportedVaultImage | null = null;
+      if (traveler && row.storage_path) {
+        image = await exportStoredImage(admin, asTraveler(traveler), row.storage_path);
+      }
       documents.push({
         id: row.id,
         travelerId: row.traveler_id,
@@ -58,6 +120,7 @@ export async function exportSubjectData(admin: AdminClient, userId: string) {
         createdAt: row.created_at,
         storagePath: row.storage_path,
         content: plaintext,
+        image,
       });
     }
   }
