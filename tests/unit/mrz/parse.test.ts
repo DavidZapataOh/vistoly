@@ -116,4 +116,27 @@ describe("TD3 parser", () => {
     expect(result.fields?.personalNumber).toBe("");
     expect(result.fields?.givenNames).toBe("VALENTINA");
   });
+
+  it("accepts a filler check digit when the personal number is empty", () => {
+    const [line1, line2] = buildTd3Lines({
+      issuingState: "COL",
+      surnames: "RESTREPO",
+      givenNames: "VALENTINA",
+      passportNumber: "AX1234567",
+      nationality: "COL",
+      birthDateRaw: "900101",
+      sex: "F",
+      expiryDateRaw: "300101",
+      personalNumber: "",
+    });
+    expect(line2.slice(28, 42)).toBe("<<<<<<<<<<<<<<");
+    expect(line2.slice(42, 43)).toBe("0");
+    const withFillerCheck = `${line2.slice(0, 42)}<${line2.slice(43)}`;
+    const result = parseTd3([line1, withFillerCheck], NOW);
+    expect(result.ok).toBe(true);
+    expect(result.checks?.personalNumber).toBe(true);
+    expect(result.checks?.composite).toBe(true);
+    expect(result.fields?.personalNumber).toBe("");
+    expect(result.fields?.personalNumberCheck).toBe("<");
+  });
 });

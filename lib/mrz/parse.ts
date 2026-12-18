@@ -141,6 +141,15 @@ function parseSex(raw: string): MrzSex | "" {
   return "";
 }
 
+function verifyPersonalNumberCheck(personalField: string, checkDigit: string): boolean {
+  // ICAO 9303 TD3: when the optional personal-number field is empty, the
+  // check digit may be either "0" or the filler "<". "<" has value 0.
+  if (/^<+$/.test(personalField) && (checkDigit === "<" || checkDigit === "0")) {
+    return true;
+  }
+  return verifyCheckDigit(personalField, checkDigit);
+}
+
 function applySafeOcrFixes(line1: string, line2: string): [string, string] {
   const documentCode = coerceLetters(line1.slice(0, 2));
   const issuingState = coerceLetters(line1.slice(2, 5));
@@ -230,7 +239,7 @@ export function parseTd3(input: string | string[], now: Date = new Date()): Td3P
     passportNumber: verifyCheckDigit(line2.slice(0, 9), passportNumberCheck),
     birthDate: verifyCheckDigit(birthDateRaw, birthDateCheck),
     expiryDate: verifyCheckDigit(expiryDateRaw, expiryDateCheck),
-    personalNumber: verifyCheckDigit(line2.slice(28, 42), personalNumberCheck),
+    personalNumber: verifyPersonalNumberCheck(line2.slice(28, 42), personalNumberCheck),
     composite: verifyCheckDigit(
       `${line2.slice(0, 10)}${line2.slice(13, 20)}${line2.slice(21, 43)}`,
       compositeCheck,
