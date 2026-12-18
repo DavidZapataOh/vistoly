@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 test("opening /escaner does not ask for personal data", async ({ page }) => {
   const response = await page.goto("/escaner");
   expect(response?.status()).toBe(200);
-  await expect(page.getByRole("heading", { name: /diagnóstico gratis/i })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "¿Para qué viajas?" })).toBeVisible();
   await expect(page.locator('input[type="email"]')).toHaveCount(0);
   await expect(page.locator('input[name="passport"], input[name="pasaporte"]')).toHaveCount(0);
   await expect(page.getByLabel(/pasaporte|nombre|correo/i)).toHaveCount(0);
