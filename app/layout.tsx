@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Bricolage_Grotesque, Onest, JetBrains_Mono } from "next/font/google";
+import { AnalyticsBoot } from "@/components/app/analytics-boot";
 import "./globals.css";
 
 const display = Bricolage_Grotesque({ subsets: ["latin", "latin-ext"], axes: ["opsz", "wdth"], variable: "--f-display", display: "swap" });
@@ -17,7 +18,10 @@ export const viewport: Viewport = { themeColor: "#0B5351", width: "device-width"
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="es-CO" className={display.variable + " " + sans.variable + " " + mono.variable}>
-      <body className="text-tinta antialiased">{children}</body>
+      <body className="text-tinta antialiased">
+        <AnalyticsBoot />
+        {children}
+      </body>
     </html>
   );
 }

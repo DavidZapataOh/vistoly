@@ -70,7 +70,7 @@ export function Logo({ tone = "papel" }: { tone?: "papel" | "field" }) {
   );
 }
 
-export function Cta({ children = "Empezar mi diagnóstico gratis", tone = "petroleo", href = "/#termometro", className = "" }: { children?: React.ReactNode; tone?: "petroleo" | "mango" | "papel"; href?: string; className?: string }) {
+export function Cta({ children = "Empezar mi diagnóstico gratis", tone = "petroleo", href = "/escaner", className = "" }: { children?: React.ReactNode; tone?: "petroleo" | "mango" | "papel"; href?: string; className?: string }) {
   const t = { petroleo: "bg-petroleo text-niebla hover:bg-petroleo-700", mango: "bg-mango text-tinta hover:bg-[#FFC266]", papel: "bg-papel text-petroleo hover:bg-blanco" }[tone];
   return (
     <Link href={href} className={"group inline-flex h-[54px] items-center justify-between gap-6 rounded-sm pl-5 pr-4 text-[16px] font-semibold transition-colors duration-200 " + t + " " + className}>
@@ -93,7 +93,7 @@ export function Nav() {
           <Link href="/#precios" className="hover:text-niebla">Precios</Link>
           <Link href="/agencias" className="hover:text-niebla">Agencias</Link>
         </nav>
-        <Link href="/#termometro" className="inline-flex h-10 items-center rounded-sm bg-mango px-4 text-[14px] font-semibold text-tinta hover:bg-[#FFC266]">
+        <Link href="/escaner" className="inline-flex h-10 items-center rounded-sm bg-mango px-4 text-[14px] font-semibold text-tinta hover:bg-[#FFC266]">
           Diagnóstico gratis
         </Link>
       </div>
@@ -112,7 +112,7 @@ export function Footer() {
         <nav aria-label="Producto" className="text-[15px]">
           <p className="text-[13px] font-semibold text-petroleo-claro">Producto</p>
           <ul className="mt-4 space-y-3">
-            <li><Link href="/#termometro" className="hover:text-niebla">Diagnóstico gratis</Link></li>
+            <li><Link href="/escaner" className="hover:text-niebla">Diagnóstico gratis</Link></li>
             <li><Link href="/#entrevista" className="hover:text-niebla">Práctica de entrevista</Link></li>
             <li><Link href="/#radar" className="hover:text-niebla">Radar de citas</Link></li>
             <li><Link href="/#precios" className="hover:text-niebla">Precios</Link></li>

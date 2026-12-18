@@ -342,6 +342,16 @@ export interface Database {
       is_group_owner: { Args: { p_group_id: string }; Returns: boolean };
       owns_traveler: { Args: { p_traveler_id: string }; Returns: boolean };
       owns_application: { Args: { p_application_id: string }; Returns: boolean };
+      mark_order_paid: {
+        Args: {
+          p_order_id: string;
+          p_wompi_tx_id: string;
+          p_amount_in_cents: number;
+          p_raw_event_id: string;
+        };
+        Returns: string;
+      };
+      mark_order_review: { Args: { p_order_id: string }; Returns: undefined };
     };
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;

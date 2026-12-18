@@ -10,12 +10,21 @@ const ROUTES = [
 async function settle(page: import("@playwright/test").Page) {
   await page.evaluate(() => document.fonts.ready);
   const height = await page.evaluate(() => document.body.scrollHeight);
-  for (let y = 0; y < height; y += 700) {
+  for (let y = 0; y < height; y += 600) {
     await page.evaluate((yy) => window.scrollTo(0, yy), y);
-    await page.waitForTimeout(40);
+    await page.waitForTimeout(20);
   }
   await page.evaluate(() => window.scrollTo(0, 0));
-  await page.waitForTimeout(300);
+  await page
+    .waitForFunction(() => {
+      const images = Array.from(document.images);
+      return images.every((img) => img.complete);
+    }, undefined, { timeout: 8_000 })
+    .catch(() => undefined);
+  await page.evaluate(() => {
+    document.querySelectorAll("nextjs-portal").forEach((node) => node.remove());
+  });
+  await page.waitForTimeout(400);
 }
 
 for (const route of ROUTES) {
@@ -39,3 +48,15 @@ for (const route of ROUTES) {
     });
   });
 }
+
+test("primary diagnostic CTAs open /escaner", async ({ page }) => {
+  await page.goto("/");
+  const diagnosticLinks = page.locator(
+    'a:has-text("diagnóstico gratis"), a:has-text("Diagnóstico gratis"), a:has-text("Empezar gratis")',
+  );
+  const count = await diagnosticLinks.count();
+  expect(count).toBeGreaterThan(0);
+  for (let index = 0; index < count; index += 1) {
+    await expect(diagnosticLinks.nth(index)).toHaveAttribute("href", "/escaner");
+  }
+});

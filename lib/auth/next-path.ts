@@ -1,0 +1,19 @@
+const FALLBACK_PATH = "/escaner";
+const FALLBACK_ORIGIN = "https://vistoly.local";
+
+export function sanitizeNextPath(next: string | null | undefined, origin?: string): string {
+  if (!next) return FALLBACK_PATH;
+  const trimmed = next.trim();
+  if (!trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.startsWith("/\\") || trimmed.includes("\\")) {
+    return FALLBACK_PATH;
+  }
+
+  try {
+    const base = origin && origin.trim() ? origin : FALLBACK_ORIGIN;
+    const target = new URL(trimmed, base);
+    if (target.origin !== new URL(base).origin) return FALLBACK_PATH;
+    return `${target.pathname}${target.search}${target.hash}`;
+  } catch {
+    return FALLBACK_PATH;
+  }
+}
