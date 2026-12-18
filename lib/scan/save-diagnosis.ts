@@ -1,6 +1,7 @@
 import { grantPersonalConsent, readDraft, writeDraft } from "@/lib/scan/storage";
 import { PERSONAL_DATA_TEXT_VERSION } from "@/lib/vault/consent";
-import type { Answers } from "@/lib/visa-engine/types";
+import { answersToPayload } from "@/lib/visa-engine/parse-answers";
+import type { ScanAnswers } from "@/lib/visa-engine/types";
 
 export const CONSENT_REQUIRED_COPY =
   "Marca la autorización para guardar tus respuestas y tu diagnóstico.";
@@ -25,12 +26,12 @@ export async function recordPersonalDataConsent(): Promise<boolean> {
   }
 }
 
-export async function uploadScanAnswers(answers: Answers): Promise<boolean> {
+export async function uploadScanAnswers(answers: ScanAnswers): Promise<boolean> {
   try {
     const response = await fetch("/api/scan/answers", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ answers }),
+      body: JSON.stringify({ answers: answersToPayload(answers) }),
     });
     return response.ok;
   } catch {

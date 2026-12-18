@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 test("opening /escaner does not ask for personal data", async ({ page }) => {
   const response = await page.goto("/escaner");
   expect(response?.status()).toBe(200);
-  await expect(page.getByRole("heading", { name: "¿Para qué viajas?" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "¿Para qué viajas a Estados Unidos?" })).toBeVisible();
   await expect(page.locator('input[type="email"]')).toHaveCount(0);
   await expect(page.locator('input[name="passport"], input[name="pasaporte"]')).toHaveCount(0);
   await expect(page.getByLabel(/pasaporte|nombre|correo/i)).toHaveCount(0);
@@ -48,8 +48,8 @@ test("account save stays local until the Ley 1581 checkbox is checked", async ({
     window.localStorage.setItem(
       "vistoly.scan.v1",
       JSON.stringify({
-        answers: { trip_purpose: "turismo" },
-        cardId: "visa_history",
+        answers: { purpose: "tourism", durationDays: 12, ties: ["work"] },
+        cardId: "companion",
         personalConsent: null,
         sensitiveConsent: false,
         updatedAt: "2026-12-18T00:00:00.000Z",
@@ -80,7 +80,9 @@ test("account save stays local until the Ley 1581 checkbox is checked", async ({
 
   expect(consentBodies.join("\n")).toContain('"purpose":"datos_personales"');
   expect(consentBodies.join("\n")).toContain('"granted":true');
-  expect(answerBodies.join("\n")).toContain('"trip_purpose":"turismo"');
+  expect(answerBodies.join("\n")).toContain('"purpose":"tourism"');
+  expect(answerBodies.join("\n")).toContain('"durationDays":12');
+  expect(answerBodies.join("\n")).toContain('"ties":["work"]');
   const draft = await page.evaluate(() => window.localStorage.getItem("vistoly.scan.v1"));
   expect(draft).toContain('"personalConsent":true');
   expect(draft).toContain('"sensitiveConsent":false');

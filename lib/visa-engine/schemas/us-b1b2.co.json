@@ -1,177 +1,131 @@
 {
   "visa": "us-b1b2",
-  "version": "2026.12.1",
+  "version": "2026.12.2",
   "originPacks": ["co"],
-  "cards": [
+  "questions": [
     {
-      "id": "trip_purpose",
-      "axis": "plan_viaje",
-      "promptEs": "¿Para qué viajas?",
-      "options": ["turismo", "familia", "negocios", "medico", "compras"],
-      "mapsTo": { "ds160": "TravelInfo.PurposeOfTrip" }
+      "id": "purpose",
+      "eyebrow": "Propósito del viaje",
+      "title": "¿Para qué viajas a Estados Unidos?",
+      "subtitle": "Un motivo concreto hace que tu entrevista fluya en menos de dos minutos.",
+      "why": "La visa B1/B2 cubre viajes temporales de turismo, visitas familiares o negocios puntuales. Responder con un plan claro (ciudad, fechas y motivo) genera confianza inmediata.",
+      "type": "cards",
+      "options": [
+        { "value": "tourism", "label": "Turismo o vacaciones", "desc": "Parques, ciudad o descanso con fechas claras.", "icon": "compass" },
+        { "value": "family", "label": "Visitar familia o amigos", "desc": "Encuentro con alguien que vive allá.", "icon": "users" },
+        { "value": "business", "label": "Negocios, feria o evento", "desc": "Reuniones, congreso o capacitación laboral.", "icon": "briefcase" },
+        { "value": "shopping_med", "label": "Compras o consulta médica", "desc": "Viaje puntual con presupuesto definido.", "icon": "bag" }
+      ]
     },
     {
-      "id": "visa_history",
-      "axis": "coherencia",
-      "promptEs": "¿Ya tuviste visa americana?",
-      "options": ["nunca", "vigente", "vencida", "negada"],
-      "mapsTo": { "ds160": "PreviousVisa.Issued" }
+      "id": "durationDays",
+      "eyebrow": "Duración estimada",
+      "title": "¿Cuánto tiempo planeas quedarte?",
+      "subtitle": "El cónsul cruza tus días de viaje con tus vacaciones o compromisos en Colombia.",
+      "why": "Viajes de 1 a 2 semanas encajan fácilmente con vacaciones laborales. Estancias largas (más de 30 días) requieren explicar muy bien quién cubre tu trabajo o negocio mientras no estás.",
+      "type": "duration",
+      "ranges": [
+        { "id": "short", "label": "Menos de 1 semana", "sub": "3 – 6 días", "days": 5 },
+        { "id": "standard", "label": "1 a 2 semanas", "sub": "7 – 15 días", "days": 12 },
+        { "id": "medium", "label": "3 a 4 semanas", "sub": "16 – 30 días", "days": 22 },
+        { "id": "long", "label": "Más de 1 mes", "sub": "31 – 90 días", "days": 45 }
+      ]
     },
     {
-      "id": "employment",
-      "axis": "arraigo",
-      "promptEs": "¿A qué te dedicas hoy en Colombia?",
-      "options": ["empleado", "independiente", "negocio", "estudiante", "hogar", "sin_empleo"],
-      "mapsTo": { "ds160": "WorkEducation.PrimaryOccupation" }
+      "id": "companion",
+      "eyebrow": "Compañía de viaje",
+      "title": "¿Con quién vas a viajar?",
+      "subtitle": "Esto nos ayuda a revisar si el presupuesto y el motivo deben cuadrar entre varias personas.",
+      "why": "Cuando viajas en pareja o en familia, el cónsul evalúa el costo total del grupo y si todos tienen motivos claros para regresar a Colombia.",
+      "type": "cards",
+      "options": [
+        { "value": "solo", "label": "Solo o sola", "desc": "Viajas por tu cuenta.", "icon": "user" },
+        { "value": "partner", "label": "En pareja", "desc": "Con tu esposo, esposa o pareja.", "icon": "users" },
+        { "value": "family", "label": "En familia (con hijos)", "desc": "Viaje familiar, por ejemplo vacaciones escolares.", "icon": "home" },
+        { "value": "group", "label": "Amigos o equipo de trabajo", "desc": "Grupo organizado o compañeros de empresa.", "icon": "briefcase" }
+      ]
+    },
+    {
+      "id": "occupation",
+      "eyebrow": "Arraigo laboral",
+      "title": "¿A qué te dedicas hoy en Colombia?",
+      "subtitle": "No existe un solo perfil ideal: lo importante es que tu actividad sea real y fácil de explicar.",
+      "why": "Tu trabajo, negocio o estudios son la prueba principal de que tienes una vida armada en Colombia a la que vas a volver.",
+      "type": "cards",
+      "options": [
+        { "value": "employed", "label": "Empleado con contrato", "desc": "Empresa privada o entidad pública.", "icon": "briefcase" },
+        { "value": "freelance", "label": "Independiente o freelancer", "desc": "Servicios, consultoría o trabajo remoto.", "icon": "laptop" },
+        { "value": "business", "label": "Negocio propio o comercio", "desc": "Empresa registrada o actividad comercial.", "icon": "store" },
+        { "value": "student_other", "label": "Estudiante, pensionado o pausa", "desc": "Estudios activos, pensión o transición laboral.", "icon": "cap" }
+      ]
     },
     {
       "id": "tenure",
-      "axis": "arraigo",
-      "promptEs": "¿Hace cuánto estás en esa actividad?",
-      "options": ["menos_1", "1_a_3", "mas_3"],
-      "mapsTo": { "ds160": "WorkEducation.StartDate" },
-      "showIf": { "cardId": "employment", "in": ["empleado", "independiente", "negocio"] }
+      "eyebrow": "Estabilidad",
+      "title": "¿Hace cuánto estás en esa actividad?",
+      "subtitle": "La continuidad suele pesar más que el monto exacto que ganas.",
+      "why": "Un empleo o negocio con más de un año de trayectoria demuestra estabilidad y reduce la duda de que busques migrar.",
+      "type": "cards",
+      "options": [
+        { "value": "lt6m", "label": "Menos de 6 meses", "desc": "Recién empezaste o cambiaste hace poco.", "icon": "compass" },
+        { "value": "6m_2y", "label": "6 meses a 2 años", "desc": "Actividad en consolidación.", "icon": "briefcase" },
+        { "value": "2y_5y", "label": "2 a 5 años", "desc": "Trayectoria estable y comprobable.", "icon": "shield" },
+        { "value": "gt5y", "label": "Más de 5 años", "desc": "Arraigo laboral o comercial muy sólido.", "icon": "home" }
+      ]
     },
     {
-      "id": "income_band",
-      "axis": "finanzas",
-      "promptEs": "¿En qué rango están tus ingresos mensuales?",
-      "options": ["bajo", "medio", "alto", "muy_alto"],
-      "mapsTo": { "ds160": "WorkEducation.MonthlyIncome" }
+      "id": "funding",
+      "eyebrow": "Solvencia financiera",
+      "title": "¿Quién paga los gastos de este viaje?",
+      "subtitle": "El cónsul busca que el costo del viaje sea razonable frente a tus ingresos.",
+      "why": "Pagar el viaje con ingresos propios o de tu núcleo familiar directo es el escenario más sencillo. Si paga alguien en EE. UU., el cónsul revisará con más cuidado tus lazos en Colombia.",
+      "type": "cards",
+      "options": [
+        { "value": "self", "label": "Yo con mis ingresos", "desc": "Ahorros o salario propio en Colombia.", "icon": "wallet" },
+        { "value": "family_co", "label": "Mi pareja o familia en Colombia", "desc": "Gastos compartidos en el hogar.", "icon": "home" },
+        { "value": "employer", "label": "Mi empresa o invitante", "desc": "Viaje corporativo o becado.", "icon": "briefcase" },
+        { "value": "host_us", "label": "Familiar o anfitrión en EE. UU.", "desc": "Alguien residente allá cubre el viaje.", "icon": "users" }
+      ]
     },
     {
-      "id": "trip_payer",
-      "axis": "finanzas",
-      "promptEs": "¿Quién paga tu viaje?",
-      "options": ["Yo", "Mi empresa", "Un familiar", "Otra persona"],
-      "mapsTo": { "ds160": "TravelInfo.WhoIsPaying" },
-      "showIf": { "cardId": "trip_purpose", "in": ["turismo", "familia", "compras"] }
+      "id": "ties",
+      "eyebrow": "Lazos en Colombia",
+      "title": "¿Qué te hace volver después del viaje?",
+      "subtitle": "Puedes marcar todas las opciones que apliquen a tu situación real.",
+      "why": "Bajo la sección 214(b), la ley asume intención migratoria hasta que demuestras lazos concretos (familia, trabajo, patrimonio o estudios) que te traen de regreso.",
+      "type": "multi",
+      "options": [
+        { "value": "work", "label": "Trabajo o negocio activo", "desc": "Compromisos laborales o clientes en Colombia.", "icon": "briefcase" },
+        { "value": "family", "label": "Familia o hijos en Colombia", "desc": "Personas que dependen de ti o núcleo cercano.", "icon": "users" },
+        { "value": "property", "label": "Vivienda, vehículo o patrimonio", "desc": "Bienes o inversiones a tu nombre.", "icon": "home" },
+        { "value": "studies", "label": "Estudios en curso", "desc": "Universidad, posgrado o formación presencial.", "icon": "cap" }
+      ]
     },
     {
-      "id": "trip_days",
-      "axis": "plan_viaje",
-      "promptEs": "¿Cuántos días dura tu viaje?",
-      "options": ["7", "15", "30", "45", "60", "90", "120"],
-      "mapsTo": { "ds160": "TravelInfo.IntendedLengthOfStay" }
+      "id": "travelHistory",
+      "eyebrow": "Historial de viajes",
+      "title": "¿Has salido de Colombia en los últimos 5 años?",
+      "subtitle": "No es obligatorio haber viajado antes, pero el historial suma contexto.",
+      "why": "Haber visitado otros países y regresado a tiempo refuerza que respetas los plazos de estadía.",
+      "type": "cards",
+      "options": [
+        { "value": "tier1", "label": "Europa, Canadá, Japón o similar", "desc": "Viajes internacionales con regreso a tiempo.", "icon": "globe" },
+        { "value": "latam", "label": "Latinoamérica o el Caribe", "desc": "México, Panamá, Perú, Punta Cana, etc.", "icon": "compass" },
+        { "value": "none", "label": "Aún no he salido del país", "desc": "Este sería mi primer viaje internacional.", "icon": "bag" }
+      ]
     },
     {
-      "id": "prior_travel",
-      "axis": "coherencia",
-      "promptEs": "¿Has viajado antes fuera de Colombia?",
-      "options": ["nunca", "latam", "eeuu", "otros"],
-      "mapsTo": { "ds160": "PreviousTravel.CountriesVisited" }
-    },
-    {
-      "id": "ties_home",
-      "axis": "arraigo",
-      "promptEs": "¿Qué te espera de vuelta en Colombia?",
-      "options": ["trabajo", "familia", "estudios", "negocio", "nada_claro"],
-      "mapsTo": { "ds160": "Family.RelativesInHomeCountry" }
-    },
-    {
-      "id": "lodging",
-      "axis": "plan_viaje",
-      "promptEs": "¿Dónde te vas a hospedar?",
-      "options": ["hotel", "familiar", "amigo", "aun_no"],
-      "mapsTo": { "ds160": "TravelInfo.AddressInUS" }
-    }
-  ],
-  "rules": [
-    {
-      "id": "income_vs_duration",
-      "severity": "roja",
-      "axis": "coherencia",
-      "when": "income_band == 'bajo' && trip_days > 30 && trip_payer == 'Yo'",
-      "consulQuestionEs": "¿Cómo cubres más de 30 días con esos ingresos?",
-      "source": "https://travel.state.gov (9 FAM 402.2)"
-    },
-    {
-      "id": "duration_excessive_tourism",
-      "severity": "ambar",
-      "axis": "plan_viaje",
-      "when": "trip_purpose == 'turismo' && trip_days > 90",
-      "consulQuestionEs": "¿Por qué un viaje de turismo dura más de tres meses?",
-      "source": "https://travel.state.gov (9 FAM 402.2-2)"
-    },
-    {
-      "id": "payer_other_low_income",
-      "severity": "ambar",
-      "axis": "finanzas",
-      "when": "trip_payer == 'Otra persona' && income_band == 'bajo'",
-      "consulQuestionEs": "¿Quién es esa persona y por qué paga su viaje?",
-      "source": "https://travel.state.gov (9 FAM 402.2)"
-    },
-    {
-      "id": "unemployed_long_trip",
-      "severity": "roja",
-      "axis": "arraigo",
-      "when": "employment == 'sin_empleo' && trip_days > 15",
-      "consulQuestionEs": "Si hoy no tiene empleo, ¿qué lo hace volver a Colombia?",
-      "source": "https://travel.state.gov (9 FAM 401.1-3(F))"
-    },
-    {
-      "id": "no_ties",
-      "severity": "roja",
-      "axis": "arraigo",
-      "when": "ties_home == 'nada_claro'",
-      "consulQuestionEs": "¿Qué lo obliga a regresar a Colombia al terminar el viaje?",
-      "source": "https://travel.state.gov (9 FAM 401.1-3(F))"
-    },
-    {
-      "id": "lodging_undefined",
-      "severity": "ambar",
-      "axis": "plan_viaje",
-      "when": "lodging == 'aun_no' && trip_days > 14",
-      "consulQuestionEs": "¿Dónde se va a quedar durante esos días?",
-      "source": "https://travel.state.gov (9 FAM 402.2)"
-    },
-    {
-      "id": "business_without_activity",
-      "severity": "roja",
-      "axis": "coherencia",
-      "when": "trip_purpose == 'negocios' && (employment == 'sin_empleo' || employment == 'hogar')",
-      "consulQuestionEs": "¿Qué actividad de negocios va a realizar si hoy no trabaja?",
-      "source": "https://travel.state.gov (9 FAM 402.2-2)"
-    },
-    {
-      "id": "medical_long_stay",
-      "severity": "ambar",
-      "axis": "plan_viaje",
-      "when": "trip_purpose == 'medico' && trip_days > 60",
-      "consulQuestionEs": "¿Qué tratamiento requiere una estadía de más de 60 días?",
-      "source": "https://travel.state.gov (9 FAM 402.2-3)"
-    },
-    {
-      "id": "denied_without_ties",
-      "severity": "roja",
-      "axis": "coherencia",
-      "when": "visa_history == 'negada' && ties_home == 'nada_claro'",
-      "consulQuestionEs": "Desde la última solicitud, ¿qué cambió en su situación en Colombia?",
-      "source": "https://travel.state.gov (9 FAM 401.1-3(F))"
-    },
-    {
-      "id": "student_high_income",
-      "severity": "ambar",
-      "axis": "finanzas",
-      "when": "employment == 'estudiante' && income_band == 'muy_alto'",
-      "consulQuestionEs": "Si es estudiante, ¿de dónde salen esos ingresos?",
-      "source": "https://travel.state.gov (9 FAM 402.2)"
-    },
-    {
-      "id": "family_visit_weak_ties",
-      "severity": "ambar",
-      "axis": "arraigo",
-      "when": "trip_purpose == 'familia' && ties_home == 'nada_claro'",
-      "consulQuestionEs": "Si visita familia allá, ¿quién lo espera de vuelta aquí?",
-      "source": "https://travel.state.gov (9 FAM 401.1-3(F))"
-    },
-    {
-      "id": "company_pays_unemployed",
-      "severity": "roja",
-      "axis": "finanzas",
-      "when": "trip_payer == 'Mi empresa' && employment == 'sin_empleo'",
-      "consulQuestionEs": "Si no trabaja, ¿qué empresa paga este viaje y por qué?",
-      "source": "https://travel.state.gov (9 FAM 402.2)"
+      "id": "visaHistory",
+      "eyebrow": "Antecedentes consulares",
+      "title": "¿Cuál es tu historial con la visa americana?",
+      "subtitle": "Una negación anterior no cierra la puerta; solo define qué debemos explicar mejor.",
+      "why": "Si te negaron antes bajo 214(b), el cónsul revisará qué cambió en tu perfil desde entonces y si tus datos coinciden con tu DS-160 previo.",
+      "type": "cards",
+      "options": [
+        { "value": "first", "label": "Es mi primera vez aplicando", "desc": "Nunca he tenido una entrevista consular.", "icon": "compass" },
+        { "value": "renewal", "label": "Ya tuve visa y quiero renovarla", "desc": "Visa vigente o vencida recientemente.", "icon": "shield" },
+        { "value": "refused", "label": "Me la negaron antes (214(b))", "desc": "Quiero entender qué reforzar esta vez.", "icon": "users" }
+      ]
     }
   ]
 }

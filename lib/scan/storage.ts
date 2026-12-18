@@ -1,17 +1,25 @@
-import type { Answers } from "@/lib/visa-engine/types";
+import { parseScanAnswers } from "@/lib/visa-engine/parse-answers";
+import { QUESTION_IDS, type QuestionId, type ScanAnswers } from "@/lib/visa-engine/types";
 
 export const SCAN_STORAGE_KEY = "vistoly.scan.v1";
+export const SCAN_DRAFT_VERSION = 2;
 
 export interface ScanDraft {
-  answers: Answers;
-  cardId: string | null;
+  version: number;
+  answers: ScanAnswers;
+  cardId: QuestionId | null;
   personalConsent: boolean | null;
   sensitiveConsent: boolean;
   updatedAt: string;
 }
 
+function isQuestionId(value: unknown): value is QuestionId {
+  return typeof value === "string" && (QUESTION_IDS as readonly string[]).includes(value);
+}
+
 export function emptyDraft(): ScanDraft {
   return {
+    version: SCAN_DRAFT_VERSION,
     answers: {},
     cardId: null,
     personalConsent: null,
@@ -20,20 +28,28 @@ export function emptyDraft(): ScanDraft {
   };
 }
 
+export function sanitizeDraft(input: unknown): ScanDraft {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return emptyDraft();
+  const parsed = input as Partial<ScanDraft> & { answers?: unknown; cardId?: unknown };
+  const answers = parseScanAnswers(parsed.answers);
+  const cardId = isQuestionId(parsed.cardId) ? parsed.cardId : null;
+  return {
+    version: SCAN_DRAFT_VERSION,
+    answers,
+    cardId,
+    personalConsent:
+      parsed.personalConsent === true ? true : parsed.personalConsent === false ? false : null,
+    sensitiveConsent: parsed.sensitiveConsent === true,
+    updatedAt: typeof parsed.updatedAt === "string" ? parsed.updatedAt : "",
+  };
+}
+
 export function readDraft(storage: Pick<Storage, "getItem"> | null | undefined): ScanDraft {
   if (!storage) return emptyDraft();
   try {
     const raw = storage.getItem(SCAN_STORAGE_KEY);
     if (!raw) return emptyDraft();
-    const parsed = JSON.parse(raw) as Partial<ScanDraft>;
-    return {
-      answers: parsed.answers && typeof parsed.answers === "object" ? parsed.answers : {},
-      cardId: typeof parsed.cardId === "string" ? parsed.cardId : null,
-      personalConsent:
-        parsed.personalConsent === true ? true : parsed.personalConsent === false ? false : null,
-      sensitiveConsent: parsed.sensitiveConsent === true,
-      updatedAt: typeof parsed.updatedAt === "string" ? parsed.updatedAt : "",
-    };
+    return sanitizeDraft(JSON.parse(raw) as unknown);
   } catch {
     return emptyDraft();
   }
@@ -55,7 +71,7 @@ export function writeDraft(
   draft: ScanDraft,
 ): void {
   if (!storage) return;
-  const next = { ...draft, updatedAt: new Date().toISOString() };
+  const next = sanitizeDraft({ ...draft, updatedAt: new Date().toISOString() });
   const raw = JSON.stringify(next);
   storage.setItem(SCAN_STORAGE_KEY, raw);
   cachedRaw = raw;
@@ -74,4 +90,9 @@ export function draftSnapshot(storage: Pick<Storage, "getItem"> | null | undefin
 
 export function grantPersonalConsent(draft: ScanDraft): ScanDraft {
   return { ...draft, personalConsent: true, sensitiveConsent: false };
+}
+
+export function clearDraft(storage: Pick<Storage, "removeItem" | "setItem"> | null | undefined): void {
+  if (!storage) return;
+  writeDraft(storage, emptyDraft());
 }
