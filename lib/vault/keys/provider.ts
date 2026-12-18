@@ -1,5 +1,9 @@
 export type DekProviderId = "env" | "kms";
 
+export interface KeyContext {
+  travelerId: string;
+}
+
 export interface WrappedDek {
   wrapped: string;
   provider: DekProviderId;
@@ -8,6 +12,6 @@ export interface WrappedDek {
 
 export interface KeyProvider {
   readonly id: DekProviderId;
-  wrapDek(dek: Buffer): Promise<WrappedDek>;
-  unwrapDek(wrapped: string): Promise<Buffer>;
+  wrapDek(dek: Buffer, context?: KeyContext): Promise<WrappedDek>;
+  unwrapDek(wrapped: string, context?: KeyContext): Promise<Buffer>;
 }

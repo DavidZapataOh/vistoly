@@ -58,6 +58,9 @@ export async function POST(request: Request) {
       }
     }
 
+    const travelerId =
+      typeof body.travelerId === "string" && body.travelerId.trim() ? body.travelerId.trim() : null;
+
     const { data: inserted, error: insertError } = await admin
       .from("consent_logs")
       .insert({
@@ -68,6 +71,7 @@ export async function POST(request: Request) {
         granted: body.granted,
         ip_hash: hashIp(clientIp(request)),
         hash: "pending",
+        traveler_id: travelerId,
       })
       .select("id, hash, purpose, granted")
       .single();
@@ -118,9 +122,16 @@ export async function GET() {
       }
     }
 
+    const personal = latest.get("datos_personales");
+    const sensitive = latest.get("datos_sensibles");
+
     return NextResponse.json({
-      datos_personales: latest.get("datos_personales")?.granted === true,
-      datos_sensibles: latest.get("datos_sensibles")?.granted === true,
+      datos_personales: personal?.granted === true,
+      datos_sensibles: sensitive?.granted === true,
+      datos_personales_version: personal?.textVersion ?? null,
+      datos_sensibles_version: sensitive?.textVersion ?? null,
+      datos_sensibles_current:
+        sensitive?.granted === true && sensitive.textVersion === SENSITIVE_DATA_TEXT_VERSION,
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "";

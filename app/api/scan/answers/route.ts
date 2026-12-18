@@ -1,8 +1,9 @@
+import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { encryptWithDek, generateDek, serializeCipher } from "@/lib/vault/crypto";
-import { createEnvKeyProvider } from "@/lib/vault/keys/env-provider";
+import { activeProvider, providerFor } from "@/lib/vault/keys";
 import { evaluateDiagnostic, pillarAxisWords } from "@/lib/visa-engine/evaluate";
 import { answersToPayload, validateScanPayload } from "@/lib/visa-engine/parse-answers";
 import { SCAN_QUESTIONS, US_B1B2_CO_SCHEMA } from "@/lib/visa-engine/questions";
@@ -83,35 +84,44 @@ export async function POST(request: Request) {
 
     let { data: traveler } = await admin
       .from("travelers")
-      .select("id, dek_wrapped")
+      .select("id, dek_wrapped, dek_provider, dek_version")
       .eq("owner_id", userId)
       .order("created_at", { ascending: true })
       .limit(1)
       .maybeSingle();
 
-    const provider = createEnvKeyProvider();
     let dek: Buffer;
     if (!traveler) {
+      const travelerId = randomUUID();
+      const provider = activeProvider();
       dek = generateDek();
-      const wrapped = await provider.wrapDek(dek);
+      const wrapped = await provider.wrapDek(dek, { travelerId });
       const created = await admin
         .from("travelers")
         .insert({
+          id: travelerId,
           owner_id: userId,
           dek_wrapped: wrapped.wrapped,
-          dek_provider: "env",
+          dek_provider: wrapped.provider,
+          dek_version: wrapped.version,
         })
-        .select("id, dek_wrapped")
+        .select("id, dek_wrapped, dek_provider, dek_version")
         .single();
       traveler = created.data;
     } else if (traveler.dek_wrapped) {
-      dek = await provider.unwrapDek(traveler.dek_wrapped);
+      const provider = providerFor(traveler.dek_provider);
+      dek = await provider.unwrapDek(traveler.dek_wrapped, { travelerId: traveler.id });
     } else {
+      const provider = activeProvider();
       dek = generateDek();
-      const wrapped = await provider.wrapDek(dek);
+      const wrapped = await provider.wrapDek(dek, { travelerId: traveler.id });
       await admin
         .from("travelers")
-        .update({ dek_wrapped: wrapped.wrapped, dek_provider: "env" })
+        .update({
+          dek_wrapped: wrapped.wrapped,
+          dek_provider: wrapped.provider,
+          dek_version: wrapped.version,
+        })
         .eq("id", traveler.id);
     }
 
@@ -128,7 +138,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "No se pudo guardar" }, { status: 500 });
     }
 
-    const cipher = encryptWithDek(JSON.stringify(answers), dek, 1);
+    const cipher = encryptWithDek(JSON.stringify(answers), dek, traveler.dek_version ?? 1);
     const diagnostic = evaluateDiagnostic(parsed.answers);
     const axisWords = pillarAxisWords(diagnostic) as Json;
 
@@ -169,7 +179,8 @@ export async function POST(request: Request) {
     if (
       message.includes("Faltan NEXT_PUBLIC_SUPABASE") ||
       message.includes("SERVICE_ROLE") ||
-      message.includes("VAULT_MASTER_KEY")
+      message.includes("VAULT_MASTER_KEY") ||
+      message.includes("KMS_KEY_ID")
     ) {
       return NextResponse.json({ persisted: false, reason: "unconfigured" }, { status: 200 });
     }
