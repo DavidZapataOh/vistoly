@@ -59,70 +59,42 @@ test("reloading mid-scan resumes on the same card", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "¿A qué te dedicas hoy en Colombia?" })).toBeVisible();
 });
 
-test("the data-saving consent card uses clear copy and links to the privacy policy", async ({
-  page,
-}) => {
-  await page.goto("/escaner");
-  await answer(page, "Turismo");
-  await expect(page.getByText("¿Quieres guardar tu avance en Vistoly?")).toBeVisible();
-  await expect(
-    page.getByText(
-      "Si eliges guardar, autorizas a Vistoly a conservar tus respuestas según nuestra Política de privacidad para que no pierdas tu diagnóstico. Si no, todo se calcula aquí y no guardamos nada en nuestros servidores.",
-    ),
-  ).toBeVisible();
-  const privacyLink = page.getByRole("link", { name: "Política de privacidad" });
-  await expect(privacyLink).toBeVisible();
-  await expect(privacyLink).toHaveAttribute("href", "/privacidad");
-  await expect(privacyLink).toHaveAttribute("target", "_blank");
-  await expect(privacyLink).toHaveAttribute("rel", "noopener noreferrer");
-  await expect(page.getByRole("button", { name: "Sí, guardar mi avance" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "No, continuar sin guardar" })).toBeVisible();
-  await expect(page.getByText("pasaporte")).toHaveCount(0);
-});
-
-test("without personal-data consent answers stay in the browser", async ({ page }) => {
-  const answerPosts: string[] = [];
+test("ten questions run locally with no consent interruption or server writes", async ({ page }) => {
+  const writes: string[] = [];
   page.on("request", (request) => {
-    if (request.method() === "POST" && request.url().includes("/api/scan/answers")) {
-      answerPosts.push(request.url());
+    const url = request.url();
+    if (
+      request.method() === "POST" &&
+      (url.includes("/api/scan/answers") || url.includes("/api/consent"))
+    ) {
+      writes.push(url);
     }
   });
 
   await page.goto("/escaner");
-  await answer(page, "Turismo");
-  const consentRequest = page.waitForRequest(
-    (request) => request.method() === "POST" && request.url().includes("/api/consent"),
+  await expect(page.getByText("Tus respuestas se quedan en este navegador hasta que decidas guardarlas.")).toBeVisible();
+  await expect(page.getByText("¿Quieres guardar tu avance en Vistoly?")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Sí, guardar mi avance" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "No, continuar sin guardar" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Acepto el tratamiento de datos personales" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Seguir solo en este teléfono" })).toHaveCount(0);
+
+  await completeScan(page);
+  await expect(page).toHaveURL(/\/resultado/);
+  await expect(page.getByRole("link", { name: "Guardar mi diagnóstico" })).toHaveAttribute(
+    "href",
+    "/cuenta?next=/resultado",
   );
-  await page.getByRole("button", { name: "No, continuar sin guardar" }).click();
-  expect((await consentRequest).postDataJSON()).toEqual({
-    purpose: "datos_personales",
-    textVersion: "2026-12-18.personal.v1",
-    granted: false,
-    channel: "web",
-  });
+  await expect(page.getByRole("link", { name: "Continuar con el plan" })).toHaveAttribute(
+    "href",
+    "/checkout",
+  );
+
   const draft = await page.evaluate(() => window.localStorage.getItem("vistoly.scan.v1"));
   expect(draft).toContain("turismo");
-  expect(draft).toContain('"personalConsent":false');
+  expect(draft).toContain('"personalConsent":null');
   expect(draft).toContain('"sensitiveConsent":false');
-  expect(answerPosts).toEqual([]);
-});
-
-test("accepting personal-data consent never marks sensitive-data consent", async ({ page }) => {
-  await page.goto("/escaner");
-  await answer(page, "Turismo");
-  const consentRequest = page.waitForRequest(
-    (request) => request.method() === "POST" && request.url().includes("/api/consent"),
-  );
-  await page.getByRole("button", { name: "Sí, guardar mi avance" }).click();
-  expect((await consentRequest).postDataJSON()).toEqual({
-    purpose: "datos_personales",
-    textVersion: "2026-12-18.personal.v1",
-    granted: true,
-    channel: "web",
-  });
-  const draft = await page.evaluate(() => window.localStorage.getItem("vistoly.scan.v1"));
-  expect(draft).toContain('"personalConsent":true');
-  expect(draft).toContain('"sensitiveConsent":false');
+  expect(writes).toEqual([]);
 });
 
 test("scanner and result have no horizontal overflow", async ({ page }, testInfo) => {
@@ -134,7 +106,7 @@ test("scanner and result have no horizontal overflow", async ({ page }, testInfo
   expect(scanOverflow.scrollWidth).toBeLessThanOrEqual(scanOverflow.clientWidth);
 
   await answer(page, "Turismo");
-  await expect(page.getByText("¿Quieres guardar tu avance en Vistoly?")).toBeVisible();
+  await expect(page.getByText("¿Quieres guardar tu avance en Vistoly?")).toHaveCount(0);
   const consentOverflow = await page.evaluate(() => ({
     scrollWidth: document.documentElement.scrollWidth,
     clientWidth: document.documentElement.clientWidth,

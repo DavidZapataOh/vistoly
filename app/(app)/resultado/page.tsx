@@ -66,16 +66,16 @@ export default function ResultadoPage() {
 
         <div className="mt-8 grid gap-3">
           <Link
-            href="/cuenta?next=/resultado"
+            href="/checkout"
             className="inline-flex min-h-[52px] items-center justify-center rounded-[12px] bg-petroleo px-5 text-[16px] font-semibold text-papel"
           >
-            Guardar mi progreso
+            Continuar con el plan
           </Link>
           <Link
-            href="/checkout"
+            href="/cuenta?next=/resultado"
             className="inline-flex min-h-[52px] items-center justify-center rounded-[12px] border border-linea bg-blanco px-5 text-[16px] font-semibold text-tinta"
           >
-            Continuar
+            Guardar mi diagnóstico
           </Link>
         </div>
       </div>
