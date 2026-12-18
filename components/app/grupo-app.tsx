@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ExpedienteShell, formatCop } from "@/components/app/expediente-shell";
+import { withViajero } from "@/lib/expediente/viajero";
 import "@/app/(app)/expediente/expediente.css";
 
 type Member = {
@@ -149,7 +150,7 @@ export function GrupoApp() {
                     </span>
                   </div>
                   <div>
-                    <Link href="/expediente" className="ex-member-action">
+                    <Link href={withViajero("/expediente", member.travelerId)} className="ex-member-action">
                       Continuar
                     </Link>
                     {member.role !== "titular" ? (

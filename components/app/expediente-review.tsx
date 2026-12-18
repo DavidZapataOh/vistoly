@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ExpedienteShell, formatCop } from "@/components/app/expediente-shell";
 import { clientChapters, clientFieldsForChapter, clientProgress } from "@/lib/expediente/client-schema";
+import { withViajero } from "@/lib/expediente/viajero";
 import type { Ds160Answers } from "@/lib/visa-engine/ds160/types";
 import "@/app/(app)/expediente/expediente.css";
 
@@ -25,36 +27,48 @@ type ReviewState = {
 };
 
 export function ExpedienteReview() {
+  const searchParams = useSearchParams();
+  const requestedViajero = searchParams.get("viajero");
   const chapters = clientChapters();
   const [answers, setAnswers] = useState<Ds160Answers>({});
-  const [travelerId, setTravelerId] = useState<string | null>(null);
+  const [travelerId, setTravelerId] = useState<string | null>(requestedViajero);
+  const [canEdit, setCanEdit] = useState(true);
   const [flags, setFlags] = useState<Flag[]>([]);
   const [missing, setMissing] = useState<Array<{ id: string; chapter: string; labelEs: string }>>([]);
-  const [status, setStatus] = useState("expediente");
   const [unlocked, setUnlocked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [price, setPrice] = useState(199000);
+  const viajeroId = travelerId ?? requestedViajero;
 
   useEffect(() => {
     let cancelled = false;
     async function load() {
       try {
-        const response = await fetch("/api/expediente");
+        const query = requestedViajero ? `?travelerId=${encodeURIComponent(requestedViajero)}` : "";
+        const response = await fetch(`/api/expediente${query}`);
         if (!response.ok) {
           if (!cancelled) setNote("Inicia sesión para validar tu expediente.");
           return;
         }
         const data = (await response.json()) as {
           activeTravelerId: string | null;
-          active: { answers: Ds160Answers | null; flags: Flag[]; status: string } | null;
+          readyForCheckout?: boolean;
+          active: {
+            answers: Ds160Answers | null;
+            flags: Flag[];
+            status: string;
+            canReadAnswers: boolean;
+            readyForCheckout?: boolean;
+          } | null;
           pricing?: { serviceTotalCop: number };
         };
         if (cancelled) return;
         setTravelerId(data.activeTravelerId);
+        setCanEdit(data.active?.canReadAnswers !== false);
         setAnswers(data.active?.answers ?? {});
         setFlags(data.active?.flags ?? []);
-        setStatus(data.active?.status ?? "expediente");
+        setUnlocked(Boolean(data.readyForCheckout ?? data.active?.readyForCheckout));
         if (data.pricing?.serviceTotalCop) setPrice(data.pricing.serviceTotalCop);
       } catch {
         if (!cancelled) setNote("Inicia sesión para validar tu expediente.");
@@ -64,7 +78,7 @@ export function ExpedienteReview() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [requestedViajero]);
 
   const progress = clientProgress(answers);
 
@@ -77,7 +91,8 @@ export function ExpedienteReview() {
             .map((field) => ({ id: field.id, chapter: field.chapter, labelEs: field.labelEs })),
         ),
       );
-      setNote("Faltan campos obligatorios. Complétalos antes de marcar el DS-160 como listo.");
+      setUnlocked(false);
+      setNote("Faltan campos obligatorios. Complétalos antes de marcar el expediente como listo.");
       return;
     }
     setBusy(true);
@@ -88,22 +103,35 @@ export function ExpedienteReview() {
         setNote(data.error ?? "No se pudo validar el expediente.");
         return;
       }
-      setStatus(data.status);
       setUnlocked(data.unlocked);
       setMissing(data.missing ?? []);
       setFlags(data.flags ?? []);
       setNote(
         data.unlocked
           ? "Tu DS-160 quedó listo. El siguiente paso es el pago del servicio."
-          : "Todavía hay campos o puntos abiertos. Corrígelos para desbloquear ds160_listo.",
+          : "Todavía hay campos o puntos abiertos. Corrígelos para dejar el expediente listo.",
       );
     } finally {
       setBusy(false);
     }
   }
 
+  if (!canEdit) {
+    return (
+      <ExpedienteShell badge="Expediente · Revisión" progress={90} exitHref={withViajero("/expediente", viajeroId)}>
+        <main className="ex-wrap-wide">
+          <h1 className="ex-title">Este expediente es privado</h1>
+          <p className="ex-subtitle">De otro adulto del grupo solo puedes ver el avance, no revisar sus respuestas.</p>
+          <Link href={withViajero("/expediente", viajeroId)} className="ex-btn-primary">
+            Volver al expediente
+          </Link>
+        </main>
+      </ExpedienteShell>
+    );
+  }
+
   return (
-    <ExpedienteShell badge="Expediente · Revisión" progress={90}>
+    <ExpedienteShell badge="Expediente · Revisión" progress={90} exitHref={withViajero("/expediente", viajeroId)}>
       <main className="ex-wrap-wide">
         <h1 className="ex-title">Revisa tu expediente antes de seguir</h1>
         <p className="ex-subtitle">Estos son los datos que pasarán al DS-160. Corrige lo que haga falta desde cada sección.</p>
@@ -123,7 +151,7 @@ export function ExpedienteReview() {
                         {complete ? "Completo" : `${count.done}/${count.total}`}
                       </span>
                     </h2>
-                    <Link href={`/expediente/${chapter.id}`} className="ex-edit-link">
+                    <Link href={withViajero(`/expediente/${chapter.id}`, viajeroId)} className="ex-edit-link">
                       Editar
                     </Link>
                   </div>
@@ -131,7 +159,7 @@ export function ExpedienteReview() {
                     <ul className="ex-kv">
                       {chapterMissing.map((item) => (
                         <li key={item.id} className="ex-kv-row">
-                          <Link href={`/expediente/${chapter.id}`}>{item.labelEs}</Link>
+                          <Link href={withViajero(`/expediente/${chapter.id}`, viajeroId)}>{item.labelEs}</Link>
                         </li>
                       ))}
                     </ul>
@@ -160,7 +188,7 @@ export function ExpedienteReview() {
                       <strong>Fuente oficial:</strong> {flag.citation}
                     </p>
                   ) : null}
-                  <Link href={`/expediente/${flag.chapter}`} className="ex-edit-link">
+                  <Link href={withViajero(`/expediente/${flag.chapter}`, viajeroId)} className="ex-edit-link">
                     Corregir en la sección
                   </Link>
                 </div>
@@ -182,8 +210,8 @@ export function ExpedienteReview() {
               <button type="button" className="ex-btn-primary" onClick={() => void validate()} disabled={busy}>
                 Validar expediente
               </button>
-              {unlocked || status === "ds160_listo" ? (
-                <p className="ex-pay-block ok">ds160_listo desbloqueado. Ya puedes pasar al pago.</p>
+              {unlocked ? (
+                <p className="ex-pay-block ok">Expediente listo. Ya puedes pasar al pago.</p>
               ) : (
                 <p className="ex-pay-block">
                   {missing.length > 0

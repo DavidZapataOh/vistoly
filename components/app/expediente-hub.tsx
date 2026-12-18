@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { ExpedienteShell } from "@/components/app/expediente-shell";
 import { clientChapters, clientProgress } from "@/lib/expediente/client-schema";
+import { withViajero } from "@/lib/expediente/viajero";
 import type { Ds160Answers } from "@/lib/visa-engine/ds160/types";
 import "@/app/(app)/expediente/expediente.css";
 
@@ -34,10 +36,13 @@ type HubState = {
 };
 
 export function ExpedienteHub() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const requestedViajero = searchParams.get("viajero");
   const chapters = clientChapters();
   const [hub, setHub] = useState<HubState | null>(null);
   const [sessionNote, setSessionNote] = useState<string | null>(null);
-  const [activeId, setActiveId] = useState<string | null>(null);
+  const [activeId, setActiveId] = useState<string | null>(requestedViajero);
 
   useEffect(() => {
     let cancelled = false;
@@ -62,11 +67,11 @@ export function ExpedienteHub() {
         if (!cancelled) setSessionNote("Cuando tu cuenta esté lista, aquí verás el avance de cada sección.");
       }
     }
-    void load(activeId);
+    void load(activeId ?? requestedViajero);
     return () => {
       cancelled = true;
     };
-  }, [activeId]);
+  }, [activeId, requestedViajero]);
 
   const travelers = hub?.travelers ?? [
     {
@@ -83,9 +88,11 @@ export function ExpedienteHub() {
     },
   ];
   const active = hub?.travelers.find((item) => item.travelerId === activeId) ?? travelers[0];
-  const answers = hub?.active?.answers ?? {};
+  const canEdit = active?.canReadAnswers !== false;
+  const answers = canEdit ? (hub?.active?.answers ?? {}) : {};
   const progress = hub?.active?.progress ?? clientProgress(answers);
-  const flags = hub?.active?.flags ?? [];
+  const flags = canEdit ? (hub?.active?.flags ?? []) : [];
+  const viajeroId = active?.travelerId && active.travelerId !== "local" ? active.travelerId : requestedViajero;
   const nextChapter = useMemo(() => {
     return (
       chapters.find((chapter) => {
@@ -99,8 +106,13 @@ export function ExpedienteHub() {
   const total = progress.chapters_total || 10;
   const dash = 263.9 * (1 - done / total);
 
+  function selectTraveler(travelerId: string) {
+    setActiveId(travelerId);
+    router.replace(withViajero("/expediente", travelerId));
+  }
+
   return (
-    <ExpedienteShell badge="Expediente" progress={45}>
+    <ExpedienteShell badge="Expediente" progress={45} exitHref={withViajero("/expediente", viajeroId)}>
       <main className="ex-wrap-wide">
         <div>
           <h1 className="ex-title">Tu expediente, por secciones</h1>
@@ -116,7 +128,7 @@ export function ExpedienteHub() {
                 type="button"
                 className="ex-person-chip"
                 aria-pressed={person.travelerId === active?.travelerId}
-                onClick={() => setActiveId(person.travelerId)}
+                onClick={() => selectTraveler(person.travelerId)}
               >
                 <span className="ex-avatar">{person.initials}</span>
                 <span>
@@ -158,21 +170,29 @@ export function ExpedienteHub() {
                 <h2 className="ex-progress-title">
                   {done} de {total} secciones completas
                 </h2>
-                <p className="ex-progress-text">Sigue con {nextChapter.labelEs}.</p>
-                <div className="ex-progress-actions">
-                  <Link href={`/expediente/${nextChapter.id}`} className="ex-btn-primary">
-                    Continuar con {nextChapter.labelEs}
-                  </Link>
-                  {flags.length > 0 ? (
-                    <Link href="/expediente/revision" className="ex-flag-link">
-                      {flags.length} punto{flags.length === 1 ? "" : "s"} por revisar
-                    </Link>
-                  ) : (
-                    <Link href="/expediente/revision" className="ex-flag-link">
-                      Revisar expediente
-                    </Link>
-                  )}
-                </div>
+                {canEdit ? (
+                  <>
+                    <p className="ex-progress-text">Sigue con {nextChapter.labelEs}.</p>
+                    <div className="ex-progress-actions">
+                      <Link href={withViajero(`/expediente/${nextChapter.id}`, viajeroId)} className="ex-btn-primary">
+                        Continuar con {nextChapter.labelEs}
+                      </Link>
+                      {flags.length > 0 ? (
+                        <Link href={withViajero("/expediente/revision", viajeroId)} className="ex-flag-link">
+                          {flags.length} punto{flags.length === 1 ? "" : "s"} por revisar
+                        </Link>
+                      ) : (
+                        <Link href={withViajero("/expediente/revision", viajeroId)} className="ex-flag-link">
+                          Revisar expediente
+                        </Link>
+                      )}
+                    </div>
+                  </>
+                ) : (
+                  <p className="ex-progress-text">
+                    De esta persona solo ves el avance. Sus respuestas permanecen privadas.
+                  </p>
+                )}
               </div>
             </div>
 
@@ -183,8 +203,8 @@ export function ExpedienteHub() {
                 const current = chapter.id === nextChapter.id;
                 const status = complete ? "done" : current ? "current" : "pending";
                 const labels = { done: "Completo", current: "En curso", pending: "Pendiente", review: "Revisar" };
-                return (
-                  <Link key={chapter.id} href={`/expediente/${chapter.id}`} className={`ex-chapter ${status}`}>
+                const body = (
+                  <>
                     <span className="ex-chapter-mark">{complete ? "✓" : String(index + 1)}</span>
                     <span>
                       <span className="ex-chapter-title">{chapter.labelEs}</span>
@@ -197,6 +217,22 @@ export function ExpedienteHub() {
                       <span className={`ex-status-pill ${status}`}>{labels[status]}</span>
                     </span>
                     <span aria-hidden="true">›</span>
+                  </>
+                );
+                if (!canEdit) {
+                  return (
+                    <div key={chapter.id} className={`ex-chapter ${status}`}>
+                      {body}
+                    </div>
+                  );
+                }
+                return (
+                  <Link
+                    key={chapter.id}
+                    href={withViajero(`/expediente/${chapter.id}`, viajeroId)}
+                    className={`ex-chapter ${status}`}
+                  >
+                    {body}
                   </Link>
                 );
               })}

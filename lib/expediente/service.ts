@@ -20,6 +20,7 @@ import { evaluateDs160Coherence, type CoherenceRuleFlag } from "@/lib/visa-engin
 import { reviewDs160WithAi } from "@/lib/visa-engine/ai-review/review";
 import type { ValidatedAiFlag } from "@/lib/visa-engine/ai-review/validate";
 import { canReadTravelerAnswers, displayNameForMember, roleLabel } from "./access";
+import { isCheckoutReadyStatus } from "./viajero";
 import { decryptDs160Answers, decryptScannerAnswers, encryptJson } from "./crypto-answers";
 import { copyForRule } from "./flag-copy";
 import {
@@ -255,6 +256,18 @@ export async function loadExpedienteHub(
     people: Math.max(1, people.length),
   });
 
+  const missingRequired =
+    active?.canReadAnswers && active.answers
+      ? getMissingRequiredFields(US_B1B2_DS160_SCHEMA, active.answers)
+      : [{ id: "unreadable", chapter: "pasaporte-personal" as const, labelEs: "" }];
+  const openRedFlags = (active?.flags ?? []).filter((flag) => flag.severity === "roja");
+  const readyForCheckout = Boolean(
+    active?.canReadAnswers &&
+      missingRequired.length === 0 &&
+      openRedFlags.length === 0 &&
+      isCheckoutReadyStatus(active.status),
+  );
+
   return {
     groupId: workspace.groupId,
     travelers: people.map((person) => ({
@@ -282,8 +295,10 @@ export async function loadExpedienteHub(
           prefills: active.prefills,
           progress: active.progress,
           flags: active.flags,
+          readyForCheckout,
         }
       : null,
+    readyForCheckout,
     schema: {
       version: US_B1B2_DS160_SCHEMA.version,
       chapters: US_B1B2_DS160_SCHEMA.chapters,

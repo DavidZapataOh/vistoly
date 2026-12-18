@@ -1,5 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { decryptDs160Answers } from "@/lib/expediente/crypto-answers";
+import { unwrapTravelerDek, type TravelerRecord } from "@/lib/vault/travelers";
 import { asAdminClient, createMemoryAdmin } from "../helpers/memory-admin";
 import { completeDs160Answers } from "../helpers/complete-ds160";
 
@@ -201,5 +203,117 @@ describe("expediente and grupo APIs", () => {
     expect(added.status).toBe(200);
     const consent = memoryRef.current?.tables.consent_logs.find((row) => row.purpose === "menor_representado");
     expect(consent?.granted).toBe(true);
+  });
+
+  it("saves a minor dossier without changing the titular answers", async () => {
+    authed();
+    const { GET } = await import("@/app/api/expediente/route");
+    const titularHub = (await (await GET(new Request("http://localhost/api/expediente"))).json()) as {
+      activeTravelerId: string;
+    };
+
+    const { PUT } = await import("@/app/api/expediente/[travelerId]/answers/route");
+    await PUT(
+      new Request(`http://localhost/api/expediente/${titularHub.activeTravelerId}/answers`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ answers: { surnames: "TITULAR" } }),
+      }),
+      { params: Promise.resolve({ travelerId: titularHub.activeTravelerId }) },
+    );
+
+    const members = await import("@/app/api/grupo/members/route");
+    const added = await members.POST(
+      new Request("http://localhost/api/grupo/members", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          isMinor: true,
+          guardianTravelerId: titularHub.activeTravelerId,
+          guardianConsent: true,
+          givenNames: "LUCIA",
+        }),
+      }),
+    );
+    const addedBody = (await added.json()) as { travelerId: string };
+    expect(added.status).toBe(200);
+
+    const minorHub = (await (
+      await GET(new Request(`http://localhost/api/expediente?travelerId=${addedBody.travelerId}`))
+    ).json()) as { activeTravelerId: string; active: { canReadAnswers: boolean; answers: { surnames?: string } | null } };
+    expect(minorHub.activeTravelerId).toBe(addedBody.travelerId);
+    expect(minorHub.active?.canReadAnswers).toBe(true);
+
+    const saved = await PUT(
+      new Request(`http://localhost/api/expediente/${addedBody.travelerId}/answers`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ answers: { surnames: "MENOR" } }),
+      }),
+      { params: Promise.resolve({ travelerId: addedBody.travelerId }) },
+    );
+    expect(saved.status).toBe(200);
+
+    const memory = memoryRef.current!;
+    async function answersFor(travelerId: string) {
+      const traveler = memory.tables.travelers.find((row) => row.id === travelerId) as TravelerRecord;
+      const application = memory.tables.applications.find((row) => row.traveler_id === travelerId);
+      const dek = await unwrapTravelerDek(traveler);
+      return decryptDs160Answers(typeof application?.ds160_enc === "string" ? application.ds160_enc : null, dek);
+    }
+
+    expect((await answersFor(addedBody.travelerId)).surnames).toBe("MENOR");
+    expect((await answersFor(titularHub.activeTravelerId)).surnames).toBe("TITULAR");
+  });
+
+  it("clears readyForCheckout after a breaking edit even if status stays ds160_listo", async () => {
+    authed();
+    const { GET } = await import("@/app/api/expediente/route");
+    const hub = (await (await GET(new Request("http://localhost/api/expediente"))).json()) as {
+      activeTravelerId: string;
+    };
+    const { PUT } = await import("@/app/api/expediente/[travelerId]/answers/route");
+    const { POST } = await import("@/app/api/expediente/[travelerId]/review/route");
+
+    await PUT(
+      new Request(`http://localhost/api/expediente/${hub.activeTravelerId}/answers`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ answers: completeDs160Answers() }),
+      }),
+      { params: Promise.resolve({ travelerId: hub.activeTravelerId }) },
+    );
+    const ready = await POST(new Request("http://localhost/review", { method: "POST" }), {
+      params: Promise.resolve({ travelerId: hub.activeTravelerId }),
+    });
+    expect(((await ready.json()) as { unlocked: boolean }).unlocked).toBe(true);
+
+    const unlockedHub = (await (await GET(new Request("http://localhost/api/expediente"))).json()) as {
+      readyForCheckout: boolean;
+    };
+    expect(unlockedHub.readyForCheckout).toBe(true);
+
+    await PUT(
+      new Request(`http://localhost/api/expediente/${hub.activeTravelerId}/answers`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ answers: { surnames: "" } }),
+      }),
+      { params: Promise.resolve({ travelerId: hub.activeTravelerId }) },
+    );
+
+    const broken = (await (await GET(new Request("http://localhost/api/expediente"))).json()) as {
+      readyForCheckout: boolean;
+      active: { status: string };
+    };
+    expect(broken.active.status).toBe("ds160_listo");
+    expect(broken.readyForCheckout).toBe(false);
+
+    const blocked = await POST(new Request("http://localhost/review", { method: "POST" }), {
+      params: Promise.resolve({ travelerId: hub.activeTravelerId }),
+    });
+    const blockedBody = (await blocked.json()) as { unlocked: boolean; missing: unknown[] };
+    expect(blockedBody.unlocked).toBe(false);
+    expect(blockedBody.missing.length).toBeGreaterThan(0);
   });
 });

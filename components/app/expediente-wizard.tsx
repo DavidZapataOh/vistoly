@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ExpedienteShell } from "@/components/app/expediente-shell";
 import { clientChapters, clientFieldsForChapter } from "@/lib/expediente/client-schema";
+import { withViajero } from "@/lib/expediente/viajero";
 import type { Ds160Answers, Ds160AnswerValue, Ds160Field } from "@/lib/visa-engine/ds160/types";
 import "@/app/(app)/expediente/expediente.css";
 
@@ -12,24 +13,29 @@ const MONO_FIELDS = new Set(["passportNumber", "birthDate", "passportIssueDate",
 
 export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const requestedViajero = searchParams.get("viajero");
   const chapters = clientChapters();
   const chapterIndex = Math.max(0, chapters.findIndex((chapter) => chapter.id === chapterId));
   const chapter = chapters[chapterIndex] ?? chapters[0];
   const [answers, setAnswers] = useState<Ds160Answers>({});
   const [prefills, setPrefills] = useState<{ mrz: Ds160Answers; scanner: Ds160Answers }>({ mrz: {}, scanner: {} });
   const [step, setStep] = useState(0);
-  const [travelerId, setTravelerId] = useState<string | null>(null);
+  const [travelerId, setTravelerId] = useState<string | null>(requestedViajero);
+  const [canEdit, setCanEdit] = useState(true);
   const [autosave, setAutosave] = useState<"idle" | "saving" | "saved" | null>(null);
   const [sessionNote, setSessionNote] = useState<string | null>(null);
 
   const fields = clientFieldsForChapter(chapter.id, answers);
   const field = fields[Math.min(step, Math.max(fields.length - 1, 0))];
+  const viajeroId = travelerId ?? requestedViajero;
 
   useEffect(() => {
     let cancelled = false;
     async function load() {
       try {
-        const response = await fetch("/api/expediente");
+        const query = requestedViajero ? `?travelerId=${encodeURIComponent(requestedViajero)}` : "";
+        const response = await fetch(`/api/expediente${query}`);
         if (response.status === 401) {
           if (!cancelled) setSessionNote("Inicia sesión para guardar tus respuestas. Puedes recorrer las preguntas mientras tanto.");
           return;
@@ -37,10 +43,15 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
         if (!response.ok) return;
         const data = (await response.json()) as {
           activeTravelerId: string | null;
-          active: { answers: Ds160Answers | null; prefills: { mrz: Ds160Answers; scanner: Ds160Answers } } | null;
+          active: {
+            canReadAnswers: boolean;
+            answers: Ds160Answers | null;
+            prefills: { mrz: Ds160Answers; scanner: Ds160Answers };
+          } | null;
         };
         if (cancelled) return;
         setTravelerId(data.activeTravelerId);
+        setCanEdit(data.active?.canReadAnswers !== false);
         setPrefills(data.active?.prefills ?? { mrz: {}, scanner: {} });
         setAnswers(data.active?.answers ?? {});
       } catch {
@@ -51,10 +62,10 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [requestedViajero]);
 
   async function persist(next: Ds160Answers) {
-    if (!travelerId) return;
+    if (!travelerId || !canEdit) return;
     setAutosave("saving");
     try {
       await fetch(`/api/expediente/${travelerId}/answers`, {
@@ -81,7 +92,7 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
       return;
     }
     const nextChapter = chapters[chapterIndex + 1];
-    router.push(nextChapter ? `/expediente/${nextChapter.id}` : "/expediente/revision");
+    router.push(nextChapter ? withViajero(`/expediente/${nextChapter.id}`, viajeroId) : withViajero("/expediente/revision", viajeroId));
   }
 
   function goBack() {
@@ -91,7 +102,7 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
       return;
     }
     const previous = chapters[chapterIndex - 1];
-    router.push(previous ? `/expediente/${previous.id}` : "/expediente");
+    router.push(previous ? withViajero(`/expediente/${previous.id}`, viajeroId) : withViajero("/expediente", viajeroId));
   }
 
   const prefilled =
@@ -99,8 +110,27 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
     ((field.prefillFrom === "mrz" && prefills.mrz[field.id] !== undefined) ||
       (field.prefillFrom === "scanner" && prefills.scanner[field.id] !== undefined));
 
+  if (!canEdit) {
+    return (
+      <ExpedienteShell badge={`Expediente · ${chapter.labelEs}`} progress={55} exitHref={withViajero("/expediente", viajeroId)}>
+        <main className="ex-wrap-wide">
+          <h1 className="ex-title">Este expediente es privado</h1>
+          <p className="ex-subtitle">De otro adulto del grupo solo puedes ver el avance, no sus respuestas.</p>
+          <Link href={withViajero("/expediente", viajeroId)} className="ex-btn-primary">
+            Volver al expediente
+          </Link>
+        </main>
+      </ExpedienteShell>
+    );
+  }
+
   return (
-    <ExpedienteShell badge={`Expediente · ${chapter.labelEs}`} progress={55} autosave={autosave}>
+    <ExpedienteShell
+      badge={`Expediente · ${chapter.labelEs}`}
+      progress={55}
+      autosave={autosave}
+      exitHref={withViajero("/expediente", viajeroId)}
+    >
       <main className="ex-wrap-wide">
         {sessionNote ? <p className="ex-session-note">{sessionNote}</p> : null}
         <div className="ex-wizard-grid">
@@ -109,7 +139,7 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
               {chapters.map((item, index) => (
                 <li key={item.id}>
                   <Link
-                    href={`/expediente/${item.id}`}
+                    href={withViajero(`/expediente/${item.id}`, viajeroId)}
                     className="ex-rail-item"
                     aria-current={item.id === chapter.id ? "step" : undefined}
                   >
@@ -119,7 +149,7 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
                 </li>
               ))}
             </ol>
-            <Link href="/expediente" className="ex-btn-back" style={{ marginTop: 14 }}>
+            <Link href={withViajero("/expediente", viajeroId)} className="ex-btn-back" style={{ marginTop: 14 }}>
               Volver al expediente
             </Link>
           </aside>

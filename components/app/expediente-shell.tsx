@@ -7,11 +7,13 @@ export function ExpedienteShell({
   badge,
   progress,
   autosave,
+  exitHref = "/expediente",
   children,
 }: {
   badge: string;
   progress: number;
   autosave?: "idle" | "saving" | "saved" | null;
+  exitHref?: string;
   children: React.ReactNode;
 }) {
   return (
@@ -30,7 +32,7 @@ export function ExpedienteShell({
                 {autosave === "saving" ? "Guardando…" : "Guardado automático"}
               </span>
             ) : null}
-            <Link href="/expediente" className="ex-exit">
+            <Link href={exitHref} className="ex-exit">
               Guardar y salir
             </Link>
           </div>

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { ExpedienteHub } from "@/components/app/expediente-hub";
 
 export const metadata: Metadata = {
@@ -6,5 +7,9 @@ export const metadata: Metadata = {
 };
 
 export default function ExpedientePage() {
-  return <ExpedienteHub />;
+  return (
+    <Suspense fallback={null}>
+      <ExpedienteHub />
+    </Suspense>
+  );
 }
