@@ -2,6 +2,7 @@
 
 import { FormEvent, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/browser";
+import { sanitizeNextPath } from "@/lib/auth/next-path";
 
 type AccountFormProps = {
   errorCode: string | null;
@@ -28,7 +29,7 @@ export function AccountForm({ errorCode, nextPath }: AccountFormProps) {
 
   const redirectTo = useMemo(() => {
     if (typeof window === "undefined") return "";
-    const next = nextPath.startsWith("/") ? nextPath : "/escaner";
+    const next = sanitizeNextPath(nextPath, window.location.origin);
     return `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`;
   }, [nextPath]);
 
@@ -53,7 +54,10 @@ export function AccountForm({ errorCode, nextPath }: AccountFormProps) {
       const isAnonymous = claims?.claims?.is_anonymous === true;
 
       if (isAnonymous) {
-        const { error } = await supabase.auth.updateUser({ email: email.trim() });
+        const { error } = await supabase.auth.updateUser(
+          { email: email.trim() },
+          { emailRedirectTo: redirectTo },
+        );
         if (error) throw error;
       } else {
         const { error } = await supabase.auth.signInWithOtp({

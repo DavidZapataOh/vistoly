@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { AccountForm } from "@/components/app/account-form";
 import { Logo } from "@/components/marketing/shared";
+import { sanitizeNextPath } from "@/lib/auth/next-path";
 
 export const metadata: Metadata = {
   title: "Guardar mi progreso · Vistoly",
@@ -13,19 +14,19 @@ export default async function CuentaPage({
   searchParams: Promise<{ error?: string; next?: string }>;
 }) {
   const params = await searchParams;
-  const nextPath = params.next && params.next.startsWith("/") ? params.next : "/escaner";
+  const nextPath = sanitizeNextPath(params.next);
 
   return (
     <main className="min-h-dvh bg-papel">
       <header className="border-b border-linea bg-papel">
-        <div className="mx-auto flex h-16 w-full max-w-[720px] items-center justify-between px-5">
+        <div className="mx-auto flex h-16 w-full max-w-[440px] items-center justify-between px-5">
           <Logo />
           <Link href="/escaner" className="text-[14px] font-medium text-petroleo">
             Volver al diagnóstico
           </Link>
         </div>
       </header>
-      <div className="mx-auto w-full max-w-[720px] px-5 py-10">
+      <div className="mx-auto w-full max-w-[440px] px-5 py-10">
         <h1 className="text-[32px] leading-[1.05] tracking-[-0.03em] md:text-[40px]">
           Guarda tu progreso
         </h1>
