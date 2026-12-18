@@ -48,7 +48,7 @@ export async function POST(request: Request) {
       await admin.from("profiles").insert({ id: userId });
     }
 
-    await admin.from("visa_schemas").upsert({
+    const { error: schemaError } = await admin.from("visa_schemas").upsert({
       id: US_B1B2_CO_SCHEMA.visa,
       version: US_B1B2_CO_SCHEMA.version,
       destination: "US",
@@ -56,6 +56,9 @@ export async function POST(request: Request) {
       cards_json: US_B1B2_CO_SCHEMA.cards as unknown as Json,
       rules_json: US_B1B2_CO_SCHEMA.rules as unknown as Json,
     });
+    if (schemaError) {
+      return NextResponse.json({ error: "No se pudo guardar" }, { status: 500 });
+    }
 
     let { data: group } = await admin
       .from("travel_groups")
@@ -111,11 +114,14 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "No se pudo guardar" }, { status: 500 });
     }
 
-    await admin.from("group_members").upsert({
+    const { error: memberError } = await admin.from("group_members").upsert({
       group_id: group.id,
       traveler_id: traveler.id,
       role: "titular",
     });
+    if (memberError) {
+      return NextResponse.json({ error: "No se pudo guardar" }, { status: 500 });
+    }
 
     const cipher = encryptWithDek(JSON.stringify(answers), dek, 1);
     const thermometer = evaluateThermometer(answers);
@@ -133,12 +139,15 @@ export async function POST(request: Request) {
       .maybeSingle();
 
     if (existing) {
-      await admin
+      const { error: updateError } = await admin
         .from("applications")
         .update({ answers_enc: serializeCipher(cipher), axis_words: axisWords })
         .eq("id", existing.id);
+      if (updateError) {
+        return NextResponse.json({ error: "No se pudo guardar" }, { status: 500 });
+      }
     } else {
-      await admin.from("applications").insert({
+      const { error: insertError } = await admin.from("applications").insert({
         traveler_id: traveler.id,
         group_id: group.id,
         schema_id: US_B1B2_CO_SCHEMA.visa,
@@ -146,6 +155,9 @@ export async function POST(request: Request) {
         answers_enc: serializeCipher(cipher),
         axis_words: axisWords,
       });
+      if (insertError) {
+        return NextResponse.json({ error: "No se pudo guardar" }, { status: 500 });
+      }
     }
 
     return NextResponse.json({ persisted: true, groupId: group.id });

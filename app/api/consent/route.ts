@@ -6,6 +6,7 @@ import {
   isConsentChannel,
   isConsentPurpose,
   PERSONAL_DATA_TEXT_VERSION,
+  SENSITIVE_DATA_TEXT_VERSION,
 } from "@/lib/vault/consent";
 
 function clientIp(request: Request): string | null {
@@ -30,10 +31,12 @@ export async function POST(request: Request) {
   }
 
   const channel = isConsentChannel(body.channel) ? body.channel : "web";
+  const defaultVersion =
+    body.purpose === "datos_sensibles" ? SENSITIVE_DATA_TEXT_VERSION : PERSONAL_DATA_TEXT_VERSION;
   const textVersion =
     typeof body.textVersion === "string" && body.textVersion.trim()
       ? body.textVersion.trim()
-      : PERSONAL_DATA_TEXT_VERSION;
+      : defaultVersion;
 
   try {
     const supabase = await createClient();
@@ -101,7 +104,8 @@ export async function GET() {
       .from("consent_logs")
       .select("purpose, granted, created_at, text_version")
       .eq("subject_id", userId)
-      .order("created_at", { ascending: false });
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false });
 
     if (error) {
       return NextResponse.json({ error: "No se pudo leer la autorización" }, { status: 500 });
