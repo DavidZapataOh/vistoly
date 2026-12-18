@@ -26,7 +26,7 @@ export function Hero() {
         </h1>
         <p className="mt-5 max-w-[36ch] text-balance text-[17px] leading-[1.55] text-tinta-2 md:mt-6 md:max-w-[62ch] md:text-[18px] lg:max-w-none lg:whitespace-nowrap">{copy.s}</p>
         <div className="mt-8 flex flex-col items-center gap-3">
-          <Link href="/#termometro" className="inline-flex min-h-[52px] min-w-[290px] cursor-pointer items-center justify-center gap-2 rounded-[14px] bg-petroleo px-6 text-[16px] font-medium text-papel shadow-[0_8px_20px_-10px_rgb(11_83_81/0.6)] transition-[background-color,transform] duration-200 hover:bg-petroleo-700 active:scale-[0.98]">
+          <Link href="/escaner" className="inline-flex min-h-[52px] min-w-[290px] cursor-pointer items-center justify-center gap-2 rounded-[14px] bg-petroleo px-6 text-[16px] font-medium text-papel shadow-[0_8px_20px_-10px_rgb(11_83_81/0.6)] transition-[background-color,transform] duration-200 hover:bg-petroleo-700 active:scale-[0.98]">
             Probar diagnóstico gratis <IArrow size={18} />
           </Link>
           <p className="font-mono text-[12.5px] tracking-[-0.01em] text-tinta-2 tnum">Gratis · 2 minutos · Sin tarjeta</p>
@@ -203,7 +203,7 @@ export function Termometro() {
           </div>
         </div>
         <div className="mt-8 flex flex-col items-start gap-3 sm:flex-row sm:items-center">
-          <Link href="/#termometro" className="inline-flex h-[52px] items-center justify-center gap-2 rounded-[10px] bg-petroleo px-6 text-[16px] font-semibold text-niebla transition-colors duration-200 hover:bg-petroleo-700">Seguir con mi diagnóstico gratis<IArrow size={18} /></Link>
+          <Link href="/escaner" className="inline-flex h-[52px] items-center justify-center gap-2 rounded-[10px] bg-petroleo px-6 text-[16px] font-semibold text-niebla transition-colors duration-200 hover:bg-petroleo-700">Seguir con mi diagnóstico gratis<IArrow size={18} /></Link>
           <p className="text-[14px] text-tinta-2">Son 12 preguntas más. No pedimos tu pasaporte todavía.</p>
         </div>
       </div>
