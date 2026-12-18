@@ -2,53 +2,14 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { ScannerCard } from "@/components/app/scanner-card";
 import { Thermometer } from "@/components/app/thermometer";
 import { Logo } from "@/components/marketing/shared";
 import { FLAG_CARD } from "@/lib/scan/labels";
-import { ensureAnonymousSession } from "@/lib/scan/session";
-import {
-  draftSnapshot,
-  grantPersonalConsent,
-  subscribeDraft,
-  writeDraft,
-  type ScanDraft,
-} from "@/lib/scan/storage";
-import { PERSONAL_DATA_TEXT_VERSION } from "@/lib/vault/consent";
+import { draftSnapshot, subscribeDraft, writeDraft, type ScanDraft } from "@/lib/scan/storage";
 import { cardsForAnswers, evaluateThermometer } from "@/lib/visa-engine/thermometer";
 import type { CoherenceFlag } from "@/lib/visa-engine/types";
-
-async function persistIfAllowed(draft: ScanDraft) {
-  if (draft.personalConsent !== true) return;
-  try {
-    await fetch("/api/scan/answers", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ answers: draft.answers }),
-    });
-  } catch {
-    // Local draft remains the source of truth if the server is unavailable.
-  }
-}
-
-async function recordPersonalConsent(granted: boolean): Promise<boolean> {
-  try {
-    const response = await fetch("/api/consent", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        purpose: "datos_personales",
-        textVersion: PERSONAL_DATA_TEXT_VERSION,
-        granted,
-        channel: "web",
-      }),
-    });
-    return response.ok;
-  } catch {
-    return false;
-  }
-}
 
 export function ScannerApp() {
   const router = useRouter();
@@ -59,10 +20,6 @@ export function ScannerApp() {
   );
   const draft = JSON.parse(snapshot) as ScanDraft;
   const [clarifyId, setClarifyId] = useState<string | null>(null);
-
-  useEffect(() => {
-    void ensureAnonymousSession();
-  }, []);
 
   const cards = useMemo(() => cardsForAnswers(draft.answers), [draft.answers]);
   const result = useMemo(() => evaluateThermometer(draft.answers), [draft.answers]);
@@ -76,7 +33,6 @@ export function ScannerApp() {
 
   function save(next: ScanDraft) {
     writeDraft(window.localStorage, next);
-    void persistIfAllowed(next);
   }
 
   function answer(value: string) {
@@ -97,15 +53,6 @@ export function ScannerApp() {
   function goBack() {
     if (currentIndex <= 0) return;
     save({ ...draft, cardId: cards[currentIndex - 1]?.id ?? null });
-  }
-
-  async function decideConsent(granted: boolean) {
-    const next = granted ? grantPersonalConsent(draft) : { ...draft, personalConsent: false };
-    writeDraft(window.localStorage, next);
-    const recorded = await recordPersonalConsent(granted);
-    if (recorded && granted) {
-      void persistIfAllowed(next);
-    }
   }
 
   function jumpToFlag(flag: CoherenceFlag) {
@@ -154,32 +101,6 @@ export function ScannerApp() {
           </div>
         </div>
 
-        {draft.personalConsent === null && Object.keys(draft.answers).length > 0 ? (
-          <section className="mb-5 rounded-[16px] border border-linea bg-blanco p-4">
-            <p className="text-[16px] font-semibold text-tinta">¿Guardamos tus respuestas?</p>
-            <p className="mt-1 text-[15px] leading-snug text-tinta-2">
-              Si aceptas, tratamos tus respuestas para armar tu diagnóstico. El pasaporte se pide
-              después, con otra autorización.
-            </p>
-            <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-              <button
-                type="button"
-                onClick={() => void decideConsent(true)}
-                className="min-h-[48px] rounded-[12px] bg-petroleo px-4 text-[15px] font-semibold text-papel"
-              >
-                Acepto el tratamiento de datos personales
-              </button>
-              <button
-                type="button"
-                onClick={() => void decideConsent(false)}
-                className="min-h-[48px] rounded-[12px] border border-linea bg-papel px-4 text-[15px] font-medium text-tinta"
-              >
-                Seguir solo en este teléfono
-              </button>
-            </div>
-          </section>
-        ) : null}
-
         {openFlags.length > 0 ? (
           <section
             role="status"
@@ -212,14 +133,13 @@ export function ScannerApp() {
           </section>
         ) : null}
 
-        <ScannerCard
-          card={current}
-          value={draft.answers[current.id]}
-          onSelect={answer}
-        />
+        <ScannerCard card={current} value={draft.answers[current.id]} onSelect={answer} />
 
         <div className="mt-5">
           <Thermometer result={result} compact />
+          <p className="mt-3 text-[13px] leading-snug text-tinta-2">
+            Tus respuestas se quedan en este navegador hasta que decidas guardarlas.
+          </p>
         </div>
 
         {currentIndex > 0 ? (

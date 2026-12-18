@@ -1,8 +1,12 @@
 "use client";
 
+import Link from "next/link";
 import { FormEvent, useMemo, useState } from "react";
-import { createClient } from "@/lib/supabase/browser";
+import { PersonalConsentField } from "@/components/app/personal-consent-field";
 import { sanitizeNextPath } from "@/lib/auth/next-path";
+import { ensureAnonymousSession } from "@/lib/scan/session";
+import { CONSENT_REQUIRED_COPY, saveDiagnosisToServer } from "@/lib/scan/save-diagnosis";
+import { createClient } from "@/lib/supabase/browser";
 
 type AccountFormProps = {
   errorCode: string | null;
@@ -19,13 +23,23 @@ function errorCopy(code: string | null): string | null {
   return null;
 }
 
+function saveFailureCopy(result: "consent_failed" | "upload_failed"): string {
+  if (result === "upload_failed") {
+    return "No pudimos guardar tus respuestas. Inténtalo de nuevo.";
+  }
+  return "No pudimos registrar tu autorización. Revisa tu conexión e inténtalo de nuevo.";
+}
+
 export function AccountForm({ errorCode, nextPath }: AccountFormProps) {
   const [email, setEmail] = useState("");
+  const [accepted, setAccepted] = useState(false);
+  const [consentError, setConsentError] = useState<string | null>(null);
   const [status, setStatus] = useState<"idle" | "sending" | "sent" | "error">("idle");
   const [message, setMessage] = useState<string | null>(errorCopy(errorCode));
   const configured = Boolean(
     process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
   );
+  const continueHref = useMemo(() => sanitizeNextPath(nextPath), [nextPath]);
 
   const redirectTo = useMemo(() => {
     if (typeof window === "undefined") return "";
@@ -33,13 +47,27 @@ export function AccountForm({ errorCode, nextPath }: AccountFormProps) {
     return `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`;
   }, [nextPath]);
 
+  function requireConsent(): boolean {
+    if (accepted) {
+      setConsentError(null);
+      return true;
+    }
+    setConsentError(CONSENT_REQUIRED_COPY);
+    return false;
+  }
+
+  async function authorizeDiagnosis(): Promise<boolean> {
+    await ensureAnonymousSession();
+    const result = await saveDiagnosisToServer(window.localStorage);
+    if (result === "saved") return true;
+    setStatus("error");
+    setMessage(saveFailureCopy(result));
+    return false;
+  }
+
   async function sendMagicLink(event?: FormEvent) {
     event?.preventDefault();
-    if (!configured) {
-      setStatus("error");
-      setMessage("El acceso por correo todavía no está configurado en este entorno.");
-      return;
-    }
+    if (!requireConsent()) return;
     if (!email.trim()) {
       setStatus("error");
       setMessage("Escribe tu correo para enviarte el enlace.");
@@ -48,6 +76,17 @@ export function AccountForm({ errorCode, nextPath }: AccountFormProps) {
 
     setStatus("sending");
     setMessage(null);
+    const authorized = await authorizeDiagnosis();
+    if (!authorized) return;
+
+    if (!configured) {
+      setStatus("sent");
+      setMessage(
+        "Registramos tu autorización. Tus respuestas quedan listas para tu cuenta. El enlace por correo todavía no está configurado en este entorno.",
+      );
+      return;
+    }
+
     try {
       const supabase = createClient();
       const { data: claims } = await supabase.auth.getClaims();
@@ -76,13 +115,20 @@ export function AccountForm({ errorCode, nextPath }: AccountFormProps) {
   }
 
   async function continueWithGoogle() {
-    if (!configured) {
-      setStatus("error");
-      setMessage("El acceso con Google todavía no está configurado en este entorno.");
-      return;
-    }
+    if (!requireConsent()) return;
     setStatus("sending");
     setMessage(null);
+    const authorized = await authorizeDiagnosis();
+    if (!authorized) return;
+
+    if (!configured) {
+      setStatus("sent");
+      setMessage(
+        "Registramos tu autorización. Tus respuestas quedan listas para tu cuenta. El acceso con Google todavía no está configurado en este entorno.",
+      );
+      return;
+    }
+
     try {
       const supabase = createClient();
       const { data: claims } = await supabase.auth.getClaims();
@@ -136,12 +182,21 @@ export function AccountForm({ errorCode, nextPath }: AccountFormProps) {
           className="min-h-[52px] rounded-[12px] border border-linea bg-blanco px-4 text-[16px] text-tinta"
           placeholder="laura@correo.com"
         />
+        <PersonalConsentField
+          id="cuenta-datos-personales"
+          checked={accepted}
+          onChange={(next) => {
+            setAccepted(next);
+            if (next) setConsentError(null);
+          }}
+          error={consentError}
+        />
         <button
           type="submit"
           disabled={status === "sending"}
           className="inline-flex min-h-[52px] items-center justify-center rounded-[12px] bg-petroleo px-5 text-[16px] font-semibold text-papel disabled:opacity-60"
         >
-          {status === "sending" ? "Enviando…" : errorCode ? "Pedir otro enlace" : "Enviar enlace al correo"}
+          {status === "sending" ? "Guardando…" : errorCode ? "Pedir otro enlace" : "Guardar mi diagnóstico"}
         </button>
       </form>
 
@@ -153,11 +208,18 @@ export function AccountForm({ errorCode, nextPath }: AccountFormProps) {
 
       <button
         type="button"
-        onClick={continueWithGoogle}
+        onClick={() => void continueWithGoogle()}
         className="inline-flex min-h-[52px] w-full items-center justify-center rounded-[12px] border border-linea bg-blanco px-5 text-[16px] font-semibold text-tinta"
       >
         Continuar con Google
       </button>
+
+      <Link
+        href={continueHref}
+        className="mt-4 inline-flex min-h-[48px] w-full items-center justify-center text-[15px] font-medium text-petroleo underline underline-offset-4"
+      >
+        Seguir sin guardar
+      </Link>
     </div>
   );
 }

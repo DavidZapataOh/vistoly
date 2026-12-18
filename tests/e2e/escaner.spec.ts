@@ -55,23 +55,39 @@ test("reloading mid-scan resumes on the same card", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "¿A qué te dedicas hoy en Colombia?" })).toBeVisible();
 });
 
-test("without personal-data consent answers stay in the browser", async ({ page }) => {
+test("ten questions run locally with no consent interruption or server writes", async ({ page }) => {
+  const writes: string[] = [];
+  page.on("request", (request) => {
+    const url = request.url();
+    if (
+      request.method() === "POST" &&
+      (url.includes("/api/scan/answers") || url.includes("/api/consent"))
+    ) {
+      writes.push(url);
+    }
+  });
+
   await page.goto("/escaner");
-  await answer(page, "Turismo");
-  await page.getByRole("button", { name: "Seguir solo en este teléfono" }).click();
+  await expect(page.getByText("Tus respuestas se quedan en este navegador hasta que decidas guardarlas.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Acepto el tratamiento de datos personales" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Seguir solo en este teléfono" })).toHaveCount(0);
+
+  await completeScan(page);
+  await expect(page).toHaveURL(/\/resultado/);
+  await expect(page.getByRole("link", { name: "Guardar mi diagnóstico" })).toHaveAttribute(
+    "href",
+    "/cuenta?next=/resultado",
+  );
+  await expect(page.getByRole("link", { name: "Continuar con el plan" })).toHaveAttribute(
+    "href",
+    "/checkout",
+  );
+
   const draft = await page.evaluate(() => window.localStorage.getItem("vistoly.scan.v1"));
   expect(draft).toContain("turismo");
-  expect(draft).toContain('"personalConsent":false');
+  expect(draft).toContain('"personalConsent":null');
   expect(draft).toContain('"sensitiveConsent":false');
-});
-
-test("accepting personal-data consent never marks sensitive-data consent", async ({ page }) => {
-  await page.goto("/escaner");
-  await answer(page, "Turismo");
-  await page.getByRole("button", { name: "Acepto el tratamiento de datos personales" }).click();
-  const draft = await page.evaluate(() => window.localStorage.getItem("vistoly.scan.v1"));
-  expect(draft).toContain('"personalConsent":true');
-  expect(draft).toContain('"sensitiveConsent":false');
+  expect(writes).toEqual([]);
 });
 
 test("scanner and result have no horizontal overflow", async ({ page }, testInfo) => {

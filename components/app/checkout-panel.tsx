@@ -1,8 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
+import { PersonalConsentField } from "@/components/app/personal-consent-field";
 import { quoteFromPeopleCount } from "@/lib/payments/pricing";
 import type { PaymentIntent, PriceQuote } from "@/lib/payments/types";
+import { ensureAnonymousSession } from "@/lib/scan/session";
+import { CONSENT_REQUIRED_COPY, saveDiagnosisToServer } from "@/lib/scan/save-diagnosis";
+import { draftSnapshot, subscribeDraft, type ScanDraft } from "@/lib/scan/storage";
 
 function formatCop(value: number): string {
   return new Intl.NumberFormat("es-CO", {
@@ -32,14 +36,42 @@ function wompiCheckoutUrl(intent: CheckoutResponse): string | null {
 }
 
 export function CheckoutPanel() {
+  const snapshot = useSyncExternalStore(
+    subscribeDraft,
+    () => draftSnapshot(window.localStorage),
+    () => draftSnapshot(null),
+  );
+  const draft = JSON.parse(snapshot) as ScanDraft;
+  const needsConsent = draft.personalConsent !== true;
+  const [accepted, setAccepted] = useState(false);
+  const [consentError, setConsentError] = useState<string | null>(null);
   const [quote] = useState<PriceQuote>(() => quoteFromPeopleCount({ groupId: "local", people: 1 }));
   const [status, setStatus] = useState<string | null>(null);
   const [paying, setPaying] = useState(false);
 
   async function payWithWompi() {
-    setPaying(true);
     setStatus(null);
+    if (needsConsent && !accepted) {
+      setConsentError(CONSENT_REQUIRED_COPY);
+      return;
+    }
+
+    setPaying(true);
+    setConsentError(null);
     try {
+      if (needsConsent) {
+        await ensureAnonymousSession();
+        const saved = await saveDiagnosisToServer(window.localStorage);
+        if (saved !== "saved") {
+          setConsentError(
+            saved === "upload_failed"
+              ? "No pudimos guardar tus respuestas. Inténtalo de nuevo."
+              : "No pudimos registrar tu autorización. Revisa tu conexión e inténtalo de nuevo.",
+          );
+          return;
+        }
+      }
+
       const response = await fetch("/api/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -106,6 +138,20 @@ export function CheckoutPanel() {
         <p role="status" className="mt-4 text-[15px] text-tinta-2">
           {status}
         </p>
+      ) : null}
+
+      {needsConsent ? (
+        <div className="mt-6">
+          <PersonalConsentField
+            id="checkout-datos-personales"
+            checked={accepted}
+            onChange={(next) => {
+              setAccepted(next);
+              if (next) setConsentError(null);
+            }}
+            error={consentError}
+          />
+        </div>
       ) : null}
 
       <button
