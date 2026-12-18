@@ -3,20 +3,45 @@ import Link from "next/link";
 import { AccountForm } from "@/components/app/account-form";
 import { VaultPrivacyPanel } from "@/components/app/vault-privacy-panel";
 import { Logo } from "@/components/marketing/shared";
+import { isAnonymousSession, isPermanentAccount, sessionUserId } from "@/lib/auth/account-session";
 import { sanitizeNextPath } from "@/lib/auth/next-path";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
   title: "Guardar mi progreso · Vistoly",
 };
 
-async function currentUserId(): Promise<string | null> {
+async function loadAccountClaims() {
   try {
     const supabase = await createClient();
     const { data } = await supabase.auth.getClaims();
-    return data?.claims?.sub ?? null;
+    return data?.claims ?? null;
   } catch {
     return null;
+  }
+}
+
+async function anonymousHasVaultDocuments(userId: string): Promise<boolean> {
+  try {
+    const admin = createAdminClient();
+    const { data: travelers, error: travelerError } = await admin
+      .from("travelers")
+      .select("id")
+      .eq("owner_id", userId)
+      .is("deleted_at", null);
+    if (travelerError) return false;
+    const travelerIds = (travelers ?? []).map((row) => row.id);
+    if (travelerIds.length === 0) return false;
+    const { data: documents, error: documentError } = await admin
+      .from("vault_documents")
+      .select("id")
+      .in("traveler_id", travelerIds)
+      .limit(1);
+    if (documentError) return false;
+    return (documents ?? []).length > 0;
+  } catch {
+    return false;
   }
 }
 
@@ -27,7 +52,13 @@ export default async function CuentaPage({
 }) {
   const params = await searchParams;
   const nextPath = sanitizeNextPath(params.next);
-  const userId = await currentUserId();
+  const claims = await loadAccountClaims();
+  const permanent = isPermanentAccount(claims);
+  const userId = sessionUserId(claims);
+  const showAnonymousVault =
+    !permanent && isAnonymousSession(claims) && userId
+      ? await anonymousHasVaultDocuments(userId)
+      : false;
 
   return (
     <main className="min-h-dvh bg-papel">
@@ -40,7 +71,7 @@ export default async function CuentaPage({
         </div>
       </header>
       <div className="mx-auto w-full max-w-[440px] px-5 py-10">
-        {userId ? (
+        {permanent ? (
           <>
             <h1 className="text-[32px] leading-[1.05] tracking-[-0.03em] md:text-[40px]">Tu cuenta</h1>
             <p className="mt-3 max-w-[42ch] text-[17px] leading-relaxed text-tinta-2">
@@ -60,6 +91,11 @@ export default async function CuentaPage({
             <div className="mt-8">
               <AccountForm errorCode={params.error ?? null} nextPath={nextPath} />
             </div>
+            {showAnonymousVault ? (
+              <div className="mt-10">
+                <VaultPrivacyPanel />
+              </div>
+            ) : null}
           </>
         )}
       </div>

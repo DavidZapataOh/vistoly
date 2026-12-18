@@ -88,6 +88,21 @@ test("account save stays local until the Ley 1581 checkbox is checked", async ({
   expect(draft).toContain('"sensitiveConsent":false');
 });
 
+test("anonymous or logged-out /cuenta still shows the account form", async ({ page }) => {
+  await page.goto("/cuenta");
+  await expect(page.getByRole("heading", { name: "Guarda tu progreso" })).toBeVisible();
+  await expect(page.getByLabel("Tu correo")).toBeVisible();
+  await expect(page.getByRole("button", { name: /continuar con google/i })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Seguir sin guardar" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Tu cuenta" })).toHaveCount(0);
+
+  await page.reload();
+  await expect(page.getByLabel("Tu correo")).toBeVisible();
+  await expect(page.getByRole("button", { name: /continuar con google/i })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Seguir sin guardar" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Tu cuenta" })).toHaveCount(0);
+});
+
 test("seguir sin guardar returns to the safe next path", async ({ page }) => {
   await page.goto("/cuenta?next=//evil.com");
   await page.getByRole("link", { name: "Seguir sin guardar" }).click();
