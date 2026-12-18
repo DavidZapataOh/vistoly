@@ -20,7 +20,12 @@ export function serializeCipher(cipher: VaultCipher): string {
 
 export function parseCipher(payload: string): VaultCipher {
   const parsed = JSON.parse(payload) as VaultCipher;
-  if (!parsed.ciphertext || !parsed.iv || !parsed.tag || typeof parsed.dekVersion !== "number") {
+  if (
+    typeof parsed.ciphertext !== "string" ||
+    typeof parsed.iv !== "string" ||
+    typeof parsed.tag !== "string" ||
+    typeof parsed.dekVersion !== "number"
+  ) {
     throw new Error("El texto cifrado no tiene el formato de la bóveda");
   }
   return parsed;
@@ -54,11 +59,10 @@ export function decryptWithDek(payload: VaultCipher, dek: Buffer): string {
 export async function encryptField(
   plaintext: string,
   provider: KeyProvider,
-  dek?: Buffer,
+  dek: Buffer,
 ): Promise<{ cipher: VaultCipher; wrappedDek: string; dekProvider: "env" | "kms" }> {
-  const ownerDek = dek ?? generateDek();
-  const wrapped = await provider.wrapDek(ownerDek);
-  const cipher = encryptWithDek(plaintext, ownerDek, wrapped.version);
+  const wrapped = await provider.wrapDek(dek);
+  const cipher = encryptWithDek(plaintext, dek, wrapped.version);
   return { cipher, wrappedDek: wrapped.wrapped, dekProvider: wrapped.provider };
 }
 
@@ -69,13 +73,4 @@ export async function decryptField(
 ): Promise<string> {
   const dek = await provider.unwrapDek(wrappedDek);
   return decryptWithDek(payload, dek);
-}
-
-export function tamperCiphertext(payload: VaultCipher): VaultCipher {
-  const bytes = Buffer.from(payload.ciphertext, "base64");
-  if (bytes.length === 0) {
-    throw new Error("No hay bytes para alterar");
-  }
-  bytes[0] = bytes[0] ^ 0xff;
-  return { ...payload, ciphertext: bytes.toString("base64") };
 }

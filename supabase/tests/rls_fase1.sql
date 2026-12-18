@@ -3,7 +3,7 @@
 
 begin;
 set search_path = public, extensions, auth;
-select plan(16);
+select plan(22);
 
 -- Usuarios de prueba (auth.users). En local, supabase_admin puede insertar.
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at, is_anonymous)
@@ -195,6 +195,62 @@ select throws_ok(
   '42501',
   null,
   'el cliente no lee payment_events'
+);
+
+-- El cliente no puede marcar un segundo intento ni una negación
+select throws_ok(
+  $$update public.applications set status = 'negada_214b' where id = 'a3333333-3333-3333-3333-333333333333'$$,
+  '42501',
+  null,
+  'authenticated no puede poner status = negada_214b'
+);
+
+select throws_ok(
+  $$update public.applications set is_second_attempt = true where id = 'a3333333-3333-3333-3333-333333333333'$$,
+  '42501',
+  null,
+  'authenticated no puede poner is_second_attempt = true'
+);
+
+select throws_ok(
+  $$update public.applications set previous_application_id = 'a3333333-3333-3333-3333-333333333333' where id = 'a3333333-3333-3333-3333-333333333333'$$,
+  '42501',
+  null,
+  'authenticated no puede poner previous_application_id'
+);
+
+select throws_ok(
+  $$insert into public.consent_logs (subject_id, purpose, channel, text_version, granted, hash)
+    values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'datos_personales', 'web', 'v1', true, 'hash-client')$$,
+  '42501',
+  null,
+  'authenticated no puede insertar en consent_logs'
+);
+
+reset role;
+select throws_ok(
+  $$insert into public.coherence_flags (application_id, source, severity, axis, citation)
+    values ('a3333333-3333-3333-3333-333333333333', 'ia', 'roja', 'coherencia', '   ')$$,
+  '23514',
+  null,
+  'bandera IA con citation en blanco falla por CHECK'
+);
+
+select throws_ok(
+  $$insert into public.applications (
+      traveler_id, group_id, schema_id, schema_version, status, is_second_attempt, previous_application_id
+    ) values (
+      'a1111111-1111-1111-1111-111111111111',
+      'a2222222-2222-2222-2222-222222222222',
+      'us-b1b2',
+      '2026.12.1',
+      'segundo_intento',
+      true,
+      'a3333333-3333-3333-3333-333333333333'
+    )$$,
+  '23514',
+  null,
+  'segundo intento exige que la solicitud anterior esté negada por 214(b)'
 );
 
 select * from finish();

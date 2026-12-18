@@ -300,7 +300,7 @@ export interface Database {
           granted: boolean;
           ip_hash: string | null;
           created_at: string;
-          prev_hash: string;
+          prev_hash: string | null;
           hash: string;
         };
         Insert: {
@@ -312,7 +312,7 @@ export interface Database {
           granted: boolean;
           ip_hash?: string | null;
           created_at?: string;
-          prev_hash: string;
+          prev_hash?: string | null;
           hash: string;
         };
         Update: never;

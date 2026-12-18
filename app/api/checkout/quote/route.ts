@@ -3,6 +3,13 @@ import { createClient } from "@/lib/supabase/server";
 import { buildGroupQuote } from "@/lib/payments/orders";
 import { PricingError } from "@/lib/payments/pricing";
 
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function isUuid(value: string): boolean {
+  return UUID_RE.test(value);
+}
+
 export async function POST(request: Request) {
   let body: Record<string, unknown>;
   try {
@@ -14,6 +21,9 @@ export async function POST(request: Request) {
   const groupId = typeof body.groupId === "string" ? body.groupId : "";
   if (!groupId) {
     return NextResponse.json({ error: "Falta groupId" }, { status: 400 });
+  }
+  if (!isUuid(groupId)) {
+    return NextResponse.json({ error: "groupId inválido" }, { status: 400 });
   }
 
   try {
@@ -30,7 +40,10 @@ export async function POST(request: Request) {
       .eq("id", groupId)
       .maybeSingle();
 
-    if (groupError || !group || group.owner_id !== userId) {
+    if (groupError) {
+      return NextResponse.json({ error: "No se pudo cotizar" }, { status: 500 });
+    }
+    if (!group || group.owner_id !== userId) {
       return NextResponse.json({ error: "Grupo no encontrado" }, { status: 404 });
     }
 
@@ -39,23 +52,65 @@ export async function POST(request: Request) {
       .select("traveler_id, role")
       .eq("group_id", groupId);
 
-    if (membersError || !members || members.length === 0) {
+    if (membersError) {
+      return NextResponse.json({ error: "No se pudo cotizar" }, { status: 500 });
+    }
+    if (!members || members.length === 0) {
       return NextResponse.json({ error: "El grupo no tiene miembros" }, { status: 400 });
     }
 
     const travelerIds = members.map((member) => member.traveler_id);
-    const { data: applications } = await supabase
+    const { data: applications, error: applicationsError } = await supabase
       .from("applications")
-      .select("traveler_id, is_second_attempt, status")
+      .select("id, traveler_id, is_second_attempt, previous_application_id, status, created_at")
       .in("traveler_id", travelerIds)
-      .eq("group_id", groupId);
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false });
 
-    const secondAttemptByTraveler = new Map(
-      (applications ?? []).map((application) => [
-        application.traveler_id,
-        Boolean(application.is_second_attempt) || application.status === "negada_214b" || application.status === "segundo_intento",
-      ]),
-    );
+    if (applicationsError) {
+      return NextResponse.json({ error: "No se pudo cotizar" }, { status: 500 });
+    }
+
+    const latestByTraveler = new Map<string, (typeof applications)[number]>();
+    for (const application of applications ?? []) {
+      if (!latestByTraveler.has(application.traveler_id)) {
+        latestByTraveler.set(application.traveler_id, application);
+      }
+    }
+
+    const previousIds = [...latestByTraveler.values()]
+      .map((application) => application.previous_application_id)
+      .filter((id): id is string => typeof id === "string" && isUuid(id));
+
+    const previousById = new Map<string, { id: string; traveler_id: string; status: string }>();
+    if (previousIds.length > 0) {
+      const { data: previousApplications, error: previousError } = await supabase
+        .from("applications")
+        .select("id, traveler_id, status")
+        .in("id", previousIds);
+
+      if (previousError) {
+        return NextResponse.json({ error: "No se pudo cotizar" }, { status: 500 });
+      }
+
+      for (const previous of previousApplications ?? []) {
+        previousById.set(previous.id, previous);
+      }
+    }
+
+    const secondAttemptByTraveler = new Map<string, boolean>();
+    for (const travelerId of travelerIds) {
+      const latest = latestByTraveler.get(travelerId);
+      const previous = latest?.previous_application_id
+        ? previousById.get(latest.previous_application_id)
+        : undefined;
+      const verified =
+        latest?.is_second_attempt === true &&
+        Boolean(latest.previous_application_id) &&
+        previous?.traveler_id === travelerId &&
+        previous.status === "negada_214b";
+      secondAttemptByTraveler.set(travelerId, verified);
+    }
 
     const ordered = [...members].sort((a, b) => {
       if (a.role === "titular") return -1;

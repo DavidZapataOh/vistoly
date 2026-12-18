@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import schema from "@/lib/visa-engine/schemas/us-b1b2.co.json";
-import { cardsForAnswers } from "@/lib/visa-engine/thermometer";
-import { evaluateWhen } from "@/lib/visa-engine/rules";
+import { cardsForAnswers, evaluateThermometer } from "@/lib/visa-engine/thermometer";
+import { evaluateRules, evaluateWhen } from "@/lib/visa-engine/rules";
+import type { VisaSchema } from "@/lib/visa-engine/types";
 
 describe("esquema us-b1b2 Colombia", () => {
   it("tiene 10 tarjetas y 12 reglas con pregunta del cónsul y fuente", () => {
@@ -31,5 +32,18 @@ describe("esquema us-b1b2 Colombia", () => {
         trip_payer: "Yo",
       }),
     ).toBe(true);
+  });
+
+  it("las opciones de trip_days alcanzan las reglas de estadía larga", () => {
+    const days = schema.cards.find((card) => card.id === "trip_days")?.options ?? [];
+    expect(days.some((value) => Number(value) > 60)).toBe(true);
+    expect(days.some((value) => Number(value) > 90)).toBe(true);
+
+    const visa = schema as VisaSchema;
+    const medical = evaluateRules(visa, { trip_purpose: "medico", trip_days: "90" });
+    expect(medical.some((flag) => flag.ruleId === "medical_long_stay")).toBe(true);
+
+    const tourism = evaluateThermometer({ trip_purpose: "turismo", trip_days: "120" });
+    expect(tourism.flags.some((flag) => flag.ruleId === "duration_excessive_tourism")).toBe(true);
   });
 });
