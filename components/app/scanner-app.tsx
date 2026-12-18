@@ -156,10 +156,19 @@ export function ScannerApp() {
 
         {draft.personalConsent === null && Object.keys(draft.answers).length > 0 ? (
           <section className="mb-5 rounded-[16px] border border-linea bg-blanco p-4">
-            <p className="text-[16px] font-semibold text-tinta">¿Guardamos tus respuestas?</p>
+            <p className="text-[16px] font-semibold text-tinta">¿Quieres guardar tu avance en Vistoly?</p>
             <p className="mt-1 text-[15px] leading-snug text-tinta-2">
-              Si aceptas, tratamos tus respuestas para armar tu diagnóstico. El pasaporte se pide
-              después, con otra autorización.
+              Si eliges guardar, autorizas a Vistoly a conservar tus respuestas según nuestra{" "}
+              <Link
+                href="/privacidad"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium text-petroleo underline underline-offset-2"
+              >
+                Política de privacidad
+              </Link>{" "}
+              para que no pierdas tu diagnóstico. Si no, todo se calcula aquí y no guardamos nada en
+              nuestros servidores.
             </p>
             <div className="mt-3 flex flex-col gap-2 sm:flex-row">
               <button
@@ -167,14 +176,14 @@ export function ScannerApp() {
                 onClick={() => void decideConsent(true)}
                 className="min-h-[48px] rounded-[12px] bg-petroleo px-4 text-[15px] font-semibold text-papel"
               >
-                Acepto el tratamiento de datos personales
+                Sí, guardar mi avance
               </button>
               <button
                 type="button"
                 onClick={() => void decideConsent(false)}
                 className="min-h-[48px] rounded-[12px] border border-linea bg-papel px-4 text-[15px] font-medium text-tinta"
               >
-                Seguir solo en este teléfono
+                No, continuar sin guardar
               </button>
             </div>
           </section>
