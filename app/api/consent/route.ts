@@ -5,6 +5,7 @@ import {
   hashIp,
   isConsentChannel,
   isConsentPurpose,
+  isUuid,
   PERSONAL_DATA_TEXT_VERSION,
   SENSITIVE_DATA_TEXT_VERSION,
 } from "@/lib/vault/consent";
@@ -58,6 +59,35 @@ export async function POST(request: Request) {
       }
     }
 
+    const travelerIdProvided = body.travelerId !== undefined && body.travelerId !== null;
+    let travelerId: string | null = null;
+
+    if (body.purpose === "menor_representado") {
+      if (!isUuid(body.travelerId)) {
+        return NextResponse.json({ error: "travelerId inválido" }, { status: 400 });
+      }
+      travelerId = body.travelerId.trim();
+      const { data: traveler, error: travelerError } = await admin
+        .from("travelers")
+        .select("id, owner_id")
+        .eq("id", travelerId)
+        .maybeSingle();
+      if (travelerError) {
+        return NextResponse.json({ error: "No se pudo registrar la autorización" }, { status: 500 });
+      }
+      if (!traveler) {
+        return NextResponse.json({ error: "Viajero no encontrado" }, { status: 404 });
+      }
+      if (traveler.owner_id !== userId) {
+        return NextResponse.json({ error: "No autorizado" }, { status: 403 });
+      }
+    } else if (travelerIdProvided) {
+      return NextResponse.json(
+        { error: "travelerId solo aplica a menor_representado" },
+        { status: 400 },
+      );
+    }
+
     const { data: inserted, error: insertError } = await admin
       .from("consent_logs")
       .insert({
@@ -68,6 +98,7 @@ export async function POST(request: Request) {
         granted: body.granted,
         ip_hash: hashIp(clientIp(request)),
         hash: "pending",
+        traveler_id: travelerId,
       })
       .select("id, hash, purpose, granted")
       .single();
@@ -118,9 +149,16 @@ export async function GET() {
       }
     }
 
+    const personal = latest.get("datos_personales");
+    const sensitive = latest.get("datos_sensibles");
+
     return NextResponse.json({
-      datos_personales: latest.get("datos_personales")?.granted === true,
-      datos_sensibles: latest.get("datos_sensibles")?.granted === true,
+      datos_personales: personal?.granted === true,
+      datos_sensibles: sensitive?.granted === true,
+      datos_personales_version: personal?.textVersion ?? null,
+      datos_sensibles_version: sensitive?.textVersion ?? null,
+      datos_sensibles_current:
+        sensitive?.granted === true && sensitive.textVersion === SENSITIVE_DATA_TEXT_VERSION,
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "";

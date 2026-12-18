@@ -19,6 +19,7 @@ export type ApplicationStatus =
 
 export type GroupMemberRole = "titular" | "acompanante";
 export type DekProvider = "env" | "kms";
+export type VaultDocumentKind = "passport_image" | "mrz" | "passport_fields" | "ais_credential";
 export type FlagSource = "regla" | "ia";
 export type FlagSeverity = "roja" | "ambar";
 export type Axis = "arraigo" | "finanzas" | "coherencia" | "plan_viaje";
@@ -82,7 +83,9 @@ export interface Database {
           country_origin: string;
           dek_wrapped: string | null;
           dek_provider: DekProvider;
+          dek_version: number;
           keep_vault: boolean;
+          deleted_at: string | null;
           created_at: string;
         };
         Insert: {
@@ -91,14 +94,18 @@ export interface Database {
           country_origin?: string;
           dek_wrapped?: string | null;
           dek_provider?: DekProvider;
+          dek_version?: number;
           keep_vault?: boolean;
+          deleted_at?: string | null;
           created_at?: string;
         };
         Update: {
           country_origin?: string;
           dek_wrapped?: string | null;
           dek_provider?: DekProvider;
+          dek_version?: number;
           keep_vault?: boolean;
+          deleted_at?: string | null;
         };
         Relationships: [];
       };
@@ -166,6 +173,11 @@ export interface Database {
           ceac_app_id_enc: string | null;
           previous_application_id: string | null;
           is_second_attempt: boolean;
+          ds160_enc: string | null;
+          ds160_progress: Json;
+          status_changed_at: string | null;
+          interview_reported_at: string | null;
+          last_activity_at: string;
           created_at: string;
         };
         Insert: {
@@ -180,6 +192,11 @@ export interface Database {
           ceac_app_id_enc?: string | null;
           previous_application_id?: string | null;
           is_second_attempt?: boolean;
+          ds160_enc?: string | null;
+          ds160_progress?: Json;
+          status_changed_at?: string | null;
+          interview_reported_at?: string | null;
+          last_activity_at?: string;
           created_at?: string;
         };
         Update: {
@@ -189,6 +206,11 @@ export interface Database {
           ceac_app_id_enc?: string | null;
           previous_application_id?: string | null;
           is_second_attempt?: boolean;
+          ds160_enc?: string | null;
+          ds160_progress?: Json;
+          status_changed_at?: string | null;
+          interview_reported_at?: string | null;
+          last_activity_at?: string;
         };
         Relationships: [];
       };
@@ -302,6 +324,7 @@ export interface Database {
           created_at: string;
           prev_hash: string | null;
           hash: string;
+          traveler_id: string | null;
         };
         Insert: {
           id?: string;
@@ -314,6 +337,7 @@ export interface Database {
           created_at?: string;
           prev_hash?: string | null;
           hash: string;
+          traveler_id?: string | null;
         };
         Update: never;
         Relationships: [];
@@ -336,8 +360,50 @@ export interface Database {
         Update: never;
         Relationships: [];
       };
+      vault_documents: {
+        Row: {
+          id: string;
+          traveler_id: string;
+          kind: VaultDocumentKind;
+          ciphertext: string | null;
+          storage_path: string | null;
+          expires_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          traveler_id: string;
+          kind: VaultDocumentKind;
+          ciphertext?: string | null;
+          storage_path?: string | null;
+          expires_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          ciphertext?: string | null;
+          storage_path?: string | null;
+          expires_at?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
     };
-    Views: Record<string, never>;
+    Views: {
+      group_progress: {
+        Row: {
+          group_id: string;
+          traveler_id: string;
+          role: string;
+          is_minor: boolean;
+          status: ApplicationStatus | null;
+          chapters_done: number;
+          chapters_total: number;
+        };
+        Relationships: [];
+      };
+    };
     Functions: {
       is_group_owner: { Args: { p_group_id: string }; Returns: boolean };
       owns_traveler: { Args: { p_traveler_id: string }; Returns: boolean };
@@ -352,6 +418,28 @@ export interface Database {
         Returns: string;
       };
       mark_order_review: { Args: { p_order_id: string }; Returns: undefined };
+      transition_application_status: {
+        Args: { p_application_id: string; p_from: string; p_to: string };
+        Returns: {
+          id: string;
+          traveler_id: string;
+          group_id: string;
+          schema_id: string;
+          schema_version: string;
+          answers_enc: string | null;
+          axis_words: Json | null;
+          status: ApplicationStatus;
+          ceac_app_id_enc: string | null;
+          previous_application_id: string | null;
+          is_second_attempt: boolean;
+          ds160_enc: string | null;
+          ds160_progress: Json;
+          status_changed_at: string | null;
+          interview_reported_at: string | null;
+          last_activity_at: string;
+          created_at: string;
+        };
+      };
     };
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;
