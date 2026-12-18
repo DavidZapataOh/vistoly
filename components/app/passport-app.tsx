@@ -494,7 +494,7 @@ export function PassportApp() {
               onChange={(event) => setKeepImage(event.target.checked)}
             />
             <span className="pp-check-text">
-              Guardar una copia cifrada de la imagen para reutilizarla. Esta opción empieza desmarcada.
+              Guardar una copia cifrada de la imagen para reutilizarla.
             </span>
           </label>
           {error ? (

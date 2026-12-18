@@ -11,7 +11,10 @@ const LOW_CONFIDENCE = 55;
 export async function recognizeMrzFromCanvas(source: HTMLCanvasElement): Promise<MrzOcrResult> {
   const prepared = cropAndEnhance(source);
   const { createWorker } = await import("tesseract.js");
-  const worker = await createWorker("eng");
+  const worker = await createWorker("eng", 1, {
+    workerPath: "/ocr/worker.min.js",
+    corePath: "/ocr/tesseract-core-simd-lstm.wasm.js",
+  });
   try {
     await worker.setParameters({
       tessedit_char_whitelist: "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<",
