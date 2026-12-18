@@ -1,0 +1,27 @@
+# dependencias y builds
+node_modules/
+.next/
+out/
+build/
+dist/
+*.tsbuildinfo
+
+# variables de entorno y secretos
+.env
+.env.*
+!.env.example
+
+# capturas y fuentes de arte temporales
+previews/
+previews-v*/
+art-source/
+*.tar.gz
+
+# herramientas
+.vercel/
+.DS_Store
+*.log
+npm-debug.log*
+coverage/
+playwright-report/
+test-results/
