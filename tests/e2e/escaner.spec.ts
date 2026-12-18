@@ -6,6 +6,10 @@ async function answer(page: Page, label: string) {
 
 async function completeScan(page: Page, days = "15 días") {
   await answer(page, "Turismo");
+  await finishScan(page, days);
+}
+
+async function finishScan(page: Page, days = "15 días") {
   await answer(page, "Nunca");
   await answer(page, "Trabajo como empleado");
   await answer(page, "Más de 3 años");
@@ -69,6 +73,9 @@ test("ten questions run locally with no consent interruption or server writes", 
 
   await page.goto("/escaner");
   await expect(page.getByText("Tus respuestas se quedan en este navegador hasta que decidas guardarlas.")).toBeVisible();
+  await expect(page.getByText("¿Quieres guardar tu avance en Vistoly?")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Sí, guardar mi avance" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "No, continuar sin guardar" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Acepto el tratamiento de datos personales" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Seguir solo en este teléfono" })).toHaveCount(0);
 
@@ -98,7 +105,15 @@ test("scanner and result have no horizontal overflow", async ({ page }, testInfo
   }));
   expect(scanOverflow.scrollWidth).toBeLessThanOrEqual(scanOverflow.clientWidth);
 
-  await completeScan(page);
+  await answer(page, "Turismo");
+  await expect(page.getByText("¿Quieres guardar tu avance en Vistoly?")).toHaveCount(0);
+  const consentOverflow = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    clientWidth: document.documentElement.clientWidth,
+  }));
+  expect(consentOverflow.scrollWidth).toBeLessThanOrEqual(consentOverflow.clientWidth);
+
+  await finishScan(page);
   await expect(page).toHaveURL(/\/resultado/);
   const resultOverflow = await page.evaluate(() => ({
     scrollWidth: document.documentElement.scrollWidth,
