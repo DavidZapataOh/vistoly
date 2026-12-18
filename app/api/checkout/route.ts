@@ -1,12 +1,30 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { listPendingCheckoutTravelers } from "@/lib/ds160/service";
+import { loadCheckoutState } from "@/lib/payments/checkout-state";
 import { amountDueNowCop, buildGroupQuote } from "@/lib/payments/orders";
 import { integritySignature, wompiConfigured } from "@/lib/payments/wompi";
 import type { PaymentIntent } from "@/lib/payments/types";
+import { requireUserId, unconfiguredResponse } from "@/lib/vault/session";
 
 function newReference(): string {
   return `vis_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export async function GET() {
+  try {
+    const session = await requireUserId();
+    if (!session.ok) return session.response;
+    const admin = createAdminClient();
+    const state = await loadCheckoutState(admin, session.userId);
+    if (!state) {
+      return NextResponse.json({ error: "Grupo no encontrado" }, { status: 404 });
+    }
+    return NextResponse.json(state);
+  } catch (error) {
+    return unconfiguredResponse(error) ?? NextResponse.json({ error: "No se pudo leer el checkout" }, { status: 500 });
+  }
 }
 
 export async function POST(request: Request) {
@@ -57,7 +75,15 @@ export async function POST(request: Request) {
       .select("traveler_id, role")
       .eq("group_id", groupId);
 
-    const people = Math.max(1, members?.length ?? 1);
+    const pendingTravelers = await listPendingCheckoutTravelers(admin, groupId, userId);
+    if (!members || members.length === 0 || pendingTravelers.length > 0) {
+      return NextResponse.json(
+        { error: "dossier_not_ready", pendingTravelers },
+        { status: 409 },
+      );
+    }
+
+    const people = Math.max(1, members.length);
     const quote = buildGroupQuote({
       groupId,
       members: Array.from({ length: people }, () => ({ isSecondAttempt: false })),

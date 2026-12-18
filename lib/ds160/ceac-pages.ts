@@ -1,0 +1,243 @@
+import { formatCeacValue } from "@/lib/ds160/format";
+import { US_B1B2_DS160_SCHEMA } from "@/lib/visa-engine/ds160/schema";
+import type { Ds160Answers, Ds160Field, Ds160Schema } from "@/lib/visa-engine/ds160/types";
+import { isFieldVisible } from "@/lib/visa-engine/mapping";
+
+export const CEAC_PAGE_IDS = [
+  "personal-1",
+  "personal-2",
+  "travel",
+  "travel-companions",
+  "previous-us-travel",
+  "address-phone",
+  "passport",
+  "us-contact",
+  "family",
+  "present-work",
+  "previous-work",
+  "security",
+  "sign-submit",
+] as const;
+
+export type CeacPageId = (typeof CEAC_PAGE_IDS)[number];
+
+export interface CeacPageDefinition {
+  id: CeacPageId;
+  titleEn: string;
+  titleEs: string;
+}
+
+export interface CeacFieldRow {
+  id: string;
+  ceacPageId: CeacPageId;
+  ceacLabelEn: string;
+  helperEs: string;
+  valueEn: string;
+  copiedHintEs: string;
+}
+
+export interface CeacPagePayload {
+  id: CeacPageId;
+  titleEn: string;
+  titleEs: string;
+  fields: CeacFieldRow[];
+}
+
+export const CEAC_PAGES: CeacPageDefinition[] = [
+  { id: "personal-1", titleEn: "Personal Information 1", titleEs: "Información personal 1" },
+  { id: "personal-2", titleEn: "Personal Information 2", titleEs: "Información personal 2" },
+  { id: "travel", titleEn: "Travel Information", titleEs: "Información del viaje" },
+  { id: "travel-companions", titleEn: "Travel Companions Information", titleEs: "Acompañantes de viaje" },
+  { id: "previous-us-travel", titleEn: "Previous U.S. Travel Information", titleEs: "Viajes anteriores a EE. UU." },
+  { id: "address-phone", titleEn: "Address and Phone Information", titleEs: "Dirección y teléfono" },
+  { id: "passport", titleEn: "Passport Information", titleEs: "Información del pasaporte" },
+  { id: "us-contact", titleEn: "U.S. Point of Contact Information", titleEs: "Contacto en EE. UU." },
+  { id: "family", titleEn: "Family Information: Relatives", titleEs: "Familia: parientes" },
+  { id: "present-work", titleEn: "Present Work/Education/Training Information", titleEs: "Trabajo, estudio o formación actual" },
+  { id: "previous-work", titleEn: "Previous Work/Education/Training Information", titleEs: "Trabajo, estudio o formación anteriores" },
+  { id: "security", titleEn: "Security and Background", titleEs: "Seguridad y antecedentes" },
+  { id: "sign-submit", titleEn: "Sign and Submit / Preparer of Application", titleEs: "Firma y envío / Preparador" },
+];
+
+const PERSONAL_2_FIELD_IDS = new Set([
+  "nationality",
+  "hasOtherNationality",
+  "otherNationality",
+  "nationalId",
+]);
+
+const PREVIOUS_WORK_FIELD_IDS = new Set([
+  "previouslyEmployed",
+  "previousEmployer",
+  "attendedSchool",
+  "schoolName",
+]);
+
+const SCHEMA_PAGE_TO_CEAC: Record<string, CeacPageId> = {
+  "personal-1": "personal-1",
+  travel: "travel",
+  "travel-companions": "travel-companions",
+  "previous-us-travel": "previous-us-travel",
+  "address-phone": "address-phone",
+  passport: "passport",
+  "us-contact": "us-contact",
+  family: "family",
+  "work-education": "present-work",
+  "security-1": "security",
+  "security-2": "security",
+  "security-4": "security",
+  "security-5": "security",
+};
+
+export const CEAC_OPTION_EN: Record<string, Record<string, string>> = {
+  sex: { M: "MALE", F: "FEMALE", X: "X" },
+  maritalStatus: {
+    single: "SINGLE",
+    married: "MARRIED",
+    common_law: "COMMON LAW MARRIAGE",
+    divorced: "DIVORCED",
+    widowed: "WIDOWED",
+    separated: "LEGALLY SEPARATED",
+  },
+  tripPurpose: {
+    tourism: "TEMP. BUSINESS PLEASURE VISITOR (B) - TOURISM/MEDICAL TREATMENT (B2)",
+    family: "TEMP. BUSINESS PLEASURE VISITOR (B) - TOURISM/MEDICAL TREATMENT (B2)",
+    shopping_med: "TEMP. BUSINESS PLEASURE VISITOR (B) - TOURISM/MEDICAL TREATMENT (B2)",
+    business: "TEMP. BUSINESS PLEASURE VISITOR (B) - BUSINESS & TOURISM (B1/B2)",
+  },
+  payer: {
+    self: "SELF",
+    family_co: "OTHER PERSON",
+    host_us: "OTHER PERSON",
+    employer: "PRESENT EMPLOYER",
+    other: "OTHER PERSON",
+  },
+  companionRelationship: {
+    spouse: "SPOUSE",
+    child: "CHILD",
+    parent: "PARENT",
+    relative: "OTHER RELATIVE",
+    friend: "FRIEND",
+    other: "OTHER",
+  },
+  usContactRelationship: {
+    relative: "RELATIVE",
+    friend: "FRIEND",
+    employer: "EMPLOYER",
+    hotel: "OTHER",
+    other: "OTHER",
+  },
+  relativeStatus: {
+    citizen: "U.S. CITIZEN",
+    lpr: "U.S. LEGAL PERMANENT RESIDENT",
+    nonimmigrant: "NONIMMIGRANT",
+    other: "OTHER/I DON'T KNOW",
+  },
+  occupation: {
+    employed: "EMPLOYED",
+    freelance: "SELF-EMPLOYED",
+    business: "BUSINESS",
+    student_other: "OTHER",
+  },
+};
+
+export const PREPARER_ASSISTED_QUESTION = "Did anyone assist you in filling out this application?";
+export const PREPARER_ORGANIZATION = "VISTOLY";
+export const PREPARER_RELATIONSHIP = "TRAVEL / VISA ASSISTANCE PLATFORM";
+export const PREPARER_HONESTY_ES =
+  "CEAC pregunta si alguien te ayudó a llenar el formulario. La respuesta honesta es SÍ: Vistoly preparó los valores. Marcar NO sería una declaración falsa.";
+
+export const COPIED_HINT_ES = "Copia este valor exactamente en CEAC.";
+
+function resolveCeacPageId(field: Ds160Field): CeacPageId | null {
+  if (field.mapsTo.ceacPage === "photo") return null;
+  if (PERSONAL_2_FIELD_IDS.has(field.id)) return "personal-2";
+  if (PREVIOUS_WORK_FIELD_IDS.has(field.id)) return "previous-work";
+  return SCHEMA_PAGE_TO_CEAC[field.mapsTo.ceacPage] ?? null;
+}
+
+function optionEnglish(field: Ds160Field, raw: string): string | null {
+  const mapped = CEAC_OPTION_EN[field.id]?.[raw];
+  return mapped ?? null;
+}
+
+export function ceacValueForField(field: Ds160Field, answers: Ds160Answers): string {
+  const raw = answers[field.id];
+  if (raw === null || raw === undefined) return "";
+  if (field.type === "email" && typeof raw === "string") {
+    return raw.trim().toUpperCase();
+  }
+  if (typeof raw === "string") {
+    const option = optionEnglish(field, raw);
+    if (option) return option;
+  }
+  return formatCeacValue(raw, { type: field.type, maxLength: field.maxLength });
+}
+
+function rowForField(field: Ds160Field, pageId: CeacPageId, answers: Ds160Answers): CeacFieldRow {
+  return {
+    id: field.id,
+    ceacPageId: pageId,
+    ceacLabelEn: field.mapsTo.ds160,
+    helperEs: field.helpEs,
+    valueEn: ceacValueForField(field, answers),
+    copiedHintEs: COPIED_HINT_ES,
+  };
+}
+
+export function preparerFieldRows(): CeacFieldRow[] {
+  return [
+    {
+      id: "preparerAssisted",
+      ceacPageId: "sign-submit",
+      ceacLabelEn: PREPARER_ASSISTED_QUESTION,
+      helperEs: PREPARER_HONESTY_ES,
+      valueEn: "YES",
+      copiedHintEs: COPIED_HINT_ES,
+    },
+    {
+      id: "preparerOrganization",
+      ceacPageId: "sign-submit",
+      ceacLabelEn: "Organization Name",
+      helperEs: "Declara a Vistoly como la organización que te asistió.",
+      valueEn: PREPARER_ORGANIZATION,
+      copiedHintEs: COPIED_HINT_ES,
+    },
+    {
+      id: "preparerRelationship",
+      ceacPageId: "sign-submit",
+      ceacLabelEn: "Relationship to You",
+      helperEs: "Describe la relación con honestidad: plataforma de asistencia de viaje y visa.",
+      valueEn: PREPARER_RELATIONSHIP,
+      copiedHintEs: COPIED_HINT_ES,
+    },
+  ];
+}
+
+export function buildCeacPages(
+  answers: Ds160Answers,
+  schema: Ds160Schema = US_B1B2_DS160_SCHEMA,
+): CeacPagePayload[] {
+  const buckets = new Map<CeacPageId, CeacFieldRow[]>();
+  for (const page of CEAC_PAGES) buckets.set(page.id, []);
+
+  for (const field of schema.fields) {
+    if (!isFieldVisible(field, answers)) continue;
+    const pageId = resolveCeacPageId(field);
+    if (!pageId) continue;
+    buckets.get(pageId)?.push(rowForField(field, pageId, answers));
+  }
+
+  buckets.set("sign-submit", preparerFieldRows());
+
+  return CEAC_PAGES.map((page) => ({
+    id: page.id,
+    titleEn: page.titleEn,
+    titleEs: page.titleEs,
+    fields: buckets.get(page.id) ?? [],
+  }));
+}
+
+export function flattenCeacFields(pages: CeacPagePayload[]): CeacFieldRow[] {
+  return pages.flatMap((page) => page.fields);
+}

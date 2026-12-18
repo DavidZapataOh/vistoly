@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import Link from "next/link";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { PersonalConsentField } from "@/components/app/personal-consent-field";
 import { quoteFromPeopleCount } from "@/lib/payments/pricing";
 import type { PaymentIntent, PriceQuote } from "@/lib/payments/types";
@@ -48,6 +49,35 @@ export function CheckoutPanel() {
   const [quote] = useState<PriceQuote>(() => quoteFromPeopleCount({ groupId: "local", people: 1 }));
   const [status, setStatus] = useState<string | null>(null);
   const [paying, setPaying] = useState(false);
+  const [dossierBlocked, setDossierBlocked] = useState(false);
+  const [paid, setPaid] = useState(false);
+  const [withdrawalEligible, setWithdrawalEligible] = useState(false);
+  const [withdrawalNote, setWithdrawalNote] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadState() {
+      try {
+        const response = await fetch("/api/checkout");
+        if (!response.ok) return;
+        const state = (await response.json()) as {
+          ready?: boolean;
+          paid?: boolean;
+          withdrawalEligible?: boolean;
+        };
+        if (cancelled) return;
+        if (state.ready === false) setDossierBlocked(true);
+        setPaid(state.paid === true);
+        setWithdrawalEligible(state.withdrawalEligible === true);
+      } catch {
+        // Keep the public price breakdown when checkout state is unavailable.
+      }
+    }
+    void loadState();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   async function payWithWompi() {
     setStatus(null);
@@ -77,6 +107,13 @@ export function CheckoutPanel() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ kind: "ds160" }),
       });
+      if (response.status === 409) {
+        const payload = (await response.json()) as { error?: string };
+        if (payload.error === "dossier_not_ready") {
+          setDossierBlocked(true);
+          return;
+        }
+      }
       if (!response.ok) {
         setStatus(
           response.status === 401
@@ -134,13 +171,58 @@ export function CheckoutPanel() {
         185 × {quote.people}). La pagas tú, directo en el portal oficial. Nunca pasa por nosotros.
       </p>
 
+      <p className="mt-4 rounded-[14px] border border-linea bg-niebla px-4 py-3 text-[15px] leading-relaxed text-tinta">
+        Tienes derecho de retracto dentro de los 5 días hábiles siguientes al pago, siempre que aún no
+        hayas generado el PDF final de verificación del DS-160.
+      </p>
+
+      {dossierBlocked ? (
+        <div className="mt-5 rounded-[14px] border border-linea bg-papel px-4 py-4">
+          <p className="text-[16px] font-medium text-tinta">El expediente todavía no está listo para pagar</p>
+          <p className="mt-2 text-[15px] leading-relaxed text-tinta-2">
+            Cada persona del grupo debe tener el DS-160 validado antes del cobro.
+          </p>
+          <Link
+            href="/expediente/revision"
+            className="mt-4 inline-flex min-h-[48px] items-center justify-center rounded-[12px] bg-petroleo px-5 text-[16px] font-semibold text-papel"
+          >
+            Terminar la revisión
+          </Link>
+        </div>
+      ) : null}
+
       {status ? (
         <p role="status" className="mt-4 text-[15px] text-tinta-2">
           {status}
         </p>
       ) : null}
 
-      {needsConsent ? (
+      {withdrawalNote ? (
+        <p role="status" className="mt-4 text-[15px] text-tinta-2">
+          {withdrawalNote}
+        </p>
+      ) : null}
+
+      {paid && withdrawalEligible ? (
+        <button
+          type="button"
+          className="mt-4 inline-flex min-h-[48px] w-full items-center justify-center rounded-[12px] border border-petroleo px-5 text-[16px] font-semibold text-petroleo"
+          onClick={() => {
+            void (async () => {
+              const response = await fetch("/api/checkout/withdrawal", { method: "POST" });
+              setWithdrawalNote(
+                response.ok
+                  ? "Registramos tu solicitud de retracto para procesar la devolución."
+                  : "El retracto ya no está disponible para este pago.",
+              );
+            })();
+          }}
+        >
+          Solicitar retracto
+        </button>
+      ) : null}
+
+      {needsConsent && !dossierBlocked ? (
         <div className="mt-6">
           <PersonalConsentField
             id="checkout-datos-personales"
@@ -154,14 +236,16 @@ export function CheckoutPanel() {
         </div>
       ) : null}
 
-      <button
-        type="button"
-        onClick={() => void payWithWompi()}
-        disabled={paying}
-        className="mt-6 inline-flex min-h-[52px] w-full items-center justify-center rounded-[12px] bg-petroleo px-5 text-[16px] font-semibold text-papel disabled:opacity-50"
-      >
-        {paying ? "Abriendo el pago…" : "Pagar con Wompi"}
-      </button>
+      {dossierBlocked ? null : (
+        <button
+          type="button"
+          onClick={() => void payWithWompi()}
+          disabled={paying}
+          className="mt-6 inline-flex min-h-[52px] w-full items-center justify-center rounded-[12px] bg-petroleo px-5 text-[16px] font-semibold text-papel disabled:opacity-50"
+        >
+          {paying ? "Abriendo el pago…" : "Pagar con Wompi"}
+        </button>
+      )}
     </section>
   );
 }

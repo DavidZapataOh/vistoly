@@ -38,6 +38,8 @@ export function createMemoryAdmin(seed?: {
     coherence_flags: [],
     consent_logs: seed?.consents ? [...seed.consents] : [],
     event_logs: [],
+    orders: [],
+    payments: [],
   };
   const storage = new Map<string, Buffer>();
   const authState = { deleted: false, banned: false };
@@ -58,6 +60,7 @@ export function createMemoryAdmin(seed?: {
         last_activity_at: new Date().toISOString(),
         answers_enc: null,
         ds160_enc: null,
+        ceac_app_id_enc: null,
         axis_words: null,
         ...item,
       };
@@ -239,7 +242,8 @@ export function createMemoryAdmin(seed?: {
     const allowed =
       (args.p_from === "escaner" && (args.p_to === "expediente" || args.p_to === "pagado")) ||
       (args.p_from === "expediente" && (args.p_to === "ds160_listo" || args.p_to === "pagado")) ||
-      (args.p_from === "ds160_listo" && args.p_to === "pagado");
+      (args.p_from === "ds160_listo" && args.p_to === "pagado") ||
+      (args.p_from === "pagado" && args.p_to === "firmado");
     if (!allowed) return { data: null, error: { message: "status transition is not allowed" } };
     const next = {
       ...application,
