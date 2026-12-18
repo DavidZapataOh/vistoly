@@ -1,0 +1,119 @@
+import { describe, expect, it } from "vitest";
+import { computeCheckDigit, parseMrzDate, verifyCheckDigit } from "@/lib/mrz/icao9303";
+import { buildTd3Lines, parseTd3 } from "@/lib/mrz/parse";
+
+const ICAO_LINE_1 = "P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<";
+const ICAO_LINE_2 = "L898902C36UTO7408122F1204159ZE184226B<<<<<10";
+const NOW = new Date("2026-12-18T00:00:00.000Z");
+
+describe("ICAO 9303 check digits and dates", () => {
+  it("computes the official specimen check digits with weights 7-3-1", () => {
+    expect(computeCheckDigit("L898902C3")).toBe("6");
+    expect(computeCheckDigit("740812")).toBe("2");
+    expect(computeCheckDigit("120415")).toBe("9");
+    expect(computeCheckDigit("ZE184226B<<<<<")).toBe("1");
+    expect(verifyCheckDigit("L898902C3", "6")).toBe(true);
+  });
+
+  it("disambiguates birth and expiry centuries against the current date", () => {
+    expect(parseMrzDate("740812", "birth", NOW)).toBe("1974-08-12");
+    expect(parseMrzDate("120415", "expiry", NOW)).toBe("2012-04-15");
+    expect(parseMrzDate("320415", "expiry", NOW)).toBe("2032-04-15");
+    expect(parseMrzDate("991332", "birth", NOW)).toBeNull();
+  });
+});
+
+describe("TD3 parser", () => {
+  it("parses the ICAO 9303 specimen for ERIKSSON ANNA MARIA", () => {
+    const result = parseTd3([ICAO_LINE_1, ICAO_LINE_2], NOW);
+    expect(result.ok).toBe(true);
+    expect(result.errors).toEqual([]);
+    expect(result.fields).toMatchObject({
+      documentCode: "P",
+      issuingState: "UTO",
+      surnames: "ERIKSSON",
+      givenNames: "ANNA MARIA",
+      passportNumber: "L898902C3",
+      nationality: "UTO",
+      birthDate: "1974-08-12",
+      sex: "F",
+      expiryDate: "2012-04-15",
+      personalNumber: "ZE184226B",
+    });
+    expect(result.checks).toEqual({
+      passportNumber: true,
+      birthDate: true,
+      expiryDate: true,
+      personalNumber: true,
+      composite: true,
+    });
+  });
+
+  it("rejects a mutated passport check digit", () => {
+    const mutated = `${ICAO_LINE_2.slice(0, 9)}0${ICAO_LINE_2.slice(10)}`;
+    const result = parseTd3([ICAO_LINE_1, mutated], NOW);
+    expect(result.ok).toBe(false);
+    expect(result.checks.passportNumber).toBe(false);
+    expect(result.errors.join(" ")).toMatch(/check digit/i);
+  });
+
+  it("rejects a mutated composite check digit", () => {
+    const mutated = `${ICAO_LINE_2.slice(0, 43)}9`;
+    const result = parseTd3([ICAO_LINE_1, mutated], NOW);
+    expect(result.ok).toBe(false);
+    expect(result.checks.composite).toBe(false);
+  });
+
+  it("parses a Colombian COL specimen with valid check digits", () => {
+    const [line1, line2] = buildTd3Lines({
+      issuingState: "COL",
+      surnames: "ERIKSSON",
+      givenNames: "ANNA MARIA",
+      passportNumber: "L898902C3",
+      nationality: "COL",
+      birthDateRaw: "740812",
+      sex: "F",
+      expiryDateRaw: "320415",
+      personalNumber: "ZE184226B",
+    });
+    expect(line1.startsWith("P<COL")).toBe(true);
+    expect(line2).toHaveLength(44);
+    const result = parseTd3(`${line1}\n${line2}`, NOW);
+    expect(result.ok).toBe(true);
+    expect(result.fields?.nationality).toBe("COL");
+    expect(result.fields?.issuingState).toBe("COL");
+    expect(result.fields?.expiryDate).toBe("2032-04-15");
+    expect(result.fields?.surnames).toBe("ERIKSSON");
+    expect(result.fields?.givenNames).toBe("ANNA MARIA");
+  });
+
+  it("normalizes whitespace, filler noise, and safe 0/O OCR swaps", () => {
+    const noisy = `
+      P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<
+      L8989O2C36UTO74O8122F12O4159ZE184226B<<<<<10
+    `;
+    const result = parseTd3(noisy, NOW);
+    expect(result.ok).toBe(true);
+    expect(result.fields?.passportNumber).toBe("L898902C3");
+    expect(result.fields?.birthDate).toBe("1974-08-12");
+    expect(result.fields?.expiryDate).toBe("2012-04-15");
+  });
+
+  it("treats filler characters as empty personal-number padding", () => {
+    const [line1, line2] = buildTd3Lines({
+      issuingState: "COL",
+      surnames: "RESTREPO",
+      givenNames: "VALENTINA",
+      passportNumber: "AX1234567",
+      nationality: "COL",
+      birthDateRaw: "900101",
+      sex: "F",
+      expiryDateRaw: "300101",
+      personalNumber: "",
+    });
+    const result = parseTd3([line1, line2], NOW);
+    expect(result.ok).toBe(true);
+    expect(result.fields?.personalNumber).toBe("");
+    expect(result.fields?.givenNames).toBe("VALENTINA");
+  });
+});
