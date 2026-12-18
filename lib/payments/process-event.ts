@@ -77,7 +77,7 @@ export async function processWompiEvent(input: {
   }
 
   const expectedCents = order.amountCop * 100;
-  if (transaction.amountInCents !== expectedCents) {
+  if (transaction.amountInCents !== expectedCents || transaction.currency !== "COP") {
     await input.store.markReview(order.id);
     return { httpStatus: 200, body: { ok: true, review: true } };
   }

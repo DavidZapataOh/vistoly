@@ -52,6 +52,7 @@ function signedEvent(input: {
   status: string;
   amountInCents: number;
   reference: string;
+  currency?: string;
 }): WompiEventPayload {
   const payload: WompiEventPayload = {
     event: "transaction.updated",
@@ -60,6 +61,7 @@ function signedEvent(input: {
         id: input.id,
         status: input.status,
         amount_in_cents: input.amountInCents,
+        currency: input.currency ?? "COP",
         reference: input.reference,
       },
     },
@@ -166,6 +168,37 @@ describe("Wompi webhook", () => {
 
     expect(result.httpStatus).toBe(401);
     expect(memory.order.status).toBe("pendiente");
+  });
+
+  it("flags a currency mismatch for review and does not unlock or emit payment_succeeded", async () => {
+    const memory = memoryStore({
+      id: "order-1",
+      reference: "vis_abc",
+      amountCop: 199000,
+      status: "pendiente",
+      groupId: "group-1",
+    });
+    const payload = signedEvent({
+      id: "tx-usd",
+      status: "APPROVED",
+      amountInCents: 19900000,
+      currency: "USD",
+      reference: "vis_abc",
+    });
+
+    const result = await processWompiEvent({
+      payload,
+      eventsSecret: EVENTS_SECRET,
+      store: memory.store,
+      captureSucceeded: async () => {
+        memory.captures.push("payment_succeeded");
+      },
+    });
+
+    expect(result.httpStatus).toBe(200);
+    expect(result.body).toEqual({ ok: true, review: true });
+    expect(memory.order.status).toBe("revision");
+    expect(memory.captures).toEqual([]);
   });
 
   it("flags an amount mismatch for review and does not unlock", async () => {

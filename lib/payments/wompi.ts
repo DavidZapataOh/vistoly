@@ -66,12 +66,15 @@ export function verifyEventChecksum(
   return timingSafeEqual(Buffer.from(expected), Buffer.from(received));
 }
 
-export function transactionFromEvent(payload: WompiEventPayload): {
+export interface WompiTransaction {
   id: string;
   status: string;
   amountInCents: number;
   reference: string;
-} | null {
+  currency: string;
+}
+
+export function transactionFromEvent(payload: WompiEventPayload): WompiTransaction | null {
   const transaction = payload.data?.transaction;
   if (!transaction || typeof transaction !== "object") return null;
   const row = transaction as Record<string, unknown>;
@@ -80,10 +83,17 @@ export function transactionFromEvent(payload: WompiEventPayload): {
   }
   const amount = Number(row.amount_in_cents);
   if (!Number.isFinite(amount)) return null;
+  const currency = typeof row.currency === "string" ? row.currency.trim().toUpperCase() : "";
   return {
     id: row.id,
     status: row.status,
     amountInCents: amount,
     reference: row.reference,
+    currency,
   };
+}
+
+export function preferApprovedTransaction<T extends { status: string }>(rows: T[] | null | undefined): T | null {
+  if (!rows || rows.length === 0) return null;
+  return rows.find((row) => row.status === "APPROVED") ?? rows[0];
 }
