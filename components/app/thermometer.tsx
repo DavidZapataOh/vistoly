@@ -19,7 +19,7 @@ export function Thermometer({
       aria-labelledby="thermo-h"
       className="rounded-[22px] border border-linea bg-blanco p-5 md:p-6"
     >
-      <div className="flex items-baseline justify-between gap-3">
+      <div className="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:justify-between">
         <h2 id="thermo-h" className="text-[20px] tracking-[-0.02em]">
           Tu Termómetro
         </h2>
