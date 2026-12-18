@@ -1,0 +1,159 @@
+"use client";
+
+import { FormEvent, useMemo, useState } from "react";
+import { createClient } from "@/lib/supabase/browser";
+
+type AccountFormProps = {
+  errorCode: string | null;
+  nextPath: string;
+};
+
+function errorCopy(code: string | null): string | null {
+  if (code === "expired") {
+    return "Ese enlace ya venció. Pide uno nuevo y te llega otro correo.";
+  }
+  if (code === "invalid" || code === "missing") {
+    return "No pudimos abrir ese enlace. Pide uno nuevo para guardar tu progreso.";
+  }
+  return null;
+}
+
+export function AccountForm({ errorCode, nextPath }: AccountFormProps) {
+  const [email, setEmail] = useState("");
+  const [status, setStatus] = useState<"idle" | "sending" | "sent" | "error">("idle");
+  const [message, setMessage] = useState<string | null>(errorCopy(errorCode));
+  const configured = Boolean(
+    process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+  );
+
+  const redirectTo = useMemo(() => {
+    if (typeof window === "undefined") return "";
+    const next = nextPath.startsWith("/") ? nextPath : "/escaner";
+    return `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`;
+  }, [nextPath]);
+
+  async function sendMagicLink(event?: FormEvent) {
+    event?.preventDefault();
+    if (!configured) {
+      setStatus("error");
+      setMessage("El acceso por correo todavía no está configurado en este entorno.");
+      return;
+    }
+    if (!email.trim()) {
+      setStatus("error");
+      setMessage("Escribe tu correo para enviarte el enlace.");
+      return;
+    }
+
+    setStatus("sending");
+    setMessage(null);
+    try {
+      const supabase = createClient();
+      const { data: claims } = await supabase.auth.getClaims();
+      const isAnonymous = claims?.claims?.is_anonymous === true;
+
+      if (isAnonymous) {
+        const { error } = await supabase.auth.updateUser({ email: email.trim() });
+        if (error) throw error;
+      } else {
+        const { error } = await supabase.auth.signInWithOtp({
+          email: email.trim(),
+          options: { emailRedirectTo: redirectTo, shouldCreateUser: true },
+        });
+        if (error) throw error;
+      }
+
+      setStatus("sent");
+      setMessage("Te enviamos un enlace al correo. Ábrelo en este mismo teléfono para no perder el progreso.");
+    } catch {
+      setStatus("error");
+      setMessage("No pudimos enviar el enlace. Revisa el correo e inténtalo de nuevo.");
+    }
+  }
+
+  async function continueWithGoogle() {
+    if (!configured) {
+      setStatus("error");
+      setMessage("El acceso con Google todavía no está configurado en este entorno.");
+      return;
+    }
+    setStatus("sending");
+    setMessage(null);
+    try {
+      const supabase = createClient();
+      const { data: claims } = await supabase.auth.getClaims();
+      if (claims?.claims?.is_anonymous === true) {
+        const { error } = await supabase.auth.linkIdentity({
+          provider: "google",
+          options: { redirectTo },
+        });
+        if (error) throw error;
+        return;
+      }
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo },
+      });
+      if (error) throw error;
+    } catch {
+      setStatus("error");
+      setMessage("No pudimos abrir Google. Puedes guardar el progreso con tu correo.");
+    }
+  }
+
+  return (
+    <div className="mx-auto w-full max-w-[440px]">
+      {message ? (
+        <p
+          role="status"
+          className={
+            "mb-5 rounded-[14px] border px-4 py-3 text-[15px] leading-snug " +
+            (status === "sent"
+              ? "border-petroleo/20 bg-petroleo-100 text-tinta"
+              : "border-alerta/30 bg-mango-100 text-tinta")
+          }
+        >
+          {message}
+        </p>
+      ) : null}
+
+      <form onSubmit={sendMagicLink} className="grid gap-3">
+        <label className="text-[15px] font-medium text-tinta" htmlFor="cuenta-email">
+          Tu correo
+        </label>
+        <input
+          id="cuenta-email"
+          name="email"
+          type="email"
+          autoComplete="email"
+          inputMode="email"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+          className="min-h-[52px] rounded-[12px] border border-linea bg-blanco px-4 text-[16px] text-tinta"
+          placeholder="laura@correo.com"
+        />
+        <button
+          type="submit"
+          disabled={status === "sending"}
+          className="inline-flex min-h-[52px] items-center justify-center rounded-[12px] bg-petroleo px-5 text-[16px] font-semibold text-papel disabled:opacity-60"
+        >
+          {status === "sending" ? "Enviando…" : errorCode ? "Pedir otro enlace" : "Enviar enlace al correo"}
+        </button>
+      </form>
+
+      <div className="my-6 flex items-center gap-3 text-[13px] text-tinta-2">
+        <span className="h-px flex-1 bg-linea" />
+        o
+        <span className="h-px flex-1 bg-linea" />
+      </div>
+
+      <button
+        type="button"
+        onClick={continueWithGoogle}
+        className="inline-flex min-h-[52px] w-full items-center justify-center rounded-[12px] border border-linea bg-blanco px-5 text-[16px] font-semibold text-tinta"
+      >
+        Continuar con Google
+      </button>
+    </div>
+  );
+}

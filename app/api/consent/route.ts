@@ -1,0 +1,128 @@
+import { NextResponse } from "next/server";
+import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import {
+  hashIp,
+  isConsentChannel,
+  isConsentPurpose,
+  PERSONAL_DATA_TEXT_VERSION,
+} from "@/lib/vault/consent";
+
+function clientIp(request: Request): string | null {
+  const forwarded = request.headers.get("x-forwarded-for");
+  if (forwarded) return forwarded.split(",")[0]?.trim() ?? null;
+  return request.headers.get("x-real-ip");
+}
+
+export async function POST(request: Request) {
+  let body: Record<string, unknown>;
+  try {
+    body = (await request.json()) as Record<string, unknown>;
+  } catch {
+    return NextResponse.json({ error: "Cuerpo inválido" }, { status: 400 });
+  }
+
+  if (!isConsentPurpose(body.purpose)) {
+    return NextResponse.json({ error: "Propósito inválido" }, { status: 400 });
+  }
+  if (typeof body.granted !== "boolean") {
+    return NextResponse.json({ error: "Falta granted" }, { status: 400 });
+  }
+
+  const channel = isConsentChannel(body.channel) ? body.channel : "web";
+  const textVersion =
+    typeof body.textVersion === "string" && body.textVersion.trim()
+      ? body.textVersion.trim()
+      : PERSONAL_DATA_TEXT_VERSION;
+
+  try {
+    const supabase = await createClient();
+    const { data: claimsData, error: claimsError } = await supabase.auth.getClaims();
+    const userId = claimsData?.claims?.sub;
+    if (claimsError || !userId) {
+      return NextResponse.json({ error: "Sesión requerida" }, { status: 401 });
+    }
+
+    const admin = createAdminClient();
+
+    const { data: profile } = await admin.from("profiles").select("id").eq("id", userId).maybeSingle();
+    if (!profile) {
+      const email =
+        typeof claimsData?.claims?.email === "string" ? claimsData.claims.email : null;
+      const { error: profileError } = await admin.from("profiles").insert({ id: userId, email });
+      if (profileError) {
+        return NextResponse.json({ error: "No se pudo registrar la autorización" }, { status: 500 });
+      }
+    }
+
+    const { data: inserted, error: insertError } = await admin
+      .from("consent_logs")
+      .insert({
+        subject_id: userId,
+        purpose: body.purpose,
+        channel,
+        text_version: textVersion,
+        granted: body.granted,
+        ip_hash: hashIp(clientIp(request)),
+        hash: "pending",
+      })
+      .select("id, hash, purpose, granted")
+      .single();
+
+    if (insertError || !inserted) {
+      return NextResponse.json({ error: "No se pudo registrar la autorización" }, { status: 500 });
+    }
+
+    return NextResponse.json({
+      id: inserted.id,
+      hash: inserted.hash,
+      purpose: inserted.purpose,
+      granted: inserted.granted,
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    if (message.includes("Faltan NEXT_PUBLIC_SUPABASE") || message.includes("SERVICE_ROLE")) {
+      return NextResponse.json({ error: "Supabase no está configurado" }, { status: 503 });
+    }
+    return NextResponse.json({ error: "No se pudo registrar la autorización" }, { status: 500 });
+  }
+}
+
+export async function GET() {
+  try {
+    const supabase = await createClient();
+    const { data: claimsData, error: claimsError } = await supabase.auth.getClaims();
+    const userId = claimsData?.claims?.sub;
+    if (claimsError || !userId) {
+      return NextResponse.json({ error: "Sesión requerida" }, { status: 401 });
+    }
+
+    const { data, error } = await supabase
+      .from("consent_logs")
+      .select("purpose, granted, created_at, text_version")
+      .eq("subject_id", userId)
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      return NextResponse.json({ error: "No se pudo leer la autorización" }, { status: 500 });
+    }
+
+    const latest = new Map<string, { granted: boolean; textVersion: string }>();
+    for (const row of data ?? []) {
+      if (!latest.has(row.purpose)) {
+        latest.set(row.purpose, { granted: row.granted, textVersion: row.text_version });
+      }
+    }
+
+    return NextResponse.json({
+      datos_personales: latest.get("datos_personales")?.granted === true,
+      datos_sensibles: latest.get("datos_sensibles")?.granted === true,
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    if (message.includes("Faltan NEXT_PUBLIC_SUPABASE")) {
+      return NextResponse.json({ error: "Supabase no está configurado" }, { status: 503 });
+    }
+    return NextResponse.json({ error: "No se pudo leer la autorización" }, { status: 500 });
+  }
+}
