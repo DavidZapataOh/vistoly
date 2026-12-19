@@ -360,6 +360,54 @@ export interface Database {
         Update: never;
         Relationships: [];
       };
+      message_log: {
+        Row: {
+          id: string;
+          user_id: string;
+          channel: "email" | "whatsapp" | "sms";
+          category: "transactional" | "marketing";
+          template_key: string;
+          status: "queued" | "sent" | "skipped" | "failed" | "unsubscribed";
+          scheduled_for: string | null;
+          sent_at: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          channel: "email" | "whatsapp" | "sms";
+          category: "transactional" | "marketing";
+          template_key: string;
+          status: "queued" | "sent" | "skipped" | "failed" | "unsubscribed";
+          scheduled_for?: string | null;
+          sent_at?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          status?: "queued" | "sent" | "skipped" | "failed" | "unsubscribed";
+          scheduled_for?: string | null;
+          sent_at?: string | null;
+        };
+        Relationships: [];
+      };
+      revenue_ledger: {
+        Row: {
+          id: string;
+          order_id: string;
+          amount_cop: number;
+          recorded_at: string;
+          fiscal_year: number;
+        };
+        Insert: {
+          id?: string;
+          order_id: string;
+          amount_cop: number;
+          recorded_at?: string;
+          fiscal_year: number;
+        };
+        Update: never;
+        Relationships: [];
+      };
       vault_documents: {
         Row: {
           id: string;
@@ -400,6 +448,17 @@ export interface Database {
           status: ApplicationStatus | null;
           chapters_done: number;
           chapters_total: number;
+        };
+        Relationships: [];
+      };
+      revenue_yearly_summary: {
+        Row: {
+          fiscal_year: number;
+          total_cop: number;
+          order_count: number;
+          uvt_threshold_cop: number;
+          pct_of_threshold: number;
+          alert_80_reached: boolean;
         };
         Relationships: [];
       };

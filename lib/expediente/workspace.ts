@@ -25,10 +25,13 @@ export type ApplicationRecord = {
   status: ApplicationStatus;
   ceac_app_id_enc: string | null;
   last_activity_at: string;
+  is_second_attempt: boolean;
+  previous_application_id: string | null;
+  interview_reported_at: string | null;
 };
 
 const APPLICATION_SELECT =
-  "id, traveler_id, group_id, schema_id, schema_version, answers_enc, ds160_enc, ds160_progress, axis_words, status, ceac_app_id_enc, last_activity_at";
+  "id, traveler_id, group_id, schema_id, schema_version, answers_enc, ds160_enc, ds160_progress, axis_words, status, ceac_app_id_enc, last_activity_at, is_second_attempt, previous_application_id, interview_reported_at";
 
 export async function ensureVisaSchema(admin: AdminClient) {
   await admin.from("visa_schemas").upsert(
