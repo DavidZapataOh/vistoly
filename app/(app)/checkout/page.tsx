@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 import { CheckoutPanel } from "@/components/app/checkout-panel";
 import { Logo } from "@/components/marketing/shared";
 
@@ -19,7 +20,9 @@ export default function CheckoutPage() {
         </div>
       </header>
       <div className="mx-auto w-full max-w-[720px] px-5 py-8">
-        <CheckoutPanel />
+        <Suspense fallback={<p className="text-[15px] text-tinta-2">Cargando el checkout…</p>}>
+          <CheckoutPanel />
+        </Suspense>
       </div>
     </main>
   );

@@ -20,7 +20,7 @@ test("checkout shows the price breakdown without console errors", async ({ page 
   await expect(page.getByText(/derecho de retracto dentro de los 5 días hábiles/)).toBeVisible();
   await expect(page.getByText(/USD 185/)).toBeVisible();
   await expect(page.getByRole("checkbox", { name: /Autorizo a Vistoly/ })).not.toBeChecked();
-  await expect(page.getByRole("button", { name: "Pagar con Wompi" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Pagar con Bold" })).toBeEnabled();
   expect(checkoutCalls).toEqual([]);
   expect(errors).toEqual([]);
 });
@@ -63,12 +63,12 @@ test("checkout requires Ley 1581 consent before creating an order", async ({ pag
   });
 
   await page.goto("/checkout");
-  await page.getByRole("button", { name: "Pagar con Wompi" }).click();
+  await page.getByRole("button", { name: "Pagar con Bold" }).click();
   await expect(page.getByText("Marca la autorización")).toBeVisible();
   expect(order).toEqual([]);
 
   await page.getByRole("checkbox", { name: /Autorizo a Vistoly/ }).check();
-  await page.getByRole("button", { name: "Pagar con Wompi" }).click();
+  await page.getByRole("button", { name: "Pagar con Bold" }).click();
   await expect(page.getByRole("status")).toBeVisible();
   expect(order).toEqual(["/api/consent", "/api/scan/answers", "/api/checkout"]);
 

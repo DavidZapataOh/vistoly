@@ -20,9 +20,9 @@ Without a current personal-data grant, scanner answers stay in `localStorage` (`
 
 Axis scores exist only inside `lib/visa-engine/thermometer.ts`. The public result is `Sólido`, `Mejorable`, or `Revisar`. Any open red flag forces `Revisar` on that axis. Serialized engine output must not contain `%` or `aprobación`. The result page and the scanner repeat that rule in the UI: no percentages, no approval promise, and none of the banned demo phrases (`1 toque`, `Toca una respuesta`, `Demostración`, `Ejemplo ilustrativo`).
 
-## Wompi: verify, then idempotent transition
+## Bold: verify, then idempotent transition
 
-The browser never chooses the amount. `POST /api/checkout` prices the order on the server and returns a signed intent. The webhook rejects a bad checksum with 401 and writes nothing. A valid event is inserted into `payment_events` first; a duplicate primary key returns 200 and does not emit another `payment_succeeded`. If the event amount does not match the order, the order is flagged for review and is not unlocked. Only `APPROVED` plus a matching amount moves the order to `pagado`, and the PostHog event is recorded once. Pending PSE and Nequi transactions are reconciled by `/api/cron/reconcile-payments` on the Vercel schedule `*/15 * * * *`. Missing sandbox keys must degrade the checkout page; they must not invent a paid order.
+The browser never chooses the amount. `POST /api/checkout` prices the order on the server and creates a Bold payment link with whole COP pesos. The webhook verifies `x-bold-signature` over the Base64-encoded raw body and writes nothing on a bad signature. A valid event is inserted into `payment_events` first; a duplicate key returns 200 and does not emit another `payment_succeeded`. If the event amount does not match the order COP total, the order is flagged for review and is not unlocked. Only `SALE_APPROVED` plus a matching amount moves the order to `pagado`, and the PostHog event is recorded once. Pending links are reconciled by `/api/cron/reconcile-payments` on the Vercel schedule `*/15 * * * *`, including Bold sandbox when `BOLD_IDENTITY_KEY` is set. Missing keys fail closed on every deployed environment. Local simulation without `BOLD_IDENTITY_KEY` is allowed only off Vercel in test or with `BOLD_ALLOW_LOCAL_SIMULATION=true`; it must not invent a paid order on checkout create. `SALE_REJECTED` leaves the order `pendiente` so the same Bold link can be retried.
 
 ## Analytics
 
@@ -30,4 +30,4 @@ PostHog traffic goes through `/ingest` on this origin. Feature flags are bootstr
 
 ## What is still outside the repo
 
-Anonymous sign-in is implemented in the app, but the remote Supabase project can still have the anonymous provider disabled. Until that dashboard setting is on, `/escaner` runs from local progress only and account linking cannot create the anonymous user. Wompi and PostHog secrets are environment configuration, not committed values. Production charges stay blocked until the Phase 2 gate: real DS-160, legal copy review, and Wompi production approval.
+Anonymous sign-in is implemented in the app, but the remote Supabase project can still have the anonymous provider disabled. Until that dashboard setting is on, `/escaner` runs from local progress only and account linking cannot create the anonymous user. Bold and PostHog secrets are environment configuration, not committed values. Production charges stay blocked until the Phase 2 gate: real DS-160, legal copy review, and Bold production approval.

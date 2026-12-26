@@ -40,6 +40,7 @@ export function createMemoryAdmin(seed?: {
     event_logs: [],
     orders: [],
     payments: [],
+    payment_events: [],
     message_log: [],
     revenue_ledger: [],
   };
@@ -221,7 +222,7 @@ export function createMemoryAdmin(seed?: {
       }
 
       let selected = rows.filter((row) => matches(row, filters));
-      for (const ordering of orderings) {
+      for (const ordering of [...orderings].reverse()) {
         selected = [...selected].sort((a, b) => {
           const left = String(a[ordering.column] ?? "");
           const right = String(b[ordering.column] ?? "");
@@ -240,17 +241,20 @@ export function createMemoryAdmin(seed?: {
       const order = (tables.orders ?? []).find((row) => row.id === args.p_order_id);
       if (!order) return { data: null, error: { message: "pedido no encontrado" } };
       if (order.status === "pagado") return { data: "already_paid", error: null };
-      if (order.status !== "pendiente") return { data: order.status, error: null };
+      if (order.status !== "pendiente" && order.status !== "fallido") {
+        return { data: order.status, error: null };
+      }
       order.status = "pagado";
       tables.payments = [
         ...(tables.payments ?? []),
         {
           id: crypto.randomUUID(),
           order_id: order.id,
-          wompi_tx_id: String(args.p_wompi_tx_id ?? ""),
+          provider_tx_id: String(args.p_provider_tx_id ?? ""),
           status: "APPROVED",
           amount_in_cents: Number(args.p_amount_in_cents ?? 0),
           raw_event_id: String(args.p_raw_event_id ?? ""),
+          provider: "bold",
           created_at: new Date().toISOString(),
         },
       ];
@@ -274,6 +278,24 @@ export function createMemoryAdmin(seed?: {
         ];
       }
       return { data: "paid", error: null };
+    }
+    if (fn === "mark_order_failed") {
+      const order = (tables.orders ?? []).find((row) => row.id === args.p_order_id);
+      if (order && order.status === "pendiente") order.status = "fallido";
+      return { data: null, error: null };
+    }
+    if (fn === "mark_order_refunded") {
+      const order = (tables.orders ?? []).find((row) => row.id === args.p_order_id);
+      if (order && (order.status === "pagado" || order.status === "revision")) {
+        order.status = "reembolsado";
+        tables.revenue_ledger = (tables.revenue_ledger ?? []).filter((row) => row.order_id !== order.id);
+      }
+      return { data: null, error: null };
+    }
+    if (fn === "mark_order_review") {
+      const order = (tables.orders ?? []).find((row) => row.id === args.p_order_id);
+      if (order && order.status === "pendiente") order.status = "revision";
+      return { data: null, error: null };
     }
     if (fn !== "transition_application_status") {
       return { data: null, error: { message: `unknown_rpc_${fn}` } };

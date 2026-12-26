@@ -1,11 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { PersonalConsentField } from "@/components/app/personal-consent-field";
+import {
+  CHECKOUT_RETURN_POLL_INTERVAL_MS,
+  checkoutReturnPollAttempts,
+  shouldPollCheckoutReturn,
+} from "@/lib/payments/checkout-return";
 import { quoteFromPeopleCount } from "@/lib/payments/pricing";
-import type { PaymentIntent, PriceQuote } from "@/lib/payments/types";
+import type { PriceQuote } from "@/lib/payments/types";
 import { ensureAnonymousSession } from "@/lib/scan/session";
 import { CONSENT_REQUIRED_COPY, saveDiagnosisToServer } from "@/lib/scan/save-diagnosis";
 import { draftSnapshot, subscribeDraft, type ScanDraft } from "@/lib/scan/storage";
@@ -18,27 +23,21 @@ function formatCop(value: number): string {
   }).format(value);
 }
 
-type CheckoutResponse = PaymentIntent & {
-  publicKey: string | null;
+type CheckoutResponse = {
+  orderId: string;
+  reference: string;
+  amountCop: number;
+  checkoutUrl: string | null;
   sandboxReady: boolean;
   quote?: PriceQuote;
+  skipPayment?: boolean;
+  redirectTo?: string;
+  paid?: boolean;
 };
-
-function wompiCheckoutUrl(intent: CheckoutResponse): string | null {
-  if (!intent.sandboxReady || !intent.publicKey || !intent.integritySignature) return null;
-  const redirectUrl = `${window.location.origin}/checkout`;
-  const params = new URLSearchParams({
-    "public-key": intent.publicKey,
-    currency: intent.currency,
-    "amount-in-cents": String(intent.amountInCents),
-    reference: intent.reference,
-    "redirect-url": redirectUrl,
-  });
-  return `https://checkout.wompi.co/p/?${params.toString()}&signature:integrity=${encodeURIComponent(intent.integritySignature)}`;
-}
 
 export function CheckoutPanel() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const snapshot = useSyncExternalStore(
     subscribeDraft,
     () => draftSnapshot(window.localStorage),
@@ -58,32 +57,67 @@ export function CheckoutPanel() {
 
   useEffect(() => {
     let cancelled = false;
+    let attempts = 0;
+    const returningFromBold = shouldPollCheckoutReturn({
+      order: searchParams.get("order"),
+      ref: searchParams.get("ref"),
+      paid: false,
+    });
+    const maxAttempts = checkoutReturnPollAttempts();
+
     async function loadState() {
       try {
         const response = await fetch("/api/checkout");
-        if (!response.ok) return;
+        if (!response.ok) return false;
         const state = (await response.json()) as {
           ready?: boolean;
           paid?: boolean;
           withdrawalEligible?: boolean;
           quote?: PriceQuote;
         };
-        if (cancelled) return;
+        if (cancelled) return false;
         if (state.ready === false) setDossierBlocked(true);
         setPaid(state.paid === true);
         setWithdrawalEligible(state.withdrawalEligible === true);
         if (state.quote) setQuote(state.quote);
+        if (returningFromBold && state.paid !== true) {
+          setStatus("Estamos confirmando tu pago con Bold. Si ya pagaste, esta página se actualizará en unos segundos.");
+        }
+        if (state.paid === true) {
+          setStatus(null);
+          return true;
+        }
+        return false;
       } catch {
         // Keep the public price breakdown when checkout state is unavailable.
+        return false;
       }
     }
+
     void loadState();
+    if (!returningFromBold) {
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    const timer = window.setInterval(() => {
+      attempts += 1;
+      void loadState().then((isPaid) => {
+        if (cancelled) return;
+        if (isPaid || attempts >= maxAttempts) {
+          window.clearInterval(timer);
+        }
+      });
+    }, CHECKOUT_RETURN_POLL_INTERVAL_MS);
+
     return () => {
       cancelled = true;
+      window.clearInterval(timer);
     };
-  }, []);
+  }, [searchParams]);
 
-  async function payWithWompi() {
+  async function payWithBold() {
     setStatus(null);
     if (needsConsent && !accepted) {
       setConsentError(CONSENT_REQUIRED_COPY);
@@ -122,25 +156,20 @@ export function CheckoutPanel() {
         setStatus(
           response.status === 401
             ? "Guarda tu progreso en tu cuenta antes de pagar."
-            : "El pago sandbox se activa cuando haya sesión y llaves de Wompi.",
+            : "El pago sandbox se activa cuando haya sesión. El monto siempre lo calcula el servidor.",
         );
         return;
       }
-      const payload = (await response.json()) as CheckoutResponse & {
-        skipWompi?: boolean;
-        redirectTo?: string;
-        paid?: boolean;
-      };
-      if (payload.skipWompi || payload.amountInCents === 0) {
+      const payload = (await response.json()) as CheckoutResponse;
+      if (payload.skipPayment || payload.amountCop === 0) {
         router.push(payload.redirectTo || "/ds160");
         return;
       }
-      const checkoutUrl = wompiCheckoutUrl(payload);
-      if (!checkoutUrl) {
-        setStatus("El checkout queda listo en sandbox cuando estén las llaves de Wompi. El monto siempre lo calcula el servidor.");
+      if (!payload.checkoutUrl) {
+        setStatus("El checkout queda listo cuando el servidor genera el link de Bold. El monto siempre lo calcula el servidor.");
         return;
       }
-      window.location.assign(checkoutUrl);
+      window.location.assign(payload.checkoutUrl);
     } catch {
       setStatus("Puedes revisar el desglose. El pago en línea no está disponible en este entorno.");
     } finally {
@@ -152,7 +181,8 @@ export function CheckoutPanel() {
     <section className="rounded-[22px] border border-linea bg-blanco p-5 md:p-7">
       <h1 className="text-[32px] leading-[1.05] tracking-[-0.03em]">Tu pago a Vistoly</h1>
       <p className="mt-3 text-[16px] leading-relaxed text-tinta-2">
-        El servicio se cobra por grupo. La tasa consular se paga aparte, directo a la Embajada.
+        Pagas el acceso a la plataforma tecnológica de autoservicio en la nube. La tasa consular se
+        paga aparte, directo a la Embajada.
       </p>
 
       <dl className="mt-6 grid gap-3">
@@ -181,6 +211,11 @@ export function CheckoutPanel() {
       <p className="mt-4 border-y border-linea py-4 text-[15px] leading-relaxed">
         Tasa consular: <b className="font-mono font-medium tnum">USD {quote.consularFeeUsd}</b> (USD
         185 × {quote.people}). La pagas tú, directo en el portal oficial. Nunca pasa por nosotros.
+      </p>
+
+      <p className="mt-4 text-[15px] leading-relaxed text-tinta-2">
+        Medios de pago con Bold: PSE, Nequi, Botón Bancolombia y tarjetas Visa/Mastercard.
+        El servicio es una plataforma SaaS excluida de IVA. Nadie puede garantizar una visa.
       </p>
 
       <p className="mt-4 rounded-[14px] border border-linea bg-niebla px-4 py-3 text-[15px] leading-relaxed text-tinta">
@@ -251,7 +286,7 @@ export function CheckoutPanel() {
       {dossierBlocked ? null : (
         <button
           type="button"
-          onClick={() => void payWithWompi()}
+          onClick={() => void payWithBold()}
           disabled={paying}
           className="mt-6 inline-flex min-h-[52px] w-full items-center justify-center rounded-[12px] bg-petroleo px-5 text-[16px] font-semibold text-papel disabled:opacity-50"
         >
@@ -261,7 +296,7 @@ export function CheckoutPanel() {
               : "Abriendo el pago…"
             : quote.serviceTotalCop === 0
               ? "Continuar al DS-160"
-              : "Pagar con Wompi"}
+              : "Pagar con Bold"}
         </button>
       )}
     </section>

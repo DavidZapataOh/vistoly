@@ -101,17 +101,17 @@ select lives_ok(
 
 -- 4. Eventos de pago duplicados
 select lives_ok(
-  $$insert into public.payment_events (wompi_tx_id, status, checksum)
+  $$insert into public.payment_events (provider_tx_id, status, checksum)
     values ('tx-1', 'APPROVED', 'abc')$$,
   'primer evento de pago se inserta'
 );
 
 select throws_ok(
-  $$insert into public.payment_events (wompi_tx_id, status, checksum)
+  $$insert into public.payment_events (provider_tx_id, status, checksum)
     values ('tx-1', 'APPROVED', 'abc')$$,
   '23505',
   null,
-  'evento de pago duplicado (wompi_tx_id, status, checksum) falla por único'
+  'evento de pago duplicado (provider_tx_id, status, checksum) falla por único'
 );
 
 -- 5. consent_logs append-only

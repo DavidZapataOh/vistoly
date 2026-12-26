@@ -1,5 +1,8 @@
-import type { WompiEventPayload } from "./wompi";
-import { transactionFromEvent, verifyEventChecksum } from "./wompi";
+import {
+  parseBoldWebhookEvent,
+  verifyBoldSignature,
+  type BoldWebhookEvent,
+} from "./bold";
 
 export type PaymentSucceededCapture = (input: {
   orderId: string;
@@ -13,24 +16,29 @@ export interface PaymentOrder {
   amountCop: number;
   status: string;
   groupId: string;
+  paymentLink?: string | null;
 }
 
 export interface PaymentStore {
   insertEvent(input: {
-    wompiTxId: string;
+    providerTxId: string;
     status: string;
     checksum: string;
   }): Promise<"inserted" | "duplicate">;
   getOrderByReference(reference: string): Promise<PaymentOrder | null>;
+  getOrderByPaymentLink(paymentLink: string): Promise<PaymentOrder | null>;
   markPaid(input: {
     orderId: string;
-    wompiTxId: string;
+    providerTxId: string;
     amountInCents: number;
     rawEventId: string;
   }): Promise<"paid" | "already_paid" | string>;
+  markFailed(orderId: string): Promise<void>;
+  markRefunded(orderId: string): Promise<void>;
   markReview(orderId: string): Promise<void>;
   hasPaymentSucceeded(orderId: string): Promise<boolean>;
   recordPaymentSucceeded(orderId: string): Promise<void>;
+  logEvent(input: { type: string; payload: Record<string, unknown> }): Promise<void>;
 }
 
 export interface ProcessResult {
@@ -38,59 +46,106 @@ export interface ProcessResult {
   body: Record<string, unknown>;
 }
 
-export async function processWompiEvent(input: {
-  payload: WompiEventPayload;
-  headerChecksum?: string | null;
-  eventsSecret: string | undefined;
+async function resolveOrder(store: PaymentStore, event: BoldWebhookEvent): Promise<PaymentOrder | null> {
+  if (event.reference) {
+    const byReference = await store.getOrderByReference(event.reference);
+    if (byReference) return byReference;
+    const byLink = await store.getOrderByPaymentLink(event.reference);
+    if (byLink) return byLink;
+  }
+  return null;
+}
+
+export async function processBoldEvent(input: {
+  rawBody: string;
+  signatureHeader?: string | null;
+  webhookSecret: string | undefined;
   store: PaymentStore;
-  distinctId?: string;
   captureSucceeded?: PaymentSucceededCapture;
 }): Promise<ProcessResult> {
-  if (!input.eventsSecret) {
-    return { httpStatus: 503, body: { error: "Wompi no está configurado" } };
+  // Empty string is a valid Bold sandbox secret. Only a missing secret fails closed.
+  if (input.webhookSecret === undefined) {
+    return { httpStatus: 503, body: { error: "Bold no está configurado" } };
   }
 
-  const valid = verifyEventChecksum(input.payload, input.eventsSecret, input.headerChecksum);
+  const valid = verifyBoldSignature(input.rawBody, input.signatureHeader, input.webhookSecret);
   if (!valid) {
     return { httpStatus: 401, body: { error: "Firma inválida" } };
   }
 
-  const transaction = transactionFromEvent(input.payload);
-  if (!transaction) {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(input.rawBody) as unknown;
+  } catch {
+    return { httpStatus: 400, body: { error: "Cuerpo inválido" } };
+  }
+
+  const event = parseBoldWebhookEvent(parsed);
+  if (!event) {
     return { httpStatus: 400, body: { error: "Evento incompleto" } };
   }
 
-  const checksum = (input.headerChecksum || input.payload.signature?.checksum || "").toLowerCase();
   const inserted = await input.store.insertEvent({
-    wompiTxId: transaction.id,
-    status: transaction.status,
-    checksum,
+    providerTxId: event.paymentId,
+    status: event.type,
+    checksum: event.id,
   });
 
   if (inserted === "duplicate") {
     return { httpStatus: 200, body: { ok: true, duplicate: true } };
   }
 
-  const order = await input.store.getOrderByReference(transaction.reference);
+  const order = await resolveOrder(input.store, event);
   if (!order) {
     return { httpStatus: 200, body: { ok: true, ignored: true } };
   }
 
-  const expectedCents = order.amountCop * 100;
-  if (transaction.amountInCents !== expectedCents || transaction.currency !== "COP") {
-    await input.store.markReview(order.id);
-    return { httpStatus: 200, body: { ok: true, review: true } };
+  if (event.type === "VOID_REJECTED") {
+    await input.store.logEvent({
+      type: "bold_void_rejected",
+      payload: {
+        order_id: order.id,
+        payment_id: event.paymentId,
+        event_id: event.id,
+      },
+    });
+    return { httpStatus: 200, body: { ok: true, logged: true } };
   }
 
-  if (transaction.status !== "APPROVED") {
-    return { httpStatus: 200, body: { ok: true, status: transaction.status } };
+  if (event.amountTotal !== order.amountCop || event.currency !== "COP") {
+    if (event.type === "SALE_APPROVED") {
+      await input.store.markReview(order.id);
+      return { httpStatus: 200, body: { ok: true, review: true } };
+    }
+    return { httpStatus: 200, body: { ok: true, ignored: true, reason: "amount_mismatch" } };
+  }
+
+  if (event.type === "SALE_REJECTED") {
+    // Bold payment links return to ACTIVE after a declined attempt, so the order
+    // stays pendiente and a later SALE_APPROVED can still unlock access.
+    await input.store.logEvent({
+      type: "bold_sale_rejected",
+      payload: {
+        order_id: order.id,
+        payment_id: event.paymentId,
+        event_id: event.id,
+      },
+    });
+    return { httpStatus: 200, body: { ok: true, status: "pendiente", retryable: true } };
+  }
+
+  if (event.type === "VOID_APPROVED") {
+    if (order.status === "pagado" || order.status === "revision") {
+      await input.store.markRefunded(order.id);
+    }
+    return { httpStatus: 200, body: { ok: true, status: "reembolsado" } };
   }
 
   const transition = await input.store.markPaid({
     orderId: order.id,
-    wompiTxId: transaction.id,
-    amountInCents: transaction.amountInCents,
-    rawEventId: checksum,
+    providerTxId: event.paymentId,
+    amountInCents: order.amountCop * 100,
+    rawEventId: event.id,
   });
 
   if (transition === "paid") {

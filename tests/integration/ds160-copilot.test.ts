@@ -256,7 +256,7 @@ describe("checkout readiness and withdrawal", () => {
     memory.tables.payments.push({
       id: crypto.randomUUID(),
       order_id: order?.id,
-      wompi_tx_id: "tx_test",
+      provider_tx_id: "tx_test",
       status: "APPROVED",
       amount_in_cents: 19900000,
       created_at: new Date().toISOString(),
