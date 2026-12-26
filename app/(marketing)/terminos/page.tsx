@@ -26,7 +26,7 @@ const BLOCKS: [string, string][] = [
   ],
   [
     "Cuándo pagas",
-    "Pagas cuando tu DS-160 queda listo para tu revisión final. Medios de pago: PSE, Nequi, Daviplata, Botón Bancolombia y tarjetas Visa/Mastercard, a través de Bold.",
+    "Pagas cuando tu DS-160 queda listo para tu revisión final. Medios de pago: PSE, Nequi, Botón Bancolombia y tarjetas Visa/Mastercard, a través de Bold.",
   ],
   [
     "Segundo intento gratis",

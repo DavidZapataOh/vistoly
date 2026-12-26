@@ -2,7 +2,6 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 
 export const BOLD_API_BASE = "https://integrations.api.bold.co";
 export const BOLD_PAYMENT_METHODS = ["CREDIT_CARD", "PSE", "BOTON_BANCOLOMBIA", "NEQUI"] as const;
-export const BOLD_SANDBOX_WEBHOOK_SECRET = "vistoly-sandbox-webhook";
 
 export type BoldEnv = "sandbox" | "production";
 export type BoldLinkStatus = "ACTIVE" | "PROCESSING" | "PAID" | "REJECTED" | "CANCELLED" | "EXPIRED";
@@ -66,31 +65,68 @@ export function boldIdentityKey(): string | undefined {
   return key ? key : undefined;
 }
 
-export function boldWebhookSecret(): string | undefined {
-  const secret = process.env.BOLD_WEBHOOK_SECRET?.trim();
-  if (secret) return secret;
-  if (!isBoldProduction() && !boldIdentityKey()) return BOLD_SANDBOX_WEBHOOK_SECRET;
-  return undefined;
+export function isVercelRuntime(): boolean {
+  return Boolean(process.env.VERCEL) || Boolean(process.env.VERCEL_ENV);
 }
 
-export function boldConfigured(): boolean {
-  return Boolean(boldIdentityKey() && (isBoldProduction() ? process.env.BOLD_WEBHOOK_SECRET?.trim() : true));
+// Missing keys must never invent a paid order. Local simulation is allowed only
+// in local test/dev, never on a Vercel deployment, and never with a fallback secret.
+export function isLocalSimulationEnabled(): boolean {
+  if (isVercelRuntime()) return false;
+  if (process.env.NODE_ENV !== "test" && process.env.BOLD_ALLOW_LOCAL_SIMULATION !== "true") {
+    return false;
+  }
+  return !boldIdentityKey();
 }
 
 export function boldSimulationEnabled(): boolean {
-  return !isBoldProduction() && !boldIdentityKey();
+  return isLocalSimulationEnabled();
+}
+
+export function boldWebhookSecret(): string | undefined {
+  const configured = process.env.BOLD_WEBHOOK_SECRET;
+  if (isBoldProduction()) {
+    const secret = configured?.trim();
+    return secret ? secret : undefined;
+  }
+
+  // Bold sandbox webhooks are signed with an empty secret. Allow that only when
+  // the identity key is present so a deployed sandbox cannot accept unsigned traffic
+  // without Bold credentials. Never invent a hardcoded fallback secret.
+  if (!boldIdentityKey()) return undefined;
+  if (configured === undefined || configured === "") return "";
+  return configured.trim();
+}
+
+export function boldConfigured(): boolean {
+  if (!boldIdentityKey()) return false;
+  if (isBoldProduction()) return Boolean(process.env.BOLD_WEBHOOK_SECRET?.trim());
+  return true;
 }
 
 export function assertBoldRuntimeConfig(): void {
-  if (!isBoldProduction()) return;
-  if (!boldIdentityKey() || !process.env.BOLD_WEBHOOK_SECRET?.trim()) {
+  if (isLocalSimulationEnabled()) return;
+  if (!boldIdentityKey()) {
+    throw new BoldConfigError("Bold is not configured");
+  }
+  if (isBoldProduction() && !process.env.BOLD_WEBHOOK_SECRET?.trim()) {
     throw new BoldConfigError("Bold is not configured for production");
   }
+}
+
+function httpsHostUrl(host: string): string {
+  const trimmed = host.trim().replace(/\/$/, "");
+  if (/^https?:\/\//i.test(trimmed)) return trimmed.replace(/\/$/, "");
+  return `https://${trimmed}`;
 }
 
 export function appBaseUrl(): string {
   const configured = process.env.NEXT_PUBLIC_APP_URL?.trim();
   if (configured) return configured.replace(/\/$/, "");
+  const productionHost = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
+  if (productionHost) return httpsHostUrl(productionHost);
+  const vercelHost = process.env.VERCEL_URL?.trim();
+  if (vercelHost) return httpsHostUrl(vercelHost);
   return "http://localhost:3100";
 }
 

@@ -4,6 +4,11 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { PersonalConsentField } from "@/components/app/personal-consent-field";
+import {
+  CHECKOUT_RETURN_POLL_INTERVAL_MS,
+  checkoutReturnPollAttempts,
+  shouldPollCheckoutReturn,
+} from "@/lib/payments/checkout-return";
 import { quoteFromPeopleCount } from "@/lib/payments/pricing";
 import type { PriceQuote } from "@/lib/payments/types";
 import { ensureAnonymousSession } from "@/lib/scan/session";
@@ -52,31 +57,63 @@ export function CheckoutPanel() {
 
   useEffect(() => {
     let cancelled = false;
+    let attempts = 0;
+    const returningFromBold = shouldPollCheckoutReturn({
+      order: searchParams.get("order"),
+      ref: searchParams.get("ref"),
+      paid: false,
+    });
+    const maxAttempts = checkoutReturnPollAttempts();
+
     async function loadState() {
       try {
         const response = await fetch("/api/checkout");
-        if (!response.ok) return;
+        if (!response.ok) return false;
         const state = (await response.json()) as {
           ready?: boolean;
           paid?: boolean;
           withdrawalEligible?: boolean;
           quote?: PriceQuote;
         };
-        if (cancelled) return;
+        if (cancelled) return false;
         if (state.ready === false) setDossierBlocked(true);
         setPaid(state.paid === true);
         setWithdrawalEligible(state.withdrawalEligible === true);
         if (state.quote) setQuote(state.quote);
-        if (searchParams.get("order") && state.paid !== true) {
+        if (returningFromBold && state.paid !== true) {
           setStatus("Estamos confirmando tu pago con Bold. Si ya pagaste, esta página se actualizará en unos segundos.");
         }
+        if (state.paid === true) {
+          setStatus(null);
+          return true;
+        }
+        return false;
       } catch {
         // Keep the public price breakdown when checkout state is unavailable.
+        return false;
       }
     }
+
     void loadState();
+    if (!returningFromBold) {
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    const timer = window.setInterval(() => {
+      attempts += 1;
+      void loadState().then((isPaid) => {
+        if (cancelled) return;
+        if (isPaid || attempts >= maxAttempts) {
+          window.clearInterval(timer);
+        }
+      });
+    }, CHECKOUT_RETURN_POLL_INTERVAL_MS);
+
     return () => {
       cancelled = true;
+      window.clearInterval(timer);
     };
   }, [searchParams]);
 
@@ -177,7 +214,7 @@ export function CheckoutPanel() {
       </p>
 
       <p className="mt-4 text-[15px] leading-relaxed text-tinta-2">
-        Medios de pago con Bold: PSE, Nequi, Daviplata, Botón Bancolombia y tarjetas Visa/Mastercard.
+        Medios de pago con Bold: PSE, Nequi, Botón Bancolombia y tarjetas Visa/Mastercard.
         El servicio es una plataforma SaaS excluida de IVA. Nadie puede garantizar una visa.
       </p>
 

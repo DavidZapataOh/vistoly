@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
-import { boldSimulationEnabled } from "@/lib/payments/bold";
+import { isLocalSimulationEnabled } from "@/lib/payments/bold";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireUserId, unconfiguredResponse } from "@/lib/vault/session";
 
 export async function POST(request: Request) {
-  if (!boldSimulationEnabled()) {
-    return NextResponse.json({ error: "La simulación sandbox no está disponible" }, { status: 404 });
+  // Missing keys must never invent a paid order. Simulation is forbidden on Vercel.
+  if (!isLocalSimulationEnabled()) {
+    return NextResponse.json({ error: "Bold no está configurado" }, { status: 503 });
   }
 
   try {

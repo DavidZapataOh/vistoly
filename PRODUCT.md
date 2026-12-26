@@ -16,7 +16,7 @@ Vistoly (vistoly.com) prepara la solicitud de visa con IA y cero contacto: respo
 El único servicio que revisa la coherencia de tu historia antes de que la lea un cónsul (Termómetro de 4 ejes: Plan de viaje, Coherencia, Finanzas, Arraigo) y te deja todo en tu propia cuenta, con precio total visible y sin pedirte la tasa consular. Reemplaza tramitador informal + formulario en inglés + bot genérico.
 
 ## Operating Context
-Recorrido real: escanear pasaporte con la cámara (después de ver valor, con permiso aparte) → preguntas en español → Termómetro → aprobar DS-160 campo por campo → práctica de entrevista ligada al DS-160 → radar de citas opcional. Pago con Bold (PSE, Nequi, Daviplata, Botón Bancolombia, tarjetas Visa/Mastercard). La tasa consular USD 185 por persona se paga directo en el portal oficial.
+Recorrido real: escanear pasaporte con la cámara (después de ver valor, con permiso aparte) → preguntas en español → Termómetro → aprobar DS-160 campo por campo → práctica de entrevista ligada al DS-160 → radar de citas opcional. Pago con Bold (PSE, Nequi, Botón Bancolombia, tarjetas Visa/Mastercard). La tasa consular USD 185 por persona se paga directo en el portal oficial.
 
 ## Capabilities and Constraints
 - Precios (Opción A, aprobada): COP 199.000 titular + COP 149.000 por acompañante (ahorro COP 50.000 c/u); adelantamiento de cita opcional COP 100.000 fijos por grupo (1 a 6), solo si confirmas una cita más cercana; segundo intento sin costo de servicio si niegan la visa; tasa consular USD 185 × n aparte.

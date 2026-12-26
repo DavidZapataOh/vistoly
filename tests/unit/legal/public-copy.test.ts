@@ -28,6 +28,10 @@ describe("public legal and checkout copy", () => {
     expect(corpus).toContain("Medellín, Antioquia, Colombia");
     expect(corpus).toContain("hola@vistoly.com");
     expect(corpus).not.toMatch(/Wompi|wompi|WOMPI/);
+    expect(corpus).not.toMatch(/Daviplata/i);
+    expect(corpus).toMatch(/PSE/);
+    expect(corpus).toMatch(/Nequi/);
+    expect(corpus).toMatch(/Botón Bancolombia/);
     expect(corpus).not.toMatch(/\b(Calle|Carrera|Avenida|Cra\.|Cl\.)\b/i);
     expect(corpus).not.toMatch(/\b(calle|carrera)\s+\d+/i);
     expect(corpus).not.toMatch(/licencia de software|asesor[ií]a de visa|tramitaci[oó]n de visa/i);

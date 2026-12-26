@@ -53,14 +53,14 @@ begin
     return 'already_paid';
   end if;
 
-  if current_status <> 'pendiente' then
+  if current_status not in ('pendiente', 'fallido') then
     return current_status;
   end if;
 
   update public.orders
   set status = 'pagado'
   where id = p_order_id
-    and status = 'pendiente';
+    and status in ('pendiente', 'fallido');
 
   insert into public.payments (order_id, provider_tx_id, status, amount_in_cents, raw_event_id, provider)
   values (p_order_id, p_provider_tx_id, 'APPROVED', p_amount_in_cents, p_raw_event_id, 'bold')

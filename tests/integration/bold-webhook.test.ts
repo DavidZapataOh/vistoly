@@ -26,6 +26,7 @@ function memoryStore(order: PaymentOrder) {
     },
     async markPaid() {
       if (current.status === "pagado") return "already_paid";
+      if (current.status !== "pendiente" && current.status !== "fallido") return current.status;
       current = { ...current, status: "pagado" };
       return "paid";
     },
@@ -237,7 +238,7 @@ describe("Bold webhook", () => {
     expect(memory.order.status).toBe("revision");
   });
 
-  it("marks SALE_REJECTED as failed", async () => {
+  it("keeps the order pendiente after SALE_REJECTED so the same link can be retried", async () => {
     const memory = memoryStore(pendingOrder);
     const event = signedEvent({
       id: "evt-rej",
@@ -256,7 +257,87 @@ describe("Bold webhook", () => {
     });
 
     expect(result.httpStatus).toBe(200);
-    expect(memory.order.status).toBe("fallido");
+    expect(result.body.retryable).toBe(true);
+    expect(memory.order.status).toBe("pendiente");
+    expect(memory.logs[0]?.type).toBe("bold_sale_rejected");
+  });
+
+  it("marks the order paid when SALE_APPROVED follows SALE_REJECTED on the same reference", async () => {
+    const memory = memoryStore(pendingOrder);
+    const rejected = signedEvent({
+      id: "evt-rej-retry",
+      type: "SALE_REJECTED",
+      paymentId: "pay-rej-retry",
+      amountTotal: 199000,
+      reference: "vis_abc",
+    });
+    await processBoldEvent({
+      rawBody: rejected.rawBody,
+      signatureHeader: rejected.signature,
+      webhookSecret: SECRET,
+      store: memory.store,
+    });
+
+    const approved = signedEvent({
+      id: "evt-approved-retry",
+      type: "SALE_APPROVED",
+      paymentId: "pay-approved-retry",
+      amountTotal: 199000,
+      reference: "vis_abc",
+    });
+    const result = await processBoldEvent({
+      rawBody: approved.rawBody,
+      signatureHeader: approved.signature,
+      webhookSecret: SECRET,
+      store: memory.store,
+    });
+
+    expect(result.httpStatus).toBe(200);
+    expect(memory.order.status).toBe("pagado");
+  });
+
+  it("accepts a Bold sandbox webhook signed with an empty secret", async () => {
+    const memory = memoryStore(pendingOrder);
+    const rawBody = JSON.stringify({
+      id: "evt-sandbox-empty",
+      type: "SALE_APPROVED",
+      subject: "pay-sandbox-empty",
+      data: {
+        payment_id: "pay-sandbox-empty",
+        amount: { currency: "COP", total: 199000 },
+        payment_method: "PSE",
+        metadata: { reference: "vis_abc" },
+      },
+    });
+    const result = await processBoldEvent({
+      rawBody,
+      signatureHeader: signBoldWebhook(rawBody, ""),
+      webhookSecret: "",
+      store: memory.store,
+    });
+
+    expect(result.httpStatus).toBe(200);
+    expect(memory.order.status).toBe("pagado");
+  });
+
+  it("fails closed with 503 when the webhook secret is missing", async () => {
+    const memory = memoryStore(pendingOrder);
+    const event = signedEvent({
+      id: "evt-missing-secret",
+      type: "SALE_APPROVED",
+      paymentId: "pay-missing-secret",
+      amountTotal: 199000,
+      reference: "vis_abc",
+    });
+    const result = await processBoldEvent({
+      rawBody: event.rawBody,
+      signatureHeader: event.signature,
+      webhookSecret: undefined,
+      store: memory.store,
+    });
+
+    expect(result.httpStatus).toBe(503);
+    expect(memory.order.status).toBe("pendiente");
   });
 
   it("marks VOID_APPROVED as refunded after a paid order", async () => {

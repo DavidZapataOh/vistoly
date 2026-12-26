@@ -63,7 +63,8 @@ export async function processBoldEvent(input: {
   store: PaymentStore;
   captureSucceeded?: PaymentSucceededCapture;
 }): Promise<ProcessResult> {
-  if (!input.webhookSecret) {
+  // Empty string is a valid Bold sandbox secret. Only a missing secret fails closed.
+  if (input.webhookSecret === undefined) {
     return { httpStatus: 503, body: { error: "Bold no está configurado" } };
   }
 
@@ -120,10 +121,17 @@ export async function processBoldEvent(input: {
   }
 
   if (event.type === "SALE_REJECTED") {
-    if (order.status === "pendiente") {
-      await input.store.markFailed(order.id);
-    }
-    return { httpStatus: 200, body: { ok: true, status: "fallido" } };
+    // Bold payment links return to ACTIVE after a declined attempt, so the order
+    // stays pendiente and a later SALE_APPROVED can still unlock access.
+    await input.store.logEvent({
+      type: "bold_sale_rejected",
+      payload: {
+        order_id: order.id,
+        payment_id: event.paymentId,
+        event_id: event.id,
+      },
+    });
+    return { httpStatus: 200, body: { ok: true, status: "pendiente", retryable: true } };
   }
 
   if (event.type === "VOID_APPROVED") {

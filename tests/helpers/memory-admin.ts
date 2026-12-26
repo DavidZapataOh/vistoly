@@ -241,7 +241,9 @@ export function createMemoryAdmin(seed?: {
       const order = (tables.orders ?? []).find((row) => row.id === args.p_order_id);
       if (!order) return { data: null, error: { message: "pedido no encontrado" } };
       if (order.status === "pagado") return { data: "already_paid", error: null };
-      if (order.status !== "pendiente") return { data: order.status, error: null };
+      if (order.status !== "pendiente" && order.status !== "fallido") {
+        return { data: order.status, error: null };
+      }
       order.status = "pagado";
       tables.payments = [
         ...(tables.payments ?? []),

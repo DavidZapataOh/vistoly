@@ -3,9 +3,7 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { captureServerEvent } from "@/lib/analytics/server";
 import {
-  boldConfigured,
   boldIdentityKey,
-  boldSimulationEnabled,
   getPaymentLinkStatus,
   signBoldWebhook,
   boldWebhookSecret,
@@ -29,12 +27,14 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "No autorizado" }, { status: 401 });
   }
 
-  if (!boldIdentityKey() || boldSimulationEnabled() || !boldConfigured()) {
+  // Reconcile whenever Bold credentials exist, including sandbox. Empty sandbox
+  // webhook secrets are valid; a missing production secret still skips.
+  if (!boldIdentityKey()) {
     return NextResponse.json({ ok: true, skipped: true, reason: "bold_unconfigured" });
   }
 
   const webhookSecret = boldWebhookSecret();
-  if (!webhookSecret) {
+  if (webhookSecret === undefined) {
     return NextResponse.json({ ok: true, skipped: true, reason: "bold_unconfigured" });
   }
 

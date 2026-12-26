@@ -56,6 +56,8 @@ describe("checkout Bold gate", () => {
     process.env.NEXT_PUBLIC_APP_URL = "http://localhost:3100";
     delete process.env.BOLD_IDENTITY_KEY;
     delete process.env.BOLD_WEBHOOK_SECRET;
+    delete process.env.VERCEL;
+    delete process.env.VERCEL_ENV;
     delete process.env.KMS_KEY_ID;
     memoryRef.current = createMemoryAdmin({
       profiles: [{ id: USER, email: "ana@example.com" }],
@@ -133,5 +135,25 @@ describe("checkout Bold gate", () => {
     expect(payload.amountCop).toBe(0);
     expect(payload.paid).toBe(true);
     expect(memory.tables.orders[0]?.status).toBe("pagado");
+  });
+
+  it("fails closed on Vercel sandbox without keys and does not invent a paid order", async () => {
+    await readyTraveler();
+    process.env.VERCEL_ENV = "preview";
+    process.env.BOLD_ENV = "sandbox";
+    delete process.env.BOLD_IDENTITY_KEY;
+
+    const checkout = await import("@/app/api/checkout/route");
+    const created = await checkout.POST(
+      new Request("http://localhost/api/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind: "ds160" }),
+      }),
+    );
+
+    expect(created.status).toBe(503);
+    expect(memoryRef.current?.tables.orders).toHaveLength(0);
+    expect(memoryRef.current?.tables.orders.some((row) => row.status === "pagado")).toBe(false);
   });
 });

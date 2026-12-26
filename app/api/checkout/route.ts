@@ -90,15 +90,6 @@ export async function POST(request: Request) {
       );
     }
 
-    try {
-      assertBoldRuntimeConfig();
-    } catch (error) {
-      if (error instanceof BoldConfigError) {
-        return NextResponse.json({ error: "Bold no está configurado" }, { status: 503 });
-      }
-      throw error;
-    }
-
     const people = Math.max(1, members.length);
     const quoteMembers = await quoteMembersForGroup(admin, groupId);
     const quote = buildGroupQuote({
@@ -109,6 +100,19 @@ export async function POST(request: Request) {
     });
     const amountCop = amountDueNowCop(quote, "ds160");
     const reference = newReference();
+
+    // Missing keys must never invent a paid order. Paid checkout fails closed
+    // unless Bold is configured or local simulation is explicitly allowed.
+    if (amountCop > 0) {
+      try {
+        assertBoldRuntimeConfig();
+      } catch (error) {
+        if (error instanceof BoldConfigError) {
+          return NextResponse.json({ error: "Bold no está configurado" }, { status: 503 });
+        }
+        throw error;
+      }
+    }
 
     const { data: order, error: orderError } = await admin
       .from("orders")
