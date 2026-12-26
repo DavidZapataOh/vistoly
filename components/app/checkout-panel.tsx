@@ -5,6 +5,11 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { PersonalConsentField } from "@/components/app/personal-consent-field";
 import {
+  checkoutLoadFailureMessage,
+  checkoutPayFailureMessage,
+  readCheckoutServerError,
+} from "@/lib/payments/checkout-errors";
+import {
   CHECKOUT_RETURN_POLL_INTERVAL_MS,
   checkoutReturnPollAttempts,
   shouldPollCheckoutReturn,
@@ -68,7 +73,12 @@ export function CheckoutPanel() {
     async function loadState() {
       try {
         const response = await fetch("/api/checkout");
-        if (!response.ok) return false;
+        if (!response.ok) {
+          const payload = await response.json().catch(() => null);
+          const message = checkoutLoadFailureMessage(response.status, readCheckoutServerError(payload));
+          if (!cancelled && message) setStatus(message);
+          return false;
+        }
         const state = (await response.json()) as {
           ready?: boolean;
           paid?: boolean;
@@ -145,19 +155,13 @@ export function CheckoutPanel() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ kind: "ds160" }),
       });
-      if (response.status === 409) {
-        const payload = (await response.json()) as { error?: string };
-        if (payload.error === "dossier_not_ready") {
+      if (!response.ok) {
+        const payload = (await response.json().catch(() => null)) as { error?: string } | null;
+        if (response.status === 409 && payload?.error === "dossier_not_ready") {
           setDossierBlocked(true);
           return;
         }
-      }
-      if (!response.ok) {
-        setStatus(
-          response.status === 401
-            ? "Guarda tu progreso en tu cuenta antes de pagar."
-            : "El pago sandbox se activa cuando haya sesión. El monto siempre lo calcula el servidor.",
-        );
+        setStatus(checkoutPayFailureMessage(response.status, readCheckoutServerError(payload)));
         return;
       }
       const payload = (await response.json()) as CheckoutResponse;

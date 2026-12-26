@@ -122,21 +122,14 @@ export async function transitionStatus(
   from: ApplicationStatus,
   to: ApplicationStatus,
 ): Promise<ApplicationRecord | null> {
-  const rpc = (
-    admin as unknown as {
-      rpc: (
-        fn: string,
-        args: Record<string, string>,
-      ) => Promise<{ data: ApplicationRecord | null; error: { message: string } | null }>;
-    }
-  ).rpc;
-  const result = await rpc("transition_application_status", {
+  // Call rpc as a method so supabase-js keeps `this` bound to the client.
+  const result = await admin.rpc("transition_application_status", {
     p_application_id: applicationId,
     p_from: from,
     p_to: to,
   });
   if (result.error || !result.data) return null;
-  return result.data;
+  return result.data as ApplicationRecord;
 }
 
 export async function ensureExpedienteStatus(admin: AdminClient, application: ApplicationRecord) {
