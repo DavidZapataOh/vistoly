@@ -1,10 +1,17 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { processWompiEvent } from "@/lib/payments/process-event";
-import { createSupabasePaymentStore } from "@/lib/payments/store";
-import { eventChecksum, preferApprovedTransaction, wompiApiBase, type WompiEventPayload } from "@/lib/payments/wompi";
 import { captureServerEvent } from "@/lib/analytics/server";
+import {
+  boldConfigured,
+  boldIdentityKey,
+  boldSimulationEnabled,
+  getPaymentLinkStatus,
+  signBoldWebhook,
+  boldWebhookSecret,
+} from "@/lib/payments/bold";
+import { processBoldEvent } from "@/lib/payments/process-event";
+import { createSupabasePaymentStore } from "@/lib/payments/store";
 
 function authorized(request: Request): boolean {
   const secret = process.env.CRON_SECRET;
@@ -22,17 +29,20 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "No autorizado" }, { status: 401 });
   }
 
-  const privateKey = process.env.WOMPI_PRIVATE_KEY;
-  const eventsSecret = process.env.WOMPI_EVENTS_SECRET;
-  if (!privateKey || !eventsSecret) {
-    return NextResponse.json({ ok: true, skipped: true, reason: "wompi_unconfigured" });
+  if (!boldIdentityKey() || boldSimulationEnabled() || !boldConfigured()) {
+    return NextResponse.json({ ok: true, skipped: true, reason: "bold_unconfigured" });
+  }
+
+  const webhookSecret = boldWebhookSecret();
+  if (!webhookSecret) {
+    return NextResponse.json({ ok: true, skipped: true, reason: "bold_unconfigured" });
   }
 
   try {
     const admin = createAdminClient();
     const { data: pending } = await admin
       .from("orders")
-      .select("id, reference, amount_cop, status")
+      .select("id, reference, amount_cop, status, payment_link")
       .eq("status", "pendiente")
       .limit(50);
 
@@ -40,39 +50,33 @@ export async function GET(request: Request) {
     let closed = 0;
 
     for (const order of pending ?? []) {
-      const response = await fetch(
-        `${wompiApiBase()}/transactions?reference=${encodeURIComponent(order.reference)}`,
-        { headers: { Authorization: `Bearer ${privateKey}` } },
-      );
-      if (!response.ok) continue;
-      const payload = (await response.json()) as {
-        data?: Array<{
-          id: string;
-          status: string;
-          amount_in_cents: number;
-          reference: string;
-          currency?: string;
-        }>;
-      };
-      const transaction = preferApprovedTransaction(payload.data);
-      if (!transaction) continue;
+      if (!order.payment_link) continue;
+      let details;
+      try {
+        details = await getPaymentLinkStatus(order.payment_link);
+      } catch {
+        continue;
+      }
 
-      const event: WompiEventPayload = {
-        event: "transaction.updated",
-        data: { transaction },
-        timestamp: Math.floor(Date.now() / 1000),
-        signature: {
-          properties: ["transaction.id", "transaction.status", "transaction.amount_in_cents"],
+      if (details.status !== "PAID" && details.status !== "REJECTED") continue;
+
+      const eventType = details.status === "PAID" ? "SALE_APPROVED" : "SALE_REJECTED";
+      const rawBody = JSON.stringify({
+        id: `reconcile_${order.id}_${details.transactionId ?? details.id}`,
+        type: eventType,
+        subject: details.transactionId ?? details.id,
+        data: {
+          payment_id: details.transactionId ?? details.id,
+          amount: { currency: "COP", total: details.total || order.amount_cop },
+          payment_method: details.paymentMethod,
+          metadata: { reference: order.reference },
         },
-      };
-      event.signature = {
-        ...event.signature,
-        checksum: eventChecksum(event, eventsSecret),
-      };
+      });
 
-      const result = await processWompiEvent({
-        payload: event,
-        eventsSecret,
+      const result = await processBoldEvent({
+        rawBody,
+        signatureHeader: signBoldWebhook(rawBody, webhookSecret),
+        webhookSecret,
         store,
         captureSucceeded: async ({ orderId, groupId, amountCop }) => {
           await captureServerEvent({

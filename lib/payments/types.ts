@@ -28,9 +28,11 @@ export interface QuoteLine {
 export interface PaymentIntent {
   orderId: string;
   reference: string;
+  amountCop: number;
   amountInCents: number;
   currency: "COP";
-  integritySignature: string;
+  checkoutUrl: string | null;
+  paymentLink?: string;
 }
 
 export const FIRST_PERSON_COP = 199_000 as const;

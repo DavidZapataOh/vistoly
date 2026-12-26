@@ -225,7 +225,7 @@ test("checkout shows the withdrawal notice and the dossier gate", async ({ page 
     "href",
     "/expediente/revision",
   );
-  await expect(page.getByRole("button", { name: "Pagar con Wompi" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Pagar con Bold" })).toHaveCount(0);
   await assertBannedCopyAbsent(page);
   await assertNoHorizontalOverflow(page);
 });

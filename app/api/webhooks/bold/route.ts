@@ -1,22 +1,17 @@
 import { NextResponse } from "next/server";
 import { captureServerEvent } from "@/lib/analytics/server";
-import { processWompiEvent } from "@/lib/payments/process-event";
+import { boldWebhookSecret } from "@/lib/payments/bold";
+import { processBoldEvent } from "@/lib/payments/process-event";
 import { createSupabasePaymentStore } from "@/lib/payments/store";
-import type { WompiEventPayload } from "@/lib/payments/wompi";
 
 export async function POST(request: Request) {
-  let payload: WompiEventPayload;
-  try {
-    payload = (await request.json()) as WompiEventPayload;
-  } catch {
-    return NextResponse.json({ error: "Cuerpo inválido" }, { status: 400 });
-  }
+  const rawBody = await request.text();
 
   try {
-    const result = await processWompiEvent({
-      payload,
-      headerChecksum: request.headers.get("x-event-checksum"),
-      eventsSecret: process.env.WOMPI_EVENTS_SECRET,
+    const result = await processBoldEvent({
+      rawBody,
+      signatureHeader: request.headers.get("x-bold-signature"),
+      webhookSecret: boldWebhookSecret(),
       store: createSupabasePaymentStore(),
       captureSucceeded: async ({ orderId, groupId, amountCop }) => {
         await captureServerEvent({

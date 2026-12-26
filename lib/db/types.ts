@@ -25,6 +25,7 @@ export type FlagSeverity = "roja" | "ambar";
 export type Axis = "arraigo" | "finanzas" | "coherencia" | "plan_viaje";
 export type OrderKind = "ds160" | "radar";
 export type OrderStatus = "pendiente" | "pagado" | "fallido" | "reembolsado" | "revision";
+export type PaymentProvider = "wompi" | "bold";
 export type ConsentPurpose =
   | "datos_personales"
   | "datos_sensibles"
@@ -252,6 +253,8 @@ export interface Database {
           people_count: number;
           reference: string;
           status: OrderStatus;
+          provider: PaymentProvider;
+          payment_link: string | null;
           created_at: string;
         };
         Insert: {
@@ -262,10 +265,14 @@ export interface Database {
           people_count: number;
           reference: string;
           status?: OrderStatus;
+          provider?: PaymentProvider;
+          payment_link?: string | null;
           created_at?: string;
         };
         Update: {
           status?: OrderStatus;
+          provider?: PaymentProvider;
+          payment_link?: string | null;
         };
         Relationships: [];
       };
@@ -273,19 +280,21 @@ export interface Database {
         Row: {
           id: string;
           order_id: string;
-          wompi_tx_id: string;
+          provider_tx_id: string;
           status: string;
           amount_in_cents: number;
           raw_event_id: string | null;
+          provider: PaymentProvider;
           created_at: string;
         };
         Insert: {
           id?: string;
           order_id: string;
-          wompi_tx_id: string;
+          provider_tx_id: string;
           status: string;
           amount_in_cents: number;
           raw_event_id?: string | null;
+          provider?: PaymentProvider;
           created_at?: string;
         };
         Update: {
@@ -297,14 +306,14 @@ export interface Database {
       payment_events: {
         Row: {
           id: string;
-          wompi_tx_id: string;
+          provider_tx_id: string;
           status: string;
           checksum: string;
           received_at: string;
         };
         Insert: {
           id?: string;
-          wompi_tx_id: string;
+          provider_tx_id: string;
           status: string;
           checksum: string;
           received_at?: string;
@@ -470,13 +479,15 @@ export interface Database {
       mark_order_paid: {
         Args: {
           p_order_id: string;
-          p_wompi_tx_id: string;
+          p_provider_tx_id: string;
           p_amount_in_cents: number;
           p_raw_event_id: string;
         };
         Returns: string;
       };
       mark_order_review: { Args: { p_order_id: string }; Returns: undefined };
+      mark_order_failed: { Args: { p_order_id: string }; Returns: undefined };
+      mark_order_refunded: { Args: { p_order_id: string }; Returns: undefined };
       transition_application_status: {
         Args: { p_application_id: string; p_from: string; p_to: string };
         Returns: {

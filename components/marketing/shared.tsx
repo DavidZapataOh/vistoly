@@ -131,7 +131,7 @@ export function Footer() {
       </div>
       <div className="wrap flex flex-col gap-4 border-t border-noche-linea py-6 text-[13px] sm:flex-row sm:items-center sm:justify-between">
         <Logo tone="field" />
-        <p>© 2026 Vistoly · [Razón social] · NIT [pendiente] · [Domicilio], Colombia</p>
+        <p>© 2026 Vistoly · GLEMO S.A.S. · NIT 902.091.972-5 · Medellín, Antioquia, Colombia</p>
       </div>
     </footer>
   );

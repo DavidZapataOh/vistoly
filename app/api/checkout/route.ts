@@ -2,11 +2,17 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { listPendingCheckoutTravelers } from "@/lib/ds160/service";
+import {
+  BoldConfigError,
+  assertBoldRuntimeConfig,
+  boldConfigured,
+  boldSimulationEnabled,
+  copToCents,
+  createPaymentLink,
+} from "@/lib/payments/bold";
 import { loadCheckoutState } from "@/lib/payments/checkout-state";
 import { quoteMembersForGroup } from "@/lib/payments/group-members";
 import { amountDueNowCop, buildGroupQuote } from "@/lib/payments/orders";
-import { integritySignature, wompiConfigured } from "@/lib/payments/wompi";
-import type { PaymentIntent } from "@/lib/payments/types";
 import { requireUserId, unconfiguredResponse } from "@/lib/vault/session";
 
 function newReference(): string {
@@ -84,6 +90,15 @@ export async function POST(request: Request) {
       );
     }
 
+    try {
+      assertBoldRuntimeConfig();
+    } catch (error) {
+      if (error instanceof BoldConfigError) {
+        return NextResponse.json({ error: "Bold no está configurado" }, { status: 503 });
+      }
+      throw error;
+    }
+
     const people = Math.max(1, members.length);
     const quoteMembers = await quoteMembersForGroup(admin, groupId);
     const quote = buildGroupQuote({
@@ -104,6 +119,7 @@ export async function POST(request: Request) {
         people_count: people,
         reference,
         status: "pendiente",
+        provider: "bold",
       })
       .select("id, reference, amount_cop")
       .single();
@@ -113,11 +129,11 @@ export async function POST(request: Request) {
     }
 
     // AE6: a verified free second attempt has COP 0 service fee. Mark the order
-    // paid without Wompi so /ds160 unlocks. The consular fee stays separate.
+    // paid without Bold so /ds160 unlocks. The consular fee stays separate.
     if (amountCop === 0) {
       const { error: paidError } = await admin.rpc("mark_order_paid", {
         p_order_id: order.id,
-        p_wompi_tx_id: `free_second_attempt_${order.id}`,
+        p_provider_tx_id: `free_second_attempt_${order.id}`,
         p_amount_in_cents: 0,
         p_raw_event_id: `free_second_attempt_${order.id}`,
       });
@@ -127,46 +143,52 @@ export async function POST(request: Request) {
       return NextResponse.json({
         orderId: order.id,
         reference: order.reference,
+        amountCop: 0,
         amountInCents: 0,
         currency: "COP",
-        integritySignature: "",
-        publicKey: null,
+        checkoutUrl: null,
         sandboxReady: false,
         quote,
         paid: true,
-        skipWompi: true,
+        skipPayment: true,
         redirectTo: "/ds160",
       });
     }
 
-    const amountInCents = order.amount_cop * 100;
-    const integritySecret = process.env.WOMPI_INTEGRITY_SECRET;
-    const intent: PaymentIntent & {
-      publicKey: string | null;
-      sandboxReady: boolean;
-      quote: typeof quote;
-    } = {
+    const link = await createPaymentLink({
+      amountCop: order.amount_cop,
+      reference: order.reference,
+      people,
+      orderId: order.id,
+    });
+
+    const { error: linkError } = await admin
+      .from("orders")
+      .update({ payment_link: link.paymentLink, provider: "bold" })
+      .eq("id", order.id);
+    if (linkError) {
+      return NextResponse.json({ error: "No se pudo guardar el link de pago" }, { status: 500 });
+    }
+
+    return NextResponse.json({
       orderId: order.id,
       reference: order.reference,
-      amountInCents,
+      amountCop: order.amount_cop,
+      amountInCents: copToCents(order.amount_cop),
       currency: "COP",
-      integritySignature: integritySecret
-        ? integritySignature({
-            reference: order.reference,
-            amountInCents,
-            integritySecret,
-          })
-        : "",
-      publicKey: process.env.NEXT_PUBLIC_WOMPI_PUBLIC_KEY ?? null,
-      sandboxReady: wompiConfigured(),
+      paymentLink: link.paymentLink,
+      checkoutUrl: link.url,
+      sandboxReady: boldConfigured() || boldSimulationEnabled(),
+      sandboxSimulation: boldSimulationEnabled(),
       quote,
-    };
-
-    return NextResponse.json(intent);
+    });
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
     if (message.includes("Faltan NEXT_PUBLIC_SUPABASE") || message.includes("SERVICE_ROLE")) {
       return NextResponse.json({ error: "Supabase no está configurado" }, { status: 503 });
+    }
+    if (error instanceof BoldConfigError) {
+      return NextResponse.json({ error: "Bold no está configurado" }, { status: 503 });
     }
     return NextResponse.json({ error: "No se pudo crear el pago" }, { status: 500 });
   }

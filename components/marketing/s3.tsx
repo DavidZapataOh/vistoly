@@ -101,7 +101,7 @@ export function Precios() {
             <span className="display whitespace-nowrap text-[44px] leading-none tracking-[-0.03em] tnum md:text-[56px]">{fmt(total)}</span>
           </div>
           <p className="mt-6 border-y border-tinta/15 py-4 text-[15px] leading-relaxed">Tasa consular: <b className="font-mono font-medium tnum">USD {185 * n}</b> ({n} × USD 185). La pagas tú, directo en el portal oficial. Nunca pasa por nosotros.</p>
-          <p className="mt-4 text-[13px] leading-relaxed text-tinta-2">Precios con impuestos incluidos. Retracto de 5 días hábiles hasta que se genere tu DS-160 final. Pagos por Wompi: PSE, Nequi, Bancolombia o tarjeta.</p>
+          <p className="mt-4 text-[13px] leading-relaxed text-tinta-2">Servicio SaaS excluido de IVA. Retracto de 5 días hábiles hasta que se genere tu DS-160 final. Pagos por Bold: PSE, Nequi, Daviplata, Botón Bancolombia o tarjetas Visa/Mastercard.</p>
           <Cta className="mt-7 w-full">Empezar gratis</Cta>
         </div>
       </div>
