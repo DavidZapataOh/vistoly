@@ -1,0 +1,252 @@
+/* Radar · scoped so Landing v5 tokens stay unchanged */
+.radar-shell {
+  --radar-papel: #f6f8f7;
+  --radar-niebla: #edf2f0;
+  --radar-blanco: #ffffff;
+  --radar-petroleo: #0b5351;
+  --radar-petroleo-700: #083e3d;
+  --radar-petroleo-100: #e1eceb;
+  --radar-mango: #ffb23f;
+  --radar-tinta: #0f1c1d;
+  --radar-tinta-2: #4a5b5c;
+  --radar-tinta-3: #5b706f;
+  --radar-linea: #dde4e2;
+  --radar-noche: #0a1617;
+  --radar-claro: #5fb8af;
+  min-height: 100dvh;
+  background: var(--radar-papel);
+  color: var(--radar-tinta);
+  font-family: var(--font-sans);
+}
+
+.radar-wrap {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 32px 20px 80px;
+}
+
+.radar-kicker {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--radar-tinta-3);
+  margin: 0 0 10px;
+}
+
+.radar-title {
+  font-family: var(--font-display);
+  font-size: clamp(30px, 5vw, 42px);
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+  margin: 0 0 12px;
+  font-weight: 600;
+}
+
+.radar-lead {
+  font-size: 16px;
+  line-height: 1.55;
+  color: var(--radar-tinta-2);
+  margin: 0 0 22px;
+}
+
+.radar-banner {
+  background: var(--radar-noche);
+  color: #f6f8f7;
+  border-radius: 18px;
+  padding: 18px 18px 16px;
+  margin-bottom: 22px;
+}
+
+.radar-banner strong {
+  color: var(--radar-mango);
+  font-weight: 600;
+}
+
+.radar-banner p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: #d5e4e1;
+}
+
+.radar-card {
+  background: var(--radar-blanco);
+  border: 1.5px solid var(--radar-linea);
+  border-radius: 20px;
+  padding: 20px;
+  margin-bottom: 16px;
+}
+
+.radar-card h2 {
+  font-family: var(--font-display);
+  font-size: 22px;
+  margin: 0 0 12px;
+  letter-spacing: -0.02em;
+}
+
+.radar-grid {
+  display: grid;
+  gap: 12px;
+}
+
+@media (min-width: 640px) {
+  .radar-grid.two {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.radar-label {
+  display: block;
+  font-size: 14px;
+  color: var(--radar-tinta-2);
+  margin-bottom: 6px;
+}
+
+.radar-input,
+.radar-select {
+  width: 100%;
+  min-height: 48px;
+  border: 1.5px solid var(--radar-linea);
+  border-radius: 12px;
+  padding: 10px 12px;
+  font: inherit;
+  background: var(--radar-papel);
+  color: var(--radar-tinta);
+}
+
+.radar-choice {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.radar-choice button {
+  min-height: 48px;
+  border-radius: 999px;
+  border: 1.5px solid var(--radar-linea);
+  background: var(--radar-blanco);
+  padding: 0 16px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.radar-choice button[aria-pressed="true"] {
+  border-color: var(--radar-petroleo);
+  background: var(--radar-petroleo-100);
+  color: var(--radar-petroleo-700);
+}
+
+.radar-check {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.radar-check input {
+  width: 22px;
+  height: 22px;
+  margin-top: 2px;
+  flex: none;
+}
+
+.radar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.radar-btn,
+.radar-btn-secondary,
+.radar-btn-danger {
+  min-height: 48px;
+  border-radius: 999px;
+  padding: 0 18px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.radar-btn {
+  background: var(--radar-petroleo);
+  color: white;
+  border: 0;
+}
+
+.radar-btn-secondary {
+  background: transparent;
+  border: 1.5px solid var(--radar-linea);
+  color: var(--radar-tinta);
+}
+
+.radar-btn-danger {
+  background: transparent;
+  border: 1.5px solid #b42530;
+  color: #b42530;
+}
+
+.radar-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  background: var(--radar-petroleo-100);
+  color: var(--radar-petroleo-700);
+  border-radius: 999px;
+  padding: 6px 12px;
+}
+
+.radar-diff {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.radar-diff div {
+  background: var(--radar-niebla);
+  border-radius: 14px;
+  padding: 14px;
+}
+
+.radar-diff span {
+  display: block;
+  font-size: 13px;
+  color: var(--radar-tinta-3);
+}
+
+.radar-diff strong {
+  font-family: var(--font-mono);
+  font-size: 18px;
+}
+
+.radar-timeline {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.radar-timeline li {
+  border-top: 1px solid var(--radar-linea);
+  padding: 12px 0;
+}
+
+.radar-timeline time {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--radar-tinta-3);
+}
+
+.radar-error {
+  color: #b42530;
+  font-size: 15px;
+}
+
+.radar-note {
+  font-size: 14px;
+  color: var(--radar-tinta-2);
+  line-height: 1.5;
+}
