@@ -157,6 +157,233 @@ describe("AIS HTTP transport status checks", () => {
   });
 });
 
+const LOGIN_PAGE_HTML = `<!doctype html>
+<html>
+  <head><meta name="csrf-token" content="csrf-live"></head>
+  <body>
+    <form id="sign_in_form" action="/es-co/niv/users/sign_in" method="post">
+      <input name="user[email]" type="email">
+      <input name="user[password]" type="password">
+    </form>
+  </body>
+</html>`;
+
+const AUTHENTICATED_HTML = `<!doctype html>
+<html>
+  <head><meta name="csrf-token" content="csrf-live"></head>
+  <body>
+    <a href="/es-co/niv/account">Account</a>
+    <a href="/es-co/niv/groups/445566">Continue</a>
+  </body>
+</html>`;
+
+const CLOUDFLARE_HTML = `<!doctype html>
+<html>
+  <head><title>Just a moment...</title></head>
+  <body>
+    <div id="cf-browser-verification">Checking your browser before accessing</div>
+    <script src="/cdn-cgi/challenge-platform/h/b/orchestrate/chl_page/v1"></script>
+  </body>
+</html>`;
+
+function loginPageResponse(html = LOGIN_PAGE_HTML, status = 200): Response {
+  return new Response(html, {
+    status,
+    headers: { "set-cookie": "_yatri_session=pre-login; Path=/" },
+  });
+}
+
+function loginFetch(postFactory: (init?: RequestInit) => Response, getResponse?: Response): typeof fetch {
+  return async (_input, init) => {
+    const method = (init?.method ?? "GET").toUpperCase();
+    if (method === "GET") {
+      return getResponse ?? loginPageResponse();
+    }
+    return postFactory(init);
+  };
+}
+
+describe("AIS HTTP transport login classification", () => {
+  it("throws AisAuthError when POST 200 returns the Spanish invalid credentials message", async () => {
+    const transport = new HttpAisTransport(
+      loginFetch(
+        () =>
+          new Response(`${LOGIN_PAGE_HTML}<div class="alert">Correo electrónico o contraseña inválida</div>`, {
+            status: 200,
+            headers: { "set-cookie": "_yatri_session=failed-login; Path=/" },
+          }),
+      ),
+    );
+
+    await expect(
+      transport.login({ email: "radar@example.com", password: "wrong-password", countryCode: "es-co" }),
+    ).rejects.toBeInstanceOf(AisAuthError);
+  });
+
+  it("throws AisAuthError when POST 200 returns the accent-stripped Spanish invalid credentials message", async () => {
+    const transport = new HttpAisTransport(
+      loginFetch(
+        () =>
+          new Response(`${LOGIN_PAGE_HTML}<div class="alert">Correo electronico o contrasena invalida</div>`, {
+            status: 200,
+          }),
+      ),
+    );
+
+    await expect(
+      transport.login({ email: "radar@example.com", password: "wrong-password", countryCode: "es-co" }),
+    ).rejects.toBeInstanceOf(AisAuthError);
+  });
+
+  it("throws AisAuthError when POST 200 returns the English invalid credentials message", async () => {
+    const transport = new HttpAisTransport(
+      loginFetch(
+        () =>
+          new Response(`${LOGIN_PAGE_HTML}<div class="alert">Invalid Email or password</div>`, {
+            status: 200,
+          }),
+      ),
+    );
+
+    await expect(
+      transport.login({ email: "radar@example.com", password: "wrong-password", countryCode: "es-co" }),
+    ).rejects.toBeInstanceOf(AisAuthError);
+  });
+
+  it("throws AisAuthError when POST 200 renders the sign-in form again", async () => {
+    const transport = new HttpAisTransport(loginFetch(() => new Response(LOGIN_PAGE_HTML, { status: 200 })));
+
+    await expect(
+      transport.login({ email: "radar@example.com", password: "wrong-password", countryCode: "es-co" }),
+    ).rejects.toBeInstanceOf(AisAuthError);
+  });
+
+  it("throws AisAuthError when POST 302 redirects back to the sign-in page", async () => {
+    const transport = new HttpAisTransport(
+      loginFetch(
+        () =>
+          new Response(null, {
+            status: 302,
+            headers: { Location: "https://ais.usvisa-info.com/es-co/niv/users/sign_in" },
+          }),
+      ),
+    );
+
+    await expect(
+      transport.login({ email: "radar@example.com", password: "wrong-password", countryCode: "es-co" }),
+    ).rejects.toBeInstanceOf(AisAuthError);
+  });
+
+  it("throws AisRateLimitError when POST 200 returns a Cloudflare interstitial", async () => {
+    const transport = new HttpAisTransport(loginFetch(() => new Response(CLOUDFLARE_HTML, { status: 200 })));
+
+    await expect(
+      transport.login({ email: "radar@example.com", password: "secret", countryCode: "es-co" }),
+    ).rejects.toBeInstanceOf(AisRateLimitError);
+  });
+
+  it("throws AisRateLimitError when GET login page returns a Cloudflare interstitial", async () => {
+    const transport = new HttpAisTransport(
+      loginFetch(() => new Response("unexpected", { status: 500 }), loginPageResponse(CLOUDFLARE_HTML, 200)),
+    );
+
+    await expect(
+      transport.login({ email: "radar@example.com", password: "secret", countryCode: "es-co" }),
+    ).rejects.toBeInstanceOf(AisRateLimitError);
+  });
+
+  it("throws AisRateLimitError when GET login page returns Cloudflare with HTTP 403", async () => {
+    const transport = new HttpAisTransport(
+      loginFetch(() => new Response("unexpected", { status: 500 }), loginPageResponse(CLOUDFLARE_HTML, 403)),
+    );
+
+    await expect(
+      transport.login({ email: "radar@example.com", password: "secret", countryCode: "es-co" }),
+    ).rejects.toBeInstanceOf(AisRateLimitError);
+  });
+
+  it("succeeds when POST 302 redirects to an authenticated groups path", async () => {
+    const transport = new HttpAisTransport(
+      loginFetch(
+        () =>
+          new Response(null, {
+            status: 302,
+            headers: {
+              Location: "https://ais.usvisa-info.com/es-co/niv/groups/445566",
+              "set-cookie": "_yatri_session=authed-session; Path=/",
+            },
+          }),
+      ),
+    );
+
+    await expect(
+      transport.login({ email: "radar@example.com", password: "secret", countryCode: "es-co" }),
+    ).resolves.toEqual({ sessionCookie: "authed-session", csrfToken: "csrf-live" });
+  });
+
+  it("succeeds when POST 302 redirects to the authenticated account path", async () => {
+    const transport = new HttpAisTransport(
+      loginFetch(
+        () =>
+          new Response(null, {
+            status: 302,
+            headers: {
+              Location: "/es-co/niv/account",
+              "set-cookie": "_yatri_session=account-session; Path=/",
+            },
+          }),
+      ),
+    );
+
+    await expect(
+      transport.login({ email: "radar@example.com", password: "secret", countryCode: "es-co" }),
+    ).resolves.toEqual({ sessionCookie: "account-session", csrfToken: "csrf-live" });
+  });
+
+  it("succeeds when POST 200 returns an authenticated non-sign-in page", async () => {
+    const transport = new HttpAisTransport(
+      loginFetch(
+        () =>
+          new Response(AUTHENTICATED_HTML, {
+            status: 200,
+            headers: { "set-cookie": "_yatri_session=authed-session; Path=/" },
+          }),
+      ),
+    );
+
+    await expect(
+      transport.login({ email: "radar@example.com", password: "secret", countryCode: "es-co" }),
+    ).resolves.toEqual({ sessionCookie: "authed-session", csrfToken: "csrf-live" });
+  });
+
+  it("never includes credentials or proxy URLs in login error messages", async () => {
+    const transport = new HttpAisTransport(
+      loginFetch(
+        () =>
+          new Response(`${LOGIN_PAGE_HTML}<div>Correo electrónico o contraseña inválida</div>`, {
+            status: 200,
+          }),
+      ),
+      PROXY_URL,
+    );
+
+    try {
+      await transport.login({
+        email: "radar@example.com",
+        password: "super-secret-password",
+        countryCode: "es-co",
+      });
+      throw new Error("expected login to fail");
+    } catch (error) {
+      expect(error).toBeInstanceOf(AisAuthError);
+      const text = error instanceof Error ? `${error.name} ${error.message}` : String(error);
+      expect(text).not.toContain("radar@example.com");
+      expect(text).not.toContain("super-secret-password");
+      expectNoProxyLeak(text);
+    }
+  });
+});
+
 describe("AIS live HTTP transport proxy and headers", () => {
   afterEach(() => {
     restoreEnv("AIS_TRANSPORT_MODE", ORIGINAL_TRANSPORT_MODE);
