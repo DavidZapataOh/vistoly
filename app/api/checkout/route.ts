@@ -14,6 +14,7 @@ import { loadCheckoutState } from "@/lib/payments/checkout-state";
 import { quoteMembersForGroup } from "@/lib/payments/group-members";
 import { amountDueNowCop, buildGroupQuote } from "@/lib/payments/orders";
 import { requireUserId, unconfiguredResponse } from "@/lib/vault/session";
+import { attributeGroupFromRequest } from "@/lib/agencies/attribution";
 
 function newReference(): string {
   return `vis_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
@@ -76,6 +77,8 @@ export async function POST(request: Request) {
     if (!group || group.owner_id !== userId) {
       return NextResponse.json({ error: "Grupo no encontrado" }, { status: 404 });
     }
+
+    await attributeGroupFromRequest(admin, groupId);
 
     const { data: members } = await admin
       .from("group_members")

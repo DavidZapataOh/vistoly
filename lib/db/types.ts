@@ -91,6 +91,7 @@ export interface Database {
           owner_id: string;
           agency_id: string | null;
           radar_paid_at: string | null;
+          attributed_at: string | null;
           created_at: string;
         };
         Insert: {
@@ -98,11 +99,13 @@ export interface Database {
           owner_id: string;
           agency_id?: string | null;
           radar_paid_at?: string | null;
+          attributed_at?: string | null;
           created_at?: string;
         };
         Update: {
           agency_id?: string | null;
           radar_paid_at?: string | null;
+          attributed_at?: string | null;
         };
         Relationships: [];
       };
@@ -594,6 +597,116 @@ export interface Database {
         Update: never;
         Relationships: [];
       };
+      group_invites: {
+        Row: {
+          id: string;
+          group_id: string;
+          invited_by: string;
+          token_hash: string;
+          role: "acompanante";
+          invited_label: string | null;
+          accepted_by: string | null;
+          accepted_traveler_id: string | null;
+          expires_at: string;
+          revoked_at: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          group_id: string;
+          invited_by: string;
+          token_hash: string;
+          role?: "acompanante";
+          invited_label?: string | null;
+          accepted_by?: string | null;
+          accepted_traveler_id?: string | null;
+          expires_at?: string;
+          revoked_at?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          invited_label?: string | null;
+          accepted_by?: string | null;
+          accepted_traveler_id?: string | null;
+          revoked_at?: string | null;
+        };
+        Relationships: [];
+      };
+      agencies: {
+        Row: {
+          id: string;
+          name: string;
+          rnt_number: string;
+          referral_code: string;
+          commission_rate_bps: number;
+          brand_accent_hex: string | null;
+          status: "active" | "suspended";
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          name: string;
+          rnt_number: string;
+          referral_code: string;
+          commission_rate_bps?: number;
+          brand_accent_hex?: string | null;
+          status?: "active" | "suspended";
+          created_at?: string;
+        };
+        Update: {
+          name?: string;
+          brand_accent_hex?: string | null;
+          status?: "active" | "suspended";
+          commission_rate_bps?: number;
+        };
+        Relationships: [];
+      };
+      agency_members: {
+        Row: {
+          agency_id: string;
+          user_id: string;
+          role: "owner" | "agent";
+          created_at: string;
+        };
+        Insert: {
+          agency_id: string;
+          user_id: string;
+          role: "owner" | "agent";
+          created_at?: string;
+        };
+        Update: {
+          role?: "owner" | "agent";
+        };
+        Relationships: [];
+      };
+      agency_commissions: {
+        Row: {
+          id: string;
+          agency_id: string;
+          order_id: string;
+          group_id: string;
+          order_amount_cop: number;
+          commission_rate_bps: number;
+          commission_cop: number;
+          status: "pending" | "approved" | "paid" | "void";
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          agency_id: string;
+          order_id: string;
+          group_id: string;
+          order_amount_cop: number;
+          commission_rate_bps: number;
+          commission_cop: number;
+          status?: "pending" | "approved" | "paid" | "void";
+          created_at?: string;
+        };
+        Update: {
+          status?: "pending" | "approved" | "paid" | "void";
+        };
+        Relationships: [];
+      };
       whatsapp_inbound_events: {
         Row: {
           provider_message_id: string;
@@ -637,9 +750,39 @@ export interface Database {
         };
         Relationships: [];
       };
+      group_member_progress: {
+        Row: {
+          group_id: string;
+          traveler_id: string;
+          role: string;
+          is_minor: boolean;
+          display_name: string;
+          application_status: string | null;
+          completion_percent: number;
+          updated_at: string;
+        };
+        Relationships: [];
+      };
+      agency_client_progress: {
+        Row: {
+          agency_id: string;
+          group_id: string;
+          client_code: string;
+          people_count: number;
+          stage: string;
+          completion_percent: number;
+          ds160_paid: boolean;
+          radar_status: string;
+          attributed_at: string | null;
+          last_activity_at: string | null;
+        };
+        Relationships: [];
+      };
     };
     Functions: {
       is_group_owner: { Args: { p_group_id: string }; Returns: boolean };
+      is_group_participant: { Args: { p_group_id: string }; Returns: boolean };
+      is_agency_member: { Args: { p_agency_id: string }; Returns: boolean };
       owns_traveler: { Args: { p_traveler_id: string }; Returns: boolean };
       owns_application: { Args: { p_application_id: string }; Returns: boolean };
       mark_order_paid: {

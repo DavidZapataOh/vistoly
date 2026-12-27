@@ -15,7 +15,7 @@ export default function Agencias() {
           <div className="wrap relative z-10 pb-6 pt-14 md:pt-24">
             <h1 className="d-hero max-w-[12ch]">Deja de llenar DS-160 gratis.</h1>
             <p className="mt-8 max-w-[44ch] text-[19px] leading-relaxed text-niebla-p">Tus clientes lo hacen solos, en español y desde el celular. Tú ves el avance de cada uno, el cliente sigue siendo tuyo y ganas comisión por cada trámite.</p>
-            <a href="mailto:hola@vistoly.com?subject=Vistoly%20para%20agencias" className="mt-10 inline-flex h-[54px] items-center rounded-sm bg-mango px-6 text-[16px] font-semibold text-tinta hover:bg-[#FFC266]">Quiero mi link de agencia</a>
+            <a href="/agencia" className="mt-10 inline-flex h-[54px] items-center rounded-sm bg-mango px-6 text-[16px] font-semibold text-tinta hover:bg-[#FFC266]">Quiero mi link de agencia</a>
           </div>
           <div className="relative h-[280px] w-full sm:h-[420px] md:-mt-20 md:h-[min(52vw,720px)]">
             <Image src="/art2/agencias-field.webp" alt="Grabado de un escritorio de agencia de viajes junto a una ventana" fill priority sizes="100vw" className="object-cover object-bottom" />

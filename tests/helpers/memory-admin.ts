@@ -46,6 +46,12 @@ export function createMemoryAdmin(seed?: {
     radar_subscriptions: [],
     radar_events: [],
     whatsapp_inbound_events: [],
+    group_invites: [],
+    agencies: [],
+    agency_members: [],
+    agency_commissions: [],
+    group_member_progress: [],
+    agency_client_progress: [],
   };
   const storage = new Map<string, Buffer>();
   const authState = { deleted: false, banned: false };
@@ -133,7 +139,29 @@ export function createMemoryAdmin(seed?: {
       return { status: "pendiente", provider: "bold", payment_link: null, ...item };
     }
     if (table === "travel_groups") {
-      return { radar_paid_at: null, agency_id: null, ...item };
+      return { radar_paid_at: null, agency_id: null, attributed_at: null, ...item };
+    }
+    if (table === "group_invites") {
+      return {
+        role: "acompanante",
+        invited_label: null,
+        accepted_by: null,
+        accepted_traveler_id: null,
+        revoked_at: null,
+        expires_at: item.expires_at ?? new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+        ...item,
+      };
+    }
+    if (table === "agencies") {
+      return {
+        commission_rate_bps: 1500,
+        brand_accent_hex: null,
+        status: "active",
+        ...item,
+      };
+    }
+    if (table === "agency_commissions") {
+      return { status: "pending", ...item };
     }
     return item;
   }
@@ -150,6 +178,12 @@ export function createMemoryAdmin(seed?: {
     }
     if (table === "radar_subscriptions") {
       return existing.group_id === incoming.group_id || existing.id === incoming.id;
+    }
+    if (table === "agency_members") {
+      return existing.agency_id === incoming.agency_id && existing.user_id === incoming.user_id;
+    }
+    if (table === "agency_commissions") {
+      return existing.order_id === incoming.order_id;
     }
     if (incoming.id !== undefined) return existing.id === incoming.id;
     return false;
@@ -249,6 +283,18 @@ export function createMemoryAdmin(seed?: {
               return { data: [], error: { message: "duplicate", code: "23505" } as { message: string } };
             }
           }
+          if (table === "group_members") {
+            const count = nextRows.filter((row) => row.group_id === item.group_id).length;
+            if (count >= 6) {
+              return { data: [], error: { message: "a group admits at most 6 members" } };
+            }
+          }
+          if (table === "group_invites") {
+            const duplicate = nextRows.some((row) => row.token_hash === item.token_hash);
+            if (duplicate) {
+              return { data: [], error: { message: "duplicate token_hash" } };
+            }
+          }
           const inserted = {
             id: (item.id as string | undefined) ?? crypto.randomUUID(),
             created_at: (item.created_at as string | undefined) ?? new Date().toISOString(),
@@ -297,6 +343,31 @@ export function createMemoryAdmin(seed?: {
     return builder;
   }
 
+  function recordCommission(order: Row) {
+    if (order.status !== "pagado" || Number(order.amount_cop ?? 0) <= 0) return;
+    const group = (tables.travel_groups ?? []).find((row) => row.id === order.group_id);
+    if (!group?.agency_id) return;
+    const agency = (tables.agencies ?? []).find((row) => row.id === group.agency_id);
+    if (!agency || agency.status !== "active") return;
+    const already = (tables.agency_commissions ?? []).some((row) => row.order_id === order.id);
+    if (already) return;
+    const rate = Number(agency.commission_rate_bps ?? 1500);
+    tables.agency_commissions = [
+      ...(tables.agency_commissions ?? []),
+      {
+        id: crypto.randomUUID(),
+        agency_id: agency.id,
+        order_id: order.id,
+        group_id: group.id,
+        order_amount_cop: Number(order.amount_cop ?? 0),
+        commission_rate_bps: rate,
+        commission_cop: Math.round((Number(order.amount_cop ?? 0) * rate) / 10000),
+        status: "pending",
+        created_at: new Date().toISOString(),
+      },
+    ];
+  }
+
   async function rpc(fn: string, args: Record<string, string | number>) {
     if (fn === "mark_order_paid") {
       const order = (tables.orders ?? []).find((row) => row.id === args.p_order_id);
@@ -332,6 +403,7 @@ export function createMemoryAdmin(seed?: {
           row.id === order.group_id ? { ...row, radar_paid_at: row.radar_paid_at ?? new Date().toISOString() } : row,
         );
       }
+      recordCommission(order);
       const already = (tables.revenue_ledger ?? []).some((row) => row.order_id === order.id);
       if (!already) {
         tables.revenue_ledger = [

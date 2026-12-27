@@ -3,7 +3,7 @@ import type { ApplicationStatus, Database, Json } from "@/lib/db/types";
 import { canReadTravelerAnswers } from "@/lib/expediente/access";
 import {
   ensureApplication,
-  ensureOwnerWorkspace,
+  resolveWorkspaceForUser,
   loadTravelerRecord,
   transitionStatus,
   type ApplicationRecord,
@@ -18,17 +18,17 @@ type MemberRow = {
 };
 
 async function requireOwnedTraveler(admin: AdminClient, userId: string, travelerId: string) {
-  const workspace = await ensureOwnerWorkspace(admin, userId, null);
+  const workspace = await resolveWorkspaceForUser(admin, userId, null, travelerId);
   const { data: members } = await admin
     .from("group_members")
     .select("traveler_id, role, is_minor")
     .eq("group_id", workspace.groupId);
   const member = ((members ?? []) as MemberRow[]).find((item) => item.traveler_id === travelerId);
   if (!member) return { ok: false as const, status: 404, error: "Viajero no encontrado" };
-  if (!canReadTravelerAnswers(member)) {
+  const traveler = await loadTravelerRecord(admin, travelerId);
+  if (!canReadTravelerAnswers(member, { travelerOwnerId: traveler?.owner_id ?? null, userId })) {
     return { ok: false as const, status: 403, error: "No puedes reportar el resultado de otro adulto" };
   }
-  const traveler = await loadTravelerRecord(admin, travelerId);
   if (!traveler || traveler.owner_id !== userId) {
     return { ok: false as const, status: 404, error: "Viajero no encontrado" };
   }
@@ -151,7 +151,7 @@ export async function startSecondAttempt(admin: AdminClient, userId: string, tra
 }
 
 export async function loadOutcomeCards(admin: AdminClient, userId: string) {
-  const workspace = await ensureOwnerWorkspace(admin, userId, null);
+  const workspace = await resolveWorkspaceForUser(admin, userId, null);
   const { data: members } = await admin
     .from("group_members")
     .select("traveler_id, role, is_minor")
@@ -159,7 +159,8 @@ export async function loadOutcomeCards(admin: AdminClient, userId: string) {
 
   const cards = [];
   for (const member of (members ?? []) as MemberRow[]) {
-    if (!canReadTravelerAnswers(member)) continue;
+    const traveler = await loadTravelerRecord(admin, member.traveler_id);
+    if (!canReadTravelerAnswers(member, { travelerOwnerId: traveler?.owner_id ?? null, userId })) continue;
     const application = await ensureApplication(admin, member.traveler_id, workspace.groupId);
     cards.push({
       travelerId: member.traveler_id,

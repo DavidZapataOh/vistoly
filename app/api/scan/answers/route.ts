@@ -8,6 +8,7 @@ import { evaluateDiagnostic, pillarAxisWords } from "@/lib/visa-engine/evaluate"
 import { answersToPayload, validateScanPayload } from "@/lib/visa-engine/parse-answers";
 import { SCAN_QUESTIONS, US_B1B2_CO_SCHEMA } from "@/lib/visa-engine/questions";
 import type { Json } from "@/lib/db/types";
+import { attributeGroupFromRequest } from "@/lib/agencies/attribution";
 
 async function latestPersonalConsent(admin: ReturnType<typeof createAdminClient>, userId: string) {
   const { data } = await admin
@@ -81,6 +82,7 @@ export async function POST(request: Request) {
     if (!group) {
       return NextResponse.json({ error: "No se pudo guardar" }, { status: 500 });
     }
+    await attributeGroupFromRequest(admin, group.id);
 
     let { data: traveler } = await admin
       .from("travelers")

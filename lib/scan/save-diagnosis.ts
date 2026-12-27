@@ -46,6 +46,8 @@ export async function saveDiagnosisToServer(storage: DraftStorage): Promise<Save
   const recorded = await recordPersonalDataConsent();
   if (!recorded) return "consent_failed";
 
+  // Group creation and first-party affiliate attribution run on the server
+  // inside POST /api/scan/answers, which reads the HttpOnly vistoly_ref cookie.
   if (Object.keys(draft.answers).length > 0) {
     const uploaded = await uploadScanAnswers(draft.answers);
     if (!uploaded) return "upload_failed";

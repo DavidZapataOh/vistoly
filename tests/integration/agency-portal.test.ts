@@ -1,0 +1,137 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { asAdminClient, createMemoryAdmin } from "../helpers/memory-admin";
+import { assertZeroPiiProgress, clientCodeForGroup } from "@/lib/agencies/portal";
+
+vi.mock("server-only", () => ({}));
+
+const getClaims = vi.fn();
+const memoryRef: { current: ReturnType<typeof createMemoryAdmin> | null } = { current: null };
+
+vi.mock("@/lib/supabase/server", () => ({
+  createClient: async () => ({
+    auth: { getClaims },
+  }),
+}));
+
+vi.mock("@/lib/supabase/admin", () => ({
+  createAdminClient: () => asAdminClient(memoryRef.current!),
+}));
+
+const USER_A = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+const USER_B = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+
+function authed(userId: string) {
+  getClaims.mockResolvedValue({
+    data: { claims: { sub: userId, email: `${userId}@example.com` } },
+    error: null,
+  });
+}
+
+describe("agency portal", () => {
+  beforeEach(() => {
+    getClaims.mockReset();
+    memoryRef.current = createMemoryAdmin({
+      profiles: [
+        { id: USER_A, email: "a@example.com" },
+        { id: USER_B, email: "b@example.com" },
+      ],
+    });
+  });
+
+  it("onboards an agency after RNT validation", async () => {
+    authed(USER_A);
+    const { POST } = await import("@/app/api/agency/route");
+    const denied = await POST(
+      new Request("http://localhost/api/agency", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "Viajes Andes", rntNumber: "12" }),
+      }),
+    );
+    expect(denied.status).toBe(400);
+
+    const created = await POST(
+      new Request("http://localhost/api/agency", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "Viajes Andes", rntNumber: "123456", referralCode: "ANDES01" }),
+      }),
+    );
+    expect(created.status).toBe(200);
+    const body = (await created.json()) as { needsOnboarding: boolean; agency: { referralCode: string; rntNumber: string } };
+    expect(body.needsOnboarding).toBe(false);
+    expect(body.agency.referralCode).toBe("ANDES01");
+    expect(body.agency.rntNumber).toBe("123456");
+  });
+
+  it("returns a zero-PII progress shape and isolates agencies", async () => {
+    authed(USER_A);
+    const agencyApi = await import("@/app/api/agency/route");
+    await agencyApi.POST(
+      new Request("http://localhost/api/agency", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "Agencia A", rntNumber: "111111", referralCode: "AGENCIAA" }),
+      }),
+    );
+    const agencyA = memoryRef.current!.tables.agencies[0]!;
+    const groupId = "a2222222-2222-2222-2222-222222222222";
+    memoryRef.current!.tables.travel_groups.push({
+      id: groupId,
+      owner_id: USER_A,
+      agency_id: agencyA.id,
+      attributed_at: new Date().toISOString(),
+      created_at: new Date().toISOString(),
+    });
+    memoryRef.current!.tables.group_members.push({
+      group_id: groupId,
+      traveler_id: "t1",
+      role: "titular",
+      is_minor: false,
+    });
+    memoryRef.current!.tables.applications.push({
+      id: "app-1",
+      traveler_id: "t1",
+      group_id: groupId,
+      status: "expediente",
+      ds160_progress: { chapters_done: 3, chapters_total: 10 },
+      last_activity_at: new Date().toISOString(),
+    });
+
+    const portalA = (await (await agencyApi.GET(new Request("http://localhost/api/agency"))).json()) as {
+      clients: Array<Record<string, unknown>>;
+    };
+    expect(portalA.clients).toHaveLength(1);
+    expect(portalA.clients[0]?.clientCode).toBe(clientCodeForGroup(groupId));
+    expect(JSON.stringify(portalA.clients)).not.toMatch(/email|passport|givenNames|surnames|Laura/i);
+    expect(
+      assertZeroPiiProgress({
+        agency_id: agencyA.id,
+        group_id: groupId,
+        client_code: clientCodeForGroup(groupId),
+        people_count: 1,
+        stage: "expediente",
+        completion_percent: 30,
+        ds160_paid: false,
+        radar_status: "none",
+        attributed_at: null,
+        last_activity_at: null,
+      }),
+    ).toBe(true);
+
+    authed(USER_B);
+    await agencyApi.POST(
+      new Request("http://localhost/api/agency", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "Agencia B", rntNumber: "222222", referralCode: "AGENCIAB" }),
+      }),
+    );
+    const portalB = (await (await agencyApi.GET(new Request("http://localhost/api/agency"))).json()) as {
+      clients: unknown[];
+      agency: { referralCode: string };
+    };
+    expect(portalB.agency.referralCode).toBe("AGENCIAB");
+    expect(portalB.clients).toHaveLength(0);
+  });
+});
