@@ -396,7 +396,7 @@ export function createMemoryAdmin(seed?: {
     ];
   }
 
-  async function rpc(fn: string, args: Record<string, string | number>) {
+  async function rpc(fn: string, args: Record<string, string | number | boolean>) {
     if (fn === "mark_order_paid") {
       const order = (tables.orders ?? []).find((row) => row.id === args.p_order_id);
       if (!order) return { data: null, error: { message: "pedido no encontrado" } };
@@ -542,12 +542,27 @@ export function createMemoryAdmin(seed?: {
       const limit = Number(args.p_limit ?? 200);
       const worker = String(args.p_worker ?? "drain");
       const leaseSeconds = Number(args.p_lease_seconds ?? 120);
+      const priorityOnly = args.p_priority_only === true || args.p_priority_only === "true";
       const due = (tables.message_log ?? [])
         .filter((row) => {
           if (row.status !== "queued" && row.status !== "failed") return false;
           if (row.scheduled_for && Date.parse(String(row.scheduled_for)) > now) return false;
           if (row.claimed_until && Date.parse(String(row.claimed_until)) >= now) return false;
+          if (
+            priorityOnly &&
+            row.template_key !== "radar_slot_found" &&
+            row.template_key !== "radar_charge_link"
+          ) {
+            return false;
+          }
           return true;
+        })
+        .sort((left, right) => {
+          const leftPriority =
+            left.template_key === "radar_slot_found" || left.template_key === "radar_charge_link" ? 0 : 1;
+          const rightPriority =
+            right.template_key === "radar_slot_found" || right.template_key === "radar_charge_link" ? 0 : 1;
+          return leftPriority - rightPriority;
         })
         .slice(0, limit);
       for (const row of due) {

@@ -91,7 +91,7 @@ async function loadInBatches<T>(
 }
 
 export async function runFollowUpSequences(admin: AdminClient, now: Date = new Date()) {
-  const drained = await drainQueuedMessages(admin, now);
+  const drained = await drainQueuedMessages(admin, now, { deadlineMs: Date.now() + 60_000 });
   const profiles = await fetchAllPages<{ id: string; email: string | null }>((from, to) =>
     admin.from("profiles").select("id, email").order("id", { ascending: true }).range(from, to),
   );

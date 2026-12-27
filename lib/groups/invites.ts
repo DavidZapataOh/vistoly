@@ -369,49 +369,28 @@ export async function loadGroupMemberProgress(
   admin: AdminClient,
   groupId: string,
 ): Promise<GroupMemberProgress[]> {
-  const { data: viewRows } = await admin
-    .from("group_member_progress")
-    .select("group_id, traveler_id, role, is_minor, display_name, application_status, completion_percent, updated_at")
-    .eq("group_id", groupId);
-
-  if (viewRows && viewRows.length > 0) {
-    return viewRows.map((row) => ({
-      groupId: row.group_id,
-      travelerId: row.traveler_id,
-      role: row.role,
-      isMinor: row.is_minor,
-      displayName: row.display_name,
-      applicationStatus: row.application_status,
-      completionPercent: row.completion_percent,
-      updatedAt: row.updated_at,
-    }));
-  }
-
-  const { data: members } = await admin
-    .from("group_members")
-    .select("group_id, traveler_id, role, is_minor, created_at")
-    .eq("group_id", groupId);
-  const { data: invites } = await admin
-    .from("group_invites")
-    .select("accepted_traveler_id, invited_label")
-    .eq("group_id", groupId);
+  const [{ data: members }, { data: invites }, { data: applications }] = await Promise.all([
+    admin.from("group_members").select("group_id, traveler_id, role, is_minor, created_at").eq("group_id", groupId),
+    admin.from("group_invites").select("accepted_traveler_id, invited_label").eq("group_id", groupId),
+    admin
+      .from("applications")
+      .select("traveler_id, status, ds160_progress, last_activity_at, created_at")
+      .eq("group_id", groupId)
+      .order("created_at", { ascending: false }),
+  ]);
 
   const labels = new Map(
     (invites ?? [])
       .filter((row) => row.accepted_traveler_id)
       .map((row) => [row.accepted_traveler_id as string, row.invited_label]),
   );
+  const latestByTraveler = new Map<string, NonNullable<typeof applications>[number]>();
+  for (const application of applications ?? []) {
+    if (!latestByTraveler.has(application.traveler_id)) latestByTraveler.set(application.traveler_id, application);
+  }
 
-  const progress: GroupMemberProgress[] = [];
-  for (const member of members ?? []) {
-    const { data: application } = await admin
-      .from("applications")
-      .select("status, ds160_progress, last_activity_at")
-      .eq("group_id", groupId)
-      .eq("traveler_id", member.traveler_id)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
+  return (members ?? []).map((member) => {
+    const application = latestByTraveler.get(member.traveler_id);
     const chaptersDone = Number((application?.ds160_progress as { chapters_done?: number } | null)?.chapters_done ?? 0);
     const chaptersTotal = Number((application?.ds160_progress as { chapters_total?: number } | null)?.chapters_total ?? 10);
     const displayName =
@@ -420,7 +399,7 @@ export async function loadGroupMemberProgress(
         : member.is_minor
           ? "Menor"
           : labels.get(member.traveler_id)?.trim() || "Acompañante";
-    progress.push({
+    return {
       groupId: member.group_id,
       travelerId: member.traveler_id,
       role: member.role,
@@ -429,7 +408,6 @@ export async function loadGroupMemberProgress(
       applicationStatus: application?.status ?? null,
       completionPercent: chaptersTotal <= 0 ? 0 : Math.min(100, Math.round((chaptersDone / chaptersTotal) * 100)),
       updatedAt: application?.last_activity_at ?? member.created_at,
-    });
-  }
-  return progress;
+    };
+  });
 }

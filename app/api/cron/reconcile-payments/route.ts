@@ -5,7 +5,9 @@ import { captureServerEvent } from "@/lib/analytics/server";
 import { captureServerException } from "@/lib/observability/sentry";
 import {
   boldIdentityKey,
+  boldSimulationEnabled,
   getPaymentLinkStatus,
+  localBoldApiBase,
   signBoldWebhook,
   boldWebhookSecret,
 } from "@/lib/payments/bold";
@@ -29,7 +31,8 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "No autorizado" }, { status: 401 });
   }
 
-  if (!boldIdentityKey()) {
+  const localReconcile = boldSimulationEnabled() && Boolean(localBoldApiBase());
+  if (!boldIdentityKey() && !localReconcile) {
     return NextResponse.json({ ok: true, skipped: true, reason: "bold_unconfigured" });
   }
 

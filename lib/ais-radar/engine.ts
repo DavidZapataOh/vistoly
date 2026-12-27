@@ -529,12 +529,12 @@ async function releaseClaim(admin: AdminClient, subscriptionId: string, worker: 
 
 export async function runDueRadarTicks(
   admin: AdminClient,
-  options: { now?: Date; transport?: AisTransport; rng?: () => number } = {},
+  options: { now?: Date; transport?: AisTransport; rng?: () => number; deadlineMs?: number } = {},
 ): Promise<{ processed: number; expired: number; results: RadarTickResult[] }> {
   const now = options.now ?? new Date();
   const expired = await expirePendingSlots(admin, now);
   const worker = `radar-${now.getTime()}-${Math.random().toString(36).slice(2, 8)}`;
-  const deadline = Date.now() + RADAR_TIME_BUDGET_MS;
+  const deadline = Math.min(Date.now() + RADAR_TIME_BUDGET_MS, options.deadlineMs ?? Number.POSITIVE_INFINITY);
   const results: RadarTickResult[] = [];
 
   while (Date.now() < deadline) {

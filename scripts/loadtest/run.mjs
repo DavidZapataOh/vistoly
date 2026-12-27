@@ -421,7 +421,7 @@ async function jobRetryProbe() {
     values ('notify_retry', '{"probe":true}'::jsonb, 'failed', 1, 8, now() - interval '1 minute')
   `);
   const before = Number(psql("select count(*) from public.background_jobs where kind = 'notify_retry'"));
-  const cron = await runCron("/api/cron/jobs", 120_000);
+  const cron = await runCron("/api/cron/jobs", 290_000);
   const succeeded = Number(
     psql("select count(*) from public.background_jobs where kind = 'notify_retry' and status = 'succeeded'"),
   );
@@ -518,8 +518,38 @@ async function prepareReadyCheckoutUsers(limit = 12) {
   return ready;
 }
 
+async function grupoRepeats(rounds = 5) {
+  const users = await loadUsers(Math.min(200, LOADTEST.userCount));
+  const runs = [];
+  for (let round = 0; round < rounds; round += 1) {
+    const items = Array.from({ length: 200 }, (_, i) => users[i % users.length]);
+    const started = Date.now();
+    const samples = await mapPool(items, 100, (user) =>
+      timed(() =>
+        hit("/api/grupo", {
+          headers: { cookie: authCookie(signUserJwt(user.id, user.email)) },
+        }),
+      ),
+    );
+    runs.push(summarize(`grupo_c100_r${round + 1}`, samples, { durationMs: Date.now() - started, concurrency: 100 }));
+  }
+  return {
+    name: "grupo_c100_repeats",
+    runs,
+    minThroughput: Math.min(...runs.map((row) => row.throughputRps)),
+    maxP95: Math.max(...runs.map((row) => row.p95 ?? 0)),
+  };
+}
+
+async function signWebhook(payload) {
+  const secret = process.env.BOLD_WEBHOOK_SECRET || "loadtest-bold-secret";
+  const rawBody = JSON.stringify(payload);
+  const signature = createHmac("sha256", secret).update(Buffer.from(rawBody, "utf8").toString("base64")).digest("hex");
+  return { rawBody, signature };
+}
+
 async function successfulCheckoutAndWebhooks() {
-  const ready = await prepareReadyCheckoutUsers(12);
+  const ready = await prepareReadyCheckoutUsers(40);
   const unlocked = ready.filter((row) => row.reviewStatus === 200);
   const checkoutStarted = Date.now();
   const checkouts = await Promise.all(
@@ -541,7 +571,6 @@ async function successfulCheckoutAndWebhooks() {
   );
   const checkoutMs = Date.now() - checkoutStarted;
 
-  const secret = process.env.BOLD_WEBHOOK_SECRET || "loadtest-bold-secret";
   const webhookStarted = Date.now();
   const webhookResults = await Promise.all(
     checkouts
@@ -559,8 +588,7 @@ async function successfulCheckoutAndWebhooks() {
             metadata: { reference: order.reference },
           },
         };
-        const rawBody = JSON.stringify(payload);
-        const signature = createHmac("sha256", secret).update(Buffer.from(rawBody, "utf8").toString("base64")).digest("hex");
+        const { rawBody, signature } = await signWebhook(payload);
         const concurrent = await Promise.all(
           Array.from({ length: 4 }, () =>
             hit("/api/webhooks/bold", {
@@ -602,6 +630,217 @@ async function successfulCheckoutAndWebhooks() {
           )
       `),
     ),
+  };
+}
+
+async function radarChargeAndWebhooks() {
+  psql(`
+    update public.radar_subscriptions
+    set status = 'awaiting_confirmation',
+        pending_slot_date = '2026-05-10',
+        pending_slot_time = '08:30',
+        pending_asc_date = '2026-05-09',
+        pending_asc_time = '07:00',
+        pending_expires_at = now() + interval '2 hours',
+        current_appointment_date = '2026-12-01'
+    where id in (
+      select id from public.radar_subscriptions
+      order by created_at
+      offset 40
+      limit 20
+    )
+  `);
+  const lines = psql(`
+    select s.owner_id || '|' || p.email || '|' || s.group_id
+    from public.radar_subscriptions s
+    join public.profiles p on p.id = s.owner_id
+    where s.status = 'awaiting_confirmation'
+      and s.pending_expires_at > now()
+    order by s.created_at
+    limit 20
+  `)
+    .split("\n")
+    .filter(Boolean);
+
+  const confirms = [];
+  for (const line of lines) {
+    const [userId, email, groupId] = line.split("|");
+    const response = await hit("/api/radar/confirm", {
+      method: "POST",
+      headers: {
+        cookie: authCookie(signUserJwt(userId, email)),
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ action: "confirm_slot" }),
+    });
+    let body = null;
+    try {
+      body = JSON.parse(response.text);
+    } catch {
+      body = { raw: response.text.slice(0, 200) };
+    }
+    confirms.push({
+      status: response.status,
+      groupId,
+      chargeStatus: body?.status ?? null,
+      orderId: body?.orderId ?? null,
+      amountCop: body?.amountCop ?? null,
+    });
+  }
+
+  const charged = confirms.filter((row) => row.orderId && row.amountCop === 100000);
+  const webhookResults = await Promise.all(
+    charged.map(async (charge) => {
+      const order = (await rest(`orders?select=id,reference,amount_cop,status,group_id,kind&id=eq.${charge.orderId}`))[0];
+      const payload = {
+        id: `evt_radar_${order.id}`,
+        type: "SALE_APPROVED",
+        subject: `pay_radar_${order.id}`,
+        data: {
+          payment_id: `pay_radar_${order.id}`,
+          amount: { currency: "COP", total: order.amount_cop },
+          payment_method: "PSE",
+          metadata: { reference: order.reference },
+        },
+      };
+      const { rawBody, signature } = await signWebhook(payload);
+      const concurrent = await Promise.all(
+        Array.from({ length: 4 }, () =>
+          hit("/api/webhooks/bold", {
+            method: "POST",
+            headers: { "content-type": "application/json", "x-bold-signature": signature },
+            body: rawBody,
+          }),
+        ),
+      );
+      return { orderId: order.id, amountCop: order.amount_cop, statuses: concurrent.map((row) => row.status) };
+    }),
+  );
+
+  return {
+    name: "radar_charge_and_webhooks",
+    attempted: confirms.length,
+    charged: charged.length,
+    confirmStatuses: confirms.map((row) => row.status),
+    amounts: charged.map((row) => row.amountCop),
+    webhookResults,
+    paidRadarOrders: Number(psql("select count(*) from public.orders where kind = 'radar' and status = 'pagado'")),
+    duplicateRadarPayments: Number(
+      psql(`
+        select count(*) from (
+          select p.order_id
+          from public.payments p
+          join public.orders o on o.id = p.order_id
+          where o.kind = 'radar'
+          group by p.order_id
+          having count(*) > 1
+        ) d
+      `),
+    ),
+    paidRadarWithoutService: Number(
+      psql(`
+        select count(*)
+        from public.orders o
+        join public.travel_groups g on g.id = o.group_id
+        where o.kind = 'radar' and o.status = 'pagado' and g.radar_paid_at is null
+      `),
+    ),
+  };
+}
+
+async function missingWebhookReconcile() {
+  const ready = await prepareReadyCheckoutUsers(8);
+  const unlocked = ready.filter((row) => row.reviewStatus === 200);
+  const checkouts = [];
+  for (const user of unlocked) {
+    const cookie = authCookie(signUserJwt(user.userId, user.email));
+    const response = await hit("/api/checkout", {
+      method: "POST",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ kind: "ds160", groupId: user.groupId }),
+    });
+    let body = null;
+    try {
+      body = JSON.parse(response.text);
+    } catch {
+      body = {};
+    }
+    checkouts.push({ status: response.status, orderId: body?.orderId ?? null });
+  }
+
+  const boldBase = process.env.BOLD_API_URL || "http://127.0.0.1:3200";
+  for (const checkout of checkouts.filter((row) => row.orderId)) {
+    const order = (await rest(`orders?select=id,reference,amount_cop,payment_link,status&id=eq.${checkout.orderId}`))[0];
+    await fetch(`${boldBase}/loadtest/paid`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        id: order.payment_link,
+        total: order.amount_cop,
+        reference: order.reference,
+        transactionId: `recon_${order.id}`,
+      }),
+    });
+  }
+
+  const reconcile = await runCron("/api/cron/reconcile-payments", 120_000);
+  await runCron("/api/cron/jobs", 180_000);
+
+  const orderIds = checkouts.map((row) => row.orderId).filter(Boolean);
+  const paid = orderIds.length
+    ? Number(psql(`select count(*) from public.orders where id in (${orderIds.map((id) => `'${id}'`).join(",")}) and status = 'pagado'`))
+    : 0;
+  const unfulfilled = orderIds.length
+    ? Number(
+        psql(`
+          select count(*) from public.orders o
+          where o.id in (${orderIds.map((id) => `'${id}'`).join(",")})
+            and o.status = 'pagado'
+            and exists (
+              select 1 from public.applications a
+              where a.group_id = o.group_id
+                and a.status in ('escaner', 'expediente', 'ds160_listo')
+            )
+        `),
+      )
+    : 0;
+
+  return {
+    name: "missing_webhook_reconcile",
+    prepared: ready.length,
+    unlocked: unlocked.length,
+    checkoutStatuses: checkouts.map((row) => row.status),
+    reconcile,
+    paid,
+    unfulfilledPaidOrders: unfulfilled,
+    duplicatePayments: Number(
+      psql(`select count(*) from (select order_id from public.payments group by order_id having count(*) > 1) d`),
+    ),
+  };
+}
+
+async function jobsBudgetProbe() {
+  psql(`
+    insert into public.message_log (user_id, channel, category, template_key, status, scheduled_for)
+    select id, 'email', 'transactional', 'radar_slot_found', 'queued', now()
+    from public.profiles
+    order by email
+    offset 200
+    limit 30
+  `);
+  const started = Date.now();
+  const cron = await runCron("/api/cron/jobs", 290_000);
+  return {
+    name: "jobs_budget_probe",
+    wallMs: Date.now() - started,
+    status: cron.status,
+    elapsedMs: cron.body?.elapsedMs ?? cron.ms,
+    budgetMs: cron.body?.budgetMs ?? null,
+    prioritySent: cron.body?.priorityDrain?.sent ?? null,
+    drainedSent: cron.body?.drained?.sent ?? null,
+    radarJobs: (cron.body?.jobs ?? []).filter((job) => job.kind === "radar_tick_batch"),
+    dueRemaining: cron.body?.dueRemaining ?? null,
+    underLimit: (cron.body?.elapsedMs ?? cron.ms) < 300_000,
   };
 }
 
@@ -650,6 +889,8 @@ async function ley2300Delivery() {
     where id in (${users.map((id) => `'${id}'`).join(",")})
   `);
 
+  const { writeFileSync } = await import("node:fs");
+  writeFileSync("/tmp/vistoly-load/mock-resend-fail-first", "1");
   const sunday = await fetch(`${LOADTEST.appUrl}/api/cron/jobs`, {
     headers: {
       authorization: `Bearer ${LOADTEST.cronSecret}`,
@@ -700,6 +941,12 @@ async function ley2300Delivery() {
     `),
   );
 
+  try {
+    const { unlinkSync } = await import("node:fs");
+    unlinkSync("/tmp/vistoly-load/mock-resend-fail-first");
+  } catch {
+    // Flag is local-only.
+  }
   return {
     name: "ley_2300_delivery",
     sundayStatus: sunday.status,
@@ -796,12 +1043,13 @@ async function main() {
   }
   results.authedRepeats = await repeatedAuthedC100(5);
   results.authedByEndpoint = await authedByEndpoint(100, 200);
+  results.grupoRepeats = await grupoRepeats(5);
 
   results.scenarios.push(await runCron("/api/cron/vault-retention", 120_000));
   results.scenarios.push(await runCron("/api/cron/sequences", 240_000));
   results.scenarios.push(await runCron("/api/cron/reconcile-payments", 60_000));
   results.scenarios.push(await overlappingRadar(260_000));
-  results.scenarios.push(await runCron("/api/cron/jobs", 180_000));
+  results.scenarios.push(await runCron("/api/cron/jobs", 290_000));
   results.paymentIntegrity = await paymentIntegrity();
   results.concurrentCheckout = await concurrentCheckout();
   results.checkoutRateLimit = await checkoutRateLimit();
@@ -809,6 +1057,9 @@ async function main() {
   results.sharedIpRateLimit = await sharedIpRateLimit();
   results.ley2300Delivery = await ley2300Delivery();
   results.successfulCheckout = await successfulCheckoutAndWebhooks();
+  results.radarCharge = await radarChargeAndWebhooks();
+  results.missingWebhookReconcile = await missingWebhookReconcile();
+  results.jobsBudget = await jobsBudgetProbe();
   results.integrity = await dataIntegrity();
   results.finishedAt = new Date().toISOString();
 

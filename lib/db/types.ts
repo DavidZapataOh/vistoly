@@ -931,7 +931,13 @@ export interface Database {
         Returns: number;
       };
       claim_due_messages: {
-        Args: { p_limit: number; p_worker: string; p_lease_seconds: number; p_now?: string };
+        Args: {
+          p_limit: number;
+          p_worker: string;
+          p_lease_seconds: number;
+          p_now?: string;
+          p_priority_only?: boolean;
+        };
         Returns: Database["public"]["Tables"]["message_log"]["Row"][];
       };
       claim_background_jobs: {
