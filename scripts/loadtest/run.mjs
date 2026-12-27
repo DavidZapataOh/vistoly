@@ -4,7 +4,7 @@
  * Never point LOADTEST_APP_URL at vistoly.com or production APIs.
  */
 import { createHmac } from "node:crypto";
-import { writeFileSync, mkdirSync } from "node:fs";
+import { writeFileSync, mkdirSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { LOADTEST } from "./env.mjs";
 
@@ -437,6 +437,282 @@ async function jobRetryProbe() {
   };
 }
 
+async function authedByEndpoint(concurrency, total) {
+  const users = await loadUsers(Math.min(200, LOADTEST.userCount));
+  const paths = ["/api/expediente", "/api/grupo", "/api/radar", "/api/checkout"];
+  const results = [];
+  for (const path of paths) {
+    const items = Array.from({ length: total }, (_, i) => users[i % users.length]);
+    const started = Date.now();
+    const samples = await mapPool(items, concurrency, (user) =>
+      timed(() =>
+        hit(path, {
+          headers: { cookie: authCookie(signUserJwt(user.id, user.email)) },
+        }),
+      ),
+    );
+    results.push(summarize(`authed_${path}_c${concurrency}`, samples, { durationMs: Date.now() - started, concurrency, path }));
+  }
+  return results;
+}
+
+async function repeatedAuthedC100(rounds = 5) {
+  const runs = [];
+  for (let index = 0; index < rounds; index += 1) {
+    runs.push(await runAuthed(100, 400));
+  }
+  return {
+    name: "authed_apis_c100_repeats",
+    runs: runs.map((row) => ({
+      throughputRps: row.throughputRps,
+      p95: row.p95,
+      errors: row.errors,
+    })),
+    minRps: Math.min(...runs.map((row) => row.throughputRps)),
+    maxP95: Math.max(...runs.map((row) => row.p95)),
+    errors: runs.reduce((sum, row) => sum + row.errors, 0),
+  };
+}
+
+async function prepareReadyCheckoutUsers(limit = 12) {
+  const answers = JSON.parse(readFileSync(new URL("./complete-answers.json", import.meta.url), "utf8"));
+  const lines = psql(`
+    select p.id || '|' || p.email || '|' || t.id || '|' || g.id
+    from public.profiles p
+    join public.travelers t on t.owner_id = p.id
+    join public.travel_groups g on g.owner_id = p.id
+    join public.applications a on a.traveler_id = t.id
+    where a.status in ('expediente', 'ds160_listo')
+      and not exists (
+        select 1 from public.orders o where o.group_id = g.id and o.kind = 'ds160'
+      )
+    order by p.email
+    limit ${limit}
+  `)
+    .split("\n")
+    .filter(Boolean);
+
+  const ready = [];
+  for (const line of lines) {
+    const [userId, email, travelerId, groupId] = line.split("|");
+    const cookie = authCookie(signUserJwt(userId, email));
+    const saved = await hit(`/api/expediente/${travelerId}/answers`, {
+      method: "PUT",
+      headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ answers }),
+    });
+    const reviewed = await hit(`/api/expediente/${travelerId}/review`, {
+      method: "POST",
+      headers: { cookie },
+    });
+    ready.push({
+      userId,
+      email,
+      travelerId,
+      groupId,
+      saveStatus: saved.status,
+      reviewStatus: reviewed.status,
+      reviewBody: reviewed.text.slice(0, 200),
+    });
+  }
+  return ready;
+}
+
+async function successfulCheckoutAndWebhooks() {
+  const ready = await prepareReadyCheckoutUsers(12);
+  const unlocked = ready.filter((row) => row.reviewStatus === 200);
+  const checkoutStarted = Date.now();
+  const checkouts = await Promise.all(
+    unlocked.map(async (user) => {
+      const cookie = authCookie(signUserJwt(user.userId, user.email));
+      const response = await hit("/api/checkout", {
+        method: "POST",
+        headers: { cookie, "content-type": "application/json", "x-forwarded-for": "203.0.113.10" },
+        body: JSON.stringify({ kind: "ds160", groupId: user.groupId }),
+      });
+      let body = null;
+      try {
+        body = JSON.parse(response.text);
+      } catch {
+        body = { raw: response.text.slice(0, 200) };
+      }
+      return { status: response.status, orderId: body?.orderId ?? null, amountCop: body?.amountCop ?? null };
+    }),
+  );
+  const checkoutMs = Date.now() - checkoutStarted;
+
+  const secret = process.env.BOLD_WEBHOOK_SECRET || "loadtest-bold-secret";
+  const webhookStarted = Date.now();
+  const webhookResults = await Promise.all(
+    checkouts
+      .filter((row) => row.orderId)
+      .map(async (checkout) => {
+        const order = (await rest(`orders?select=id,reference,amount_cop,status,group_id&id=eq.${checkout.orderId}`))[0];
+        const payload = {
+          id: `evt_ready_${order.id}`,
+          type: "SALE_APPROVED",
+          subject: `pay_ready_${order.id}`,
+          data: {
+            payment_id: `pay_ready_${order.id}`,
+            amount: { currency: "COP", total: order.amount_cop },
+            payment_method: "PSE",
+            metadata: { reference: order.reference },
+          },
+        };
+        const rawBody = JSON.stringify(payload);
+        const signature = createHmac("sha256", secret).update(Buffer.from(rawBody, "utf8").toString("base64")).digest("hex");
+        const concurrent = await Promise.all(
+          Array.from({ length: 4 }, () =>
+            hit("/api/webhooks/bold", {
+              method: "POST",
+              headers: { "content-type": "application/json", "x-bold-signature": signature },
+              body: rawBody,
+            }),
+          ),
+        );
+        return {
+          orderId: order.id,
+          statuses: concurrent.map((row) => row.status),
+        };
+      }),
+  );
+  const webhookMs = Date.now() - webhookStarted;
+
+  return {
+    name: "successful_checkout_and_webhooks",
+    prepared: ready.length,
+    unlocked: unlocked.length,
+    checkoutStatuses: checkouts.map((row) => row.status),
+    checkoutMs,
+    createdOrders: checkouts.filter((row) => row.orderId).length,
+    webhookMs,
+    webhookResults,
+    paidOrders: Number(psql("select count(*) from public.orders where status = 'pagado'")),
+    duplicatePayments: Number(
+      psql(`select count(*) from (select order_id from public.payments group by order_id having count(*) > 1) d`),
+    ),
+    unfulfilledPaidOrders: Number(
+      psql(`
+        select count(*) from public.orders o
+        where o.kind = 'ds160' and o.status = 'pagado'
+          and exists (
+            select 1 from public.applications a
+            where a.group_id = o.group_id
+              and a.status in ('escaner', 'expediente', 'ds160_listo')
+          )
+      `),
+    ),
+  };
+}
+
+async function sharedIpRateLimit() {
+  const lines = psql(`
+    select p.id || '|' || p.email
+    from public.profiles p
+    order by p.email
+    offset 400
+    limit 20
+  `)
+    .split("\n")
+    .filter(Boolean);
+  const statuses = [];
+  for (const line of lines) {
+    const [userId, email] = line.split("|");
+    const response = await hit("/api/checkout", {
+      method: "POST",
+      headers: {
+        cookie: authCookie(signUserJwt(userId, email)),
+        "content-type": "application/json",
+        "x-forwarded-for": "198.51.100.20",
+      },
+      body: JSON.stringify({ kind: "ds160" }),
+    });
+    statuses.push(response.status);
+  }
+  return {
+    name: "shared_ip_rate_limit",
+    users: statuses.length,
+    statuses,
+    blockedBySharedIp: statuses.filter((status) => status === 429).length,
+  };
+}
+
+async function ley2300Delivery() {
+  const users = psql(`
+    select id from public.profiles order by email offset 400 limit 5
+  `)
+    .split("\n")
+    .filter(Boolean);
+  psql(`
+    insert into public.message_log (user_id, channel, category, template_key, status, scheduled_for)
+    select id, 'email', 'transactional', 'checkout_ready', 'queued', '2026-12-27T14:00:00Z'
+    from public.profiles
+    where id in (${users.map((id) => `'${id}'`).join(",")})
+  `);
+
+  const sunday = await fetch(`${LOADTEST.appUrl}/api/cron/jobs`, {
+    headers: {
+      authorization: `Bearer ${LOADTEST.cronSecret}`,
+      "x-vistoly-loadtest-now": "2026-12-27T15:00:00.000Z",
+    },
+  });
+  const sundayBody = await sunday.json();
+  const queuedAfterSunday = Number(
+    psql(`select count(*) from public.message_log where user_id in (${users.map((id) => `'${id}'`).join(",")}) and template_key = 'checkout_ready' and status = 'queued'`),
+  );
+
+  const mondayHeaders = {
+    authorization: `Bearer ${LOADTEST.cronSecret}`,
+    "x-vistoly-loadtest-now": "2026-12-28T15:00:00.000Z",
+  };
+  const mondayDrains = [];
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const response = await fetch(`${LOADTEST.appUrl}/api/cron/jobs`, { headers: mondayHeaders });
+    const body = await response.json();
+    mondayDrains.push(body.drained ?? null);
+    const sentNow = Number(
+      psql(`select count(*) from public.message_log where user_id in (${users.map((id) => `'${id}'`).join(",")}) and template_key = 'checkout_ready' and status = 'sent'`),
+    );
+    if (sentNow >= 5) break;
+  }
+  const concurrent = await Promise.all([
+    fetch(`${LOADTEST.appUrl}/api/cron/jobs`, { headers: mondayHeaders }),
+    fetch(`${LOADTEST.appUrl}/api/cron/jobs`, { headers: mondayHeaders }),
+  ]);
+
+  const sent = Number(
+    psql(`select count(*) from public.message_log where user_id in (${users.map((id) => `'${id}'`).join(",")}) and template_key = 'checkout_ready' and status = 'sent'`),
+  );
+  const failed = Number(
+    psql(`select count(*) from public.message_log where user_id in (${users.map((id) => `'${id}'`).join(",")}) and template_key = 'checkout_ready' and status = 'failed'`),
+  );
+  const duplicates = Number(
+    psql(`
+      select count(*) from (
+        select user_id, template_key
+        from public.message_log
+        where user_id in (${users.map((id) => `'${id}'`).join(",")})
+          and template_key = 'checkout_ready'
+          and status = 'sent'
+        group by user_id, template_key
+        having count(*) > 1
+      ) d
+    `),
+  );
+
+  return {
+    name: "ley_2300_delivery",
+    sundayStatus: sunday.status,
+    sundayDrained: sundayBody.drained ?? null,
+    queuedAfterSunday,
+    mondayDrains,
+    concurrentStatuses: concurrent.map((row) => row.status),
+    sent,
+    failed,
+    duplicates,
+  };
+}
+
 async function dataIntegrity() {
   const radars = await restAll("radar_subscriptions?select=id,status,pending_expires_at,checks_last_24h,logins_last_24h");
   const queued = await restAll("message_log?select=id,status,scheduled_for&status=eq.queued");
@@ -518,6 +794,8 @@ async function main() {
   for (const concurrency of [10, 50, 100]) {
     results.scenarios.push(await runAuthed(concurrency, concurrency * 4));
   }
+  results.authedRepeats = await repeatedAuthedC100(5);
+  results.authedByEndpoint = await authedByEndpoint(100, 200);
 
   results.scenarios.push(await runCron("/api/cron/vault-retention", 120_000));
   results.scenarios.push(await runCron("/api/cron/sequences", 240_000));
@@ -528,6 +806,9 @@ async function main() {
   results.concurrentCheckout = await concurrentCheckout();
   results.checkoutRateLimit = await checkoutRateLimit();
   results.jobRetry = await jobRetryProbe();
+  results.sharedIpRateLimit = await sharedIpRateLimit();
+  results.ley2300Delivery = await ley2300Delivery();
+  results.successfulCheckout = await successfulCheckoutAndWebhooks();
   results.integrity = await dataIntegrity();
   results.finishedAt = new Date().toISOString();
 

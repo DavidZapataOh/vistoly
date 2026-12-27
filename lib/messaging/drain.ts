@@ -1,8 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/db/types";
-import { latestMarketingConsent } from "@/lib/messaging/consent";
 import { sendResendEmail } from "@/lib/messaging/resend";
-import { canContact, type MessageCategory } from "@/lib/messaging/schedule";
+import { canContact, type MessageCategory, type RecentMessage } from "@/lib/messaging/schedule";
 import { fetchAllPages } from "@/lib/db/pagination";
 
 type AdminClient = SupabaseClient<Database>;
@@ -46,22 +45,104 @@ const TEMPLATE_COPY: Record<string, { subject: string; text: string }> = {
   },
 };
 
+const BATCH_SIZE = 200;
+const DRAIN_LIMIT = 200;
+
+function chunk<T>(items: T[], size: number): T[][] {
+  const batches: T[][] = [];
+  for (let index = 0; index < items.length; index += size) {
+    batches.push(items.slice(index, index + size));
+  }
+  return batches;
+}
+
 export async function drainQueuedMessages(admin: AdminClient, now: Date = new Date()) {
-  const due = await fetchAllPages<{
+  const worker = `drain-${now.getTime()}`;
+  const claimedResult = await admin.rpc("claim_due_messages", {
+    p_limit: DRAIN_LIMIT,
+    p_worker: worker,
+    p_lease_seconds: 120,
+    p_now: now.toISOString(),
+  });
+  let due: Array<{
     id: string;
     user_id: string;
     channel: string;
     category: string;
     template_key: string;
     scheduled_for: string | null;
-  }>((from, to) =>
-    admin
+  }> = [];
+  if (claimedResult.error) {
+    if (!/could not find|does not exist|schema cache|unknown_rpc/i.test(claimedResult.error.message)) {
+      throw new Error(claimedResult.error.message);
+    }
+    const fallback = await admin
       .from("message_log")
       .select("id, user_id, channel, category, template_key, scheduled_for")
       .in("status", ["queued", "failed"])
       .order("scheduled_for", { ascending: true })
-      .range(from, to),
-  );
+      .range(0, DRAIN_LIMIT - 1);
+    if (fallback.error) throw new Error(fallback.error.message);
+    due = fallback.data ?? [];
+  } else {
+    due = (claimedResult.data ?? []).map((row) => ({
+      id: row.id,
+      user_id: row.user_id,
+      channel: row.channel,
+      category: row.category,
+      template_key: row.template_key,
+      scheduled_for: row.scheduled_for,
+    }));
+  }
+
+  const userIds = [...new Set(due.map((row) => row.user_id))];
+  const profiles = new Map<string, string | null>();
+  const consents = new Map<string, { hasMarketingConsent: boolean; isUnsubscribed: boolean }>();
+  const recentByUser = new Map<string, RecentMessage[]>();
+
+  for (const batch of chunk(userIds, BATCH_SIZE)) {
+    const { data: profileRows } = await admin.from("profiles").select("id, email").in("id", batch);
+    for (const row of profileRows ?? []) profiles.set(row.id, row.email);
+
+    const { data: consentRows } = await admin
+      .from("consent_logs")
+      .select("subject_id, granted, created_at, id")
+      .eq("purpose", "marketing")
+      .in("subject_id", batch)
+      .order("created_at", { ascending: false });
+    for (const row of consentRows ?? []) {
+      if (consents.has(row.subject_id)) continue;
+      consents.set(row.subject_id, {
+        hasMarketingConsent: row.granted === true,
+        isUnsubscribed: row.granted === false,
+      });
+    }
+
+    const sentRows = await fetchAllPages<{
+      user_id: string;
+      category: string;
+      channel: string;
+      sent_at: string | null;
+      status: string;
+    }>((from, to) =>
+      admin
+        .from("message_log")
+        .select("user_id, category, channel, sent_at, status")
+        .in("user_id", batch)
+        .eq("status", "sent")
+        .range(from, to),
+    );
+    for (const row of sentRows) {
+      if (!row.sent_at) continue;
+      const list = recentByUser.get(row.user_id) ?? [];
+      list.push({
+        category: row.category as RecentMessage["category"],
+        channel: row.channel as RecentMessage["channel"],
+        sentAt: String(row.sent_at),
+      });
+      recentByUser.set(row.user_id, list);
+    }
+  }
 
   let sent = 0;
   let skipped = 0;
@@ -73,19 +154,24 @@ export async function drainQueuedMessages(admin: AdminClient, now: Date = new Da
       continue;
     }
 
-    const { data: profile } = await admin.from("profiles").select("email").eq("id", row.user_id).maybeSingle();
-    const consent = await latestMarketingConsent(admin, row.user_id);
+    const consent = consents.get(row.user_id) ?? { hasMarketingConsent: false, isUnsubscribed: false };
     const category = row.category as MessageCategory;
+    const recent = recentByUser.get(row.user_id) ?? [];
     const decision = canContact({
       now,
       category,
       channel: "email",
       hasMarketingConsent: consent.hasMarketingConsent,
       isUnsubscribed: consent.isUnsubscribed,
-      recentMessages: [],
+      recentMessages: recent,
     });
 
     if (!decision.allowed) {
+      await admin
+        .from("message_log")
+        .update({ claimed_until: null, claimed_by: null })
+        .eq("id", row.id)
+        .eq("claimed_by", worker);
       deferred += 1;
       continue;
     }
@@ -95,14 +181,19 @@ export async function drainQueuedMessages(admin: AdminClient, now: Date = new Da
       text: "Tienes una actualización en tu cuenta de Vistoly.",
     };
 
-    if (!profile?.email) {
-      await admin.from("message_log").update({ status: "skipped" }).eq("id", row.id);
+    const email = profiles.get(row.user_id);
+    if (!email) {
+      await admin
+        .from("message_log")
+        .update({ status: "skipped", claimed_until: null, claimed_by: null })
+        .eq("id", row.id)
+        .eq("claimed_by", worker);
       skipped += 1;
       continue;
     }
 
     const result = await sendResendEmail({
-      to: profile.email,
+      to: email,
       subject: copy.subject,
       text: copy.text,
     });
@@ -112,16 +203,21 @@ export async function drainQueuedMessages(admin: AdminClient, now: Date = new Da
         .from("message_log")
         .update({
           status: result.reason === "provider_not_configured" ? "skipped" : "failed",
+          claimed_until: null,
+          claimed_by: null,
         })
         .eq("id", row.id);
       skipped += 1;
       continue;
     }
 
+    const sentAt = now.toISOString();
     await admin
       .from("message_log")
-      .update({ status: "sent", sent_at: now.toISOString() })
+      .update({ status: "sent", sent_at: sentAt, claimed_until: null, claimed_by: null })
       .eq("id", row.id);
+    recent.push({ category, channel: "email", sentAt });
+    recentByUser.set(row.user_id, recent);
     sent += 1;
   }
 

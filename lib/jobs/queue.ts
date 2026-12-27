@@ -52,11 +52,11 @@ async function maybeDispatchTrigger(kind: JobKind, payload: Record<string, unkno
   }
 }
 
-export async function claimJobs(admin: AdminClient, worker: string, limit = 20) {
+export async function claimJobs(admin: AdminClient, worker: string, limit = 20, leaseSeconds = 300) {
   const { data, error } = await admin.rpc("claim_background_jobs", {
     p_limit: limit,
     p_worker: worker,
-    p_lease_seconds: 120,
+    p_lease_seconds: leaseSeconds,
   });
   if (error) throw new Error(error.message);
   return data ?? [];

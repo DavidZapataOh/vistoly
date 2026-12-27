@@ -20,7 +20,7 @@
     },
     {
       "path": "/api/cron/jobs",
-      "schedule": "*/5 * * * *"
+      "schedule": "* * * * *"
     }
   ]
 }

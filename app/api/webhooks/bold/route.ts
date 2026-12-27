@@ -12,7 +12,7 @@ export async function POST(request: Request) {
 
   try {
     try {
-      const allowed = await consumeRateLimit(createAdminClient(), `bold-webhook:${clientIp(request)}`, 120, 60);
+      const allowed = await consumeRateLimit(createAdminClient(), `bold-webhook:${clientIp(request)}`, 600, 60);
       if (!allowed) {
         return NextResponse.json({ error: "Demasiados intentos. Espera un minuto." }, { status: 429 });
       }

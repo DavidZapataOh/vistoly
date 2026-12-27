@@ -254,6 +254,9 @@ export function createMemoryAdmin(seed?: {
         filters.push({ column, op: "lt", value });
         return builder;
       },
+      or() {
+        return builder;
+      },
       range(from: number, to: number) {
         rangeFrom = from;
         rangeTo = to;
@@ -530,6 +533,28 @@ export function createMemoryAdmin(seed?: {
     }
     if (fn === "claim_due_radar_subscriptions" || fn === "release_radar_claim" || fn === "claim_background_jobs") {
       return { data: null, error: { message: "rpc_unavailable_in_memory" } };
+    }
+    if (fn === "count_due_radar_subscriptions") {
+      return { data: 0, error: null };
+    }
+    if (fn === "claim_due_messages") {
+      const now = Date.parse(String(args.p_now ?? new Date().toISOString()));
+      const limit = Number(args.p_limit ?? 200);
+      const worker = String(args.p_worker ?? "drain");
+      const leaseSeconds = Number(args.p_lease_seconds ?? 120);
+      const due = (tables.message_log ?? [])
+        .filter((row) => {
+          if (row.status !== "queued" && row.status !== "failed") return false;
+          if (row.scheduled_for && Date.parse(String(row.scheduled_for)) > now) return false;
+          if (row.claimed_until && Date.parse(String(row.claimed_until)) >= now) return false;
+          return true;
+        })
+        .slice(0, limit);
+      for (const row of due) {
+        row.claimed_until = new Date(now + leaseSeconds * 1000).toISOString();
+        row.claimed_by = worker;
+      }
+      return { data: due, error: null };
     }
     if (fn === "create_or_get_ds160_order") {
       return { data: null, error: { message: "rpc_unavailable_in_memory" } };

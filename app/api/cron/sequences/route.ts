@@ -3,6 +3,10 @@ import { cronAuthorized } from "@/lib/cron-auth";
 import { runFollowUpSequences } from "@/lib/messaging/sequences";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { captureServerException } from "@/lib/observability/sentry";
+import { loadtestNow } from "@/lib/loadtest-clock";
+
+export const runtime = "nodejs";
+export const maxDuration = 300;
 
 async function handle(request: Request) {
   if (!cronAuthorized(request)) {
@@ -11,7 +15,7 @@ async function handle(request: Request) {
 
   try {
     const admin = createAdminClient();
-    const result = await runFollowUpSequences(admin);
+    const result = await runFollowUpSequences(admin, loadtestNow(request));
     return NextResponse.json({ status: "ok", ...result });
   } catch (error) {
     const message = error instanceof Error ? error.message : "";

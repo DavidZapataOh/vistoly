@@ -411,6 +411,8 @@ export interface Database {
           status: "queued" | "sent" | "skipped" | "failed" | "unsubscribed";
           scheduled_for: string | null;
           sent_at: string | null;
+          claimed_until: string | null;
+          claimed_by: string | null;
           created_at: string;
         };
         Insert: {
@@ -422,12 +424,16 @@ export interface Database {
           status: "queued" | "sent" | "skipped" | "failed" | "unsubscribed";
           scheduled_for?: string | null;
           sent_at?: string | null;
+          claimed_until?: string | null;
+          claimed_by?: string | null;
           created_at?: string;
         };
         Update: {
           status?: "queued" | "sent" | "skipped" | "failed" | "unsubscribed";
           scheduled_for?: string | null;
           sent_at?: string | null;
+          claimed_until?: string | null;
+          claimed_by?: string | null;
         };
         Relationships: [];
       };
@@ -919,6 +925,14 @@ export interface Database {
       radar_fleet_counts: {
         Args: Record<string, never>;
         Returns: Json;
+      };
+      count_due_radar_subscriptions: {
+        Args: { p_now?: string };
+        Returns: number;
+      };
+      claim_due_messages: {
+        Args: { p_limit: number; p_worker: string; p_lease_seconds: number; p_now?: string };
+        Returns: Database["public"]["Tables"]["message_log"]["Row"][];
       };
       claim_background_jobs: {
         Args: { p_limit: number; p_worker: string; p_lease_seconds: number; p_now?: string };

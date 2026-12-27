@@ -63,7 +63,13 @@ describe("GET /api/cron/ais-radar", () => {
     );
 
     expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual({ status: "ok", processed: 0, expired: 0 });
+    await expect(response.json()).resolves.toEqual({
+      status: "ok",
+      processed: 0,
+      expired: 0,
+      dueRemaining: 0,
+      workersEnqueued: 0,
+    });
     expect(order).toEqual(["probe", "radar"]);
   });
 

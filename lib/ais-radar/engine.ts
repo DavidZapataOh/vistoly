@@ -440,7 +440,7 @@ export async function runRadarTick(
 }
 
 const RADAR_BATCH_SIZE = 20;
-const RADAR_CONCURRENCY = 4;
+const RADAR_CONCURRENCY = Math.max(1, Math.min(12, Number(process.env.AIS_RADAR_CONCURRENCY ?? 4) || 4));
 const RADAR_LEASE_SECONDS = 180;
 const RADAR_TIME_BUDGET_MS = 240_000;
 

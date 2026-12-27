@@ -6,10 +6,16 @@ import { drainQueuedMessages } from "@/lib/messaging/drain";
 import { runFollowUpSequences } from "@/lib/messaging/sequences";
 import { runVaultRetention } from "@/lib/vault/retention";
 import { runDueRadarTicks } from "@/lib/ais-radar/engine";
+import { enqueueRadarWorkers } from "@/lib/ais-radar/fanout";
 import { claimJobs, completeJob } from "@/lib/jobs/queue";
 import { fulfillUnfulfilledPaidOrders } from "@/lib/payments/fulfill";
+import { loadtestNow } from "@/lib/loadtest-clock";
 
 export const runtime = "nodejs";
+export const maxDuration = 300;
+
+const JOB_CLAIM_LIMIT = 6;
+const JOB_LEASE_SECONDS = 300;
 
 async function runReconcile(request: Request): Promise<void> {
   const origin = new URL(request.url).origin;
@@ -22,6 +28,36 @@ async function runReconcile(request: Request): Promise<void> {
   }
 }
 
+async function runClaimedJob(
+  admin: ReturnType<typeof createAdminClient>,
+  request: Request,
+  now: Date,
+  job: { id: string; kind: string; attempts: number; max_attempts: number },
+): Promise<{ id: string; kind: string; status: string; processed?: number }> {
+  try {
+    let processed: number | undefined;
+    if (job.kind === "drain_messages" || job.kind === "notify_retry") await drainQueuedMessages(admin, now);
+    else if (job.kind === "vault_retention") await runVaultRetention(admin);
+    else if (job.kind === "radar_tick_batch") {
+      const result = await runDueRadarTicks(admin);
+      processed = result.processed;
+    } else if (job.kind === "sequences") await runFollowUpSequences(admin, now);
+    else if (job.kind === "reconcile_payments") await runReconcile(request);
+    else if (job.kind === "fulfill_payment") await fulfillUnfulfilledPaidOrders(admin);
+    await completeJob(admin, job.id, { ok: true });
+    return { id: job.id, kind: job.kind, status: "succeeded", processed };
+  } catch (error) {
+    await captureServerException(error, { route: "jobs", jobId: job.id, kind: job.kind });
+    await completeJob(admin, job.id, {
+      ok: false,
+      error: error instanceof Error ? error.message : "job_failed",
+      attempts: job.attempts,
+      maxAttempts: job.max_attempts,
+    });
+    return { id: job.id, kind: job.kind, status: "failed" };
+  }
+}
+
 async function handle(request: Request) {
   if (!cronAuthorized(request)) {
     return NextResponse.json({ error: "No autorizado" }, { status: 401 });
@@ -29,35 +65,30 @@ async function handle(request: Request) {
 
   try {
     const admin = createAdminClient();
-    const drained = await drainQueuedMessages(admin);
+    const now = loadtestNow(request);
+    const drained = await drainQueuedMessages(admin, now);
     const fulfilled = await fulfillUnfulfilledPaidOrders(admin);
     const worker = `jobs-${Date.now()}`;
-    const jobs = await claimJobs(admin, worker, 20);
-    const results: Array<{ id: string; kind: string; status: string }> = [];
+    const jobs = await claimJobs(admin, worker, JOB_CLAIM_LIMIT, JOB_LEASE_SECONDS);
+    const radarJobs = jobs.filter((job) => job.kind === "radar_tick_batch");
+    const otherJobs = jobs.filter((job) => job.kind !== "radar_tick_batch");
+    const results: Array<{ id: string; kind: string; status: string; processed?: number }> = [];
 
-    for (const job of jobs) {
-      try {
-        if (job.kind === "drain_messages" || job.kind === "notify_retry") await drainQueuedMessages(admin);
-        else if (job.kind === "vault_retention") await runVaultRetention(admin);
-        else if (job.kind === "radar_tick_batch") await runDueRadarTicks(admin);
-        else if (job.kind === "sequences") await runFollowUpSequences(admin);
-        else if (job.kind === "reconcile_payments") await runReconcile(request);
-        else if (job.kind === "fulfill_payment") await fulfillUnfulfilledPaidOrders(admin);
-        await completeJob(admin, job.id, { ok: true });
-        results.push({ id: job.id, kind: job.kind, status: "succeeded" });
-      } catch (error) {
-        await captureServerException(error, { route: "jobs", jobId: job.id, kind: job.kind });
-        await completeJob(admin, job.id, {
-          ok: false,
-          error: error instanceof Error ? error.message : "job_failed",
-          attempts: job.attempts,
-          maxAttempts: job.max_attempts,
-        });
-        results.push({ id: job.id, kind: job.kind, status: "failed" });
-      }
+    for (const job of otherJobs) {
+      results.push(await runClaimedJob(admin, request, now, job));
     }
+    const radarResults = await Promise.all(radarJobs.map((job) => runClaimedJob(admin, request, now, job)));
+    results.push(...radarResults);
 
-    return NextResponse.json({ status: "ok", drained, fulfilled, jobs: results });
+    const fanout = await enqueueRadarWorkers(admin);
+    return NextResponse.json({
+      status: "ok",
+      drained,
+      fulfilled,
+      jobs: results,
+      dueRemaining: fanout.dueRemaining,
+      workersEnqueued: fanout.workersEnqueued,
+    });
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
     if (message.includes("Faltan NEXT_PUBLIC_SUPABASE") || message.includes("SERVICE_ROLE")) {

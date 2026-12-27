@@ -17,9 +17,13 @@ export async function sendResendEmail(input: {
   }
 
   const fetchImpl = input.fetchImpl ?? fetch;
+  const override = process.env.RESEND_API_URL?.trim();
+  const apiBase = (
+    override && !process.env.VERCEL && !process.env.VERCEL_ENV ? override : "https://api.resend.com"
+  ).replace(/\/$/, "");
   try {
     const response = await fetchWithTimeout(
-      "https://api.resend.com/emails",
+      `${apiBase}/emails`,
       {
         method: "POST",
         headers: {
