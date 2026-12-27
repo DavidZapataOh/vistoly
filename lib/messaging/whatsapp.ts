@@ -20,6 +20,85 @@ export const WHATSAPP_BUTTONS: Array<{ id: WhatsAppButtonId; title: string }> = 
   { id: "pause_radar", title: "Pausar radar" },
 ];
 
+const WHATSAPP_BUTTON_ALIASES: Record<string, WhatsAppButtonId> = {
+  confirm_slot: "confirm_slot",
+  keep_current: "keep_current",
+  pause_radar: "pause_radar",
+  "confirmar cita": "confirm_slot",
+  "mantener actual": "keep_current",
+  "pausar radar": "pause_radar",
+};
+
+const COLOMBIAN_MONTHS = [
+  "enero",
+  "febrero",
+  "marzo",
+  "abril",
+  "mayo",
+  "junio",
+  "julio",
+  "agosto",
+  "septiembre",
+  "octubre",
+  "noviembre",
+  "diciembre",
+] as const;
+
+const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const TIME_24H = /^(\d{1,2}):(\d{2})(?::\d{2})?$/;
+
+function daysInMonth(year: number, month: number): number {
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+function parseIsoDateParts(isoDate: string): { year: number; month: number; day: number } | null {
+  const match = ISO_DATE.exec(isoDate.trim());
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1 || day > daysInMonth(year, month)) return null;
+  return { year, month, day };
+}
+
+function parseTime24h(time24h: string): { hour: number; minute: number } | null {
+  const match = TIME_24H.exec(time24h.trim());
+  if (!match) return null;
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  if (hour > 23 || minute > 59) return null;
+  return { hour, minute };
+}
+
+function formatColombianClock(hour: number, minute: number): string {
+  const minuteText = String(minute).padStart(2, "0");
+  if (hour === 0) return `12:${minuteText} a. m.`;
+  if (hour < 12) return `${hour}:${minuteText} a. m.`;
+  if (hour === 12 && minute === 0) return "12:00 m.";
+  if (hour === 12) return `12:${minuteText} p. m.`;
+  return `${hour - 12}:${minuteText} p. m.`;
+}
+
+/** Formats YYYY-MM-DD as natural Colombian Spanish without UTC day shifts. */
+export function formatColombianDate(isoDate: string): string {
+  const parts = parseIsoDateParts(isoDate);
+  if (!parts) return isoDate;
+  return `${parts.day} de ${COLOMBIAN_MONTHS[parts.month - 1]} de ${parts.year}`;
+}
+
+/** Formats YYYY-MM-DD and HH:MM as natural Colombian Spanish date and time. */
+export function formatColombianDateTime(isoDate: string, time24h: string): string {
+  const dateText = formatColombianDate(isoDate);
+  const time = parseTime24h(time24h);
+  if (!time) return `${dateText} a las ${time24h}`;
+  return `${dateText} a las ${formatColombianClock(time.hour, time.minute)}`;
+}
+
+export function normalizeWhatsAppButtonId(value: string | null | undefined): WhatsAppButtonId | null {
+  if (!value) return null;
+  return WHATSAPP_BUTTON_ALIASES[value.trim().toLowerCase()] ?? null;
+}
+
 export function normalizePhoneE164(phone: string): string | null {
   const trimmed = phone.trim();
   if (!trimmed) return null;
@@ -126,9 +205,45 @@ export type OutboundNotifyInput = {
   subject: string;
   text: string;
   buttons?: boolean;
+  templateLanguage?: string;
+  templateBodyParams?: string[];
+  templateButtonPayloads?: WhatsAppButtonId[];
   now?: Date;
   fetchImpl?: typeof fetch;
 };
+
+type TemplateComponent =
+  | { type: "body"; parameters: Array<{ type: "text"; text: string }> }
+  | {
+      type: "button";
+      sub_type: "quick_reply";
+      index: string;
+      parameters: Array<{ type: "payload"; payload: WhatsAppButtonId }>;
+    };
+
+function buildTemplateComponents(input: OutboundNotifyInput): TemplateComponent[] | undefined {
+  if (input.templateBodyParams === undefined && input.templateButtonPayloads === undefined) {
+    return undefined;
+  }
+  const components: TemplateComponent[] = [];
+  if (input.templateBodyParams) {
+    components.push({
+      type: "body",
+      parameters: input.templateBodyParams.map((text) => ({ type: "text", text })),
+    });
+  }
+  if (input.templateButtonPayloads) {
+    input.templateButtonPayloads.forEach((payload, index) => {
+      components.push({
+        type: "button",
+        sub_type: "quick_reply",
+        index: String(index),
+        parameters: [{ type: "payload", payload }],
+      });
+    });
+  }
+  return components;
+}
 
 export type OutboundNotifyResult = {
   channel: "whatsapp" | "email" | "none";
@@ -180,6 +295,7 @@ async function dispatchOutbound(
   }
 
   if (useWhatsApp && input.phone) {
+    const templateComponents = buildTemplateComponents(input);
     const payload = input.buttons
       ? {
           messaging_product: "whatsapp",
@@ -202,7 +318,8 @@ async function dispatchOutbound(
           type: "template",
           template: {
             name: input.templateName ?? input.templateKey,
-            language: { code: "es" },
+            language: { code: input.templateLanguage ?? "es" },
+            ...(templateComponents ? { components: templateComponents } : {}),
           },
         };
     try {

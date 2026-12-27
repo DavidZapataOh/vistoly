@@ -1,7 +1,13 @@
 import { NextResponse } from "next/server";
 import { confirmRadarSlot } from "@/lib/ais-radar/service";
 import { recordMarketingUnsubscribe } from "@/lib/messaging/consent";
-import { hashPhone, normalizePhoneE164, verifyWhatsAppSignature } from "@/lib/messaging/whatsapp";
+import {
+  hashPhone,
+  normalizePhoneE164,
+  normalizeWhatsAppButtonId,
+  verifyWhatsAppSignature,
+  type WhatsAppButtonId,
+} from "@/lib/messaging/whatsapp";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export async function GET(request: Request) {
@@ -46,11 +52,22 @@ function extractMessages(payload: unknown): InboundMessage[] {
   return messages;
 }
 
-function actionFromMessage(message: InboundMessage): { payloadType: string; actionKey: string | null; text: string } {
-  const interactiveId = message.interactive?.button_reply?.id ?? message.button?.payload ?? null;
-  const text = (message.text?.body ?? message.button?.text ?? "").trim();
-  if (interactiveId) {
-    return { payloadType: "interactive", actionKey: interactiveId, text };
+function actionFromMessage(message: InboundMessage): {
+  payloadType: string;
+  actionKey: WhatsAppButtonId | null;
+  text: string;
+} {
+  const text = (message.text?.body ?? message.button?.text ?? message.interactive?.button_reply?.title ?? "").trim();
+  const actionKey =
+    normalizeWhatsAppButtonId(message.interactive?.button_reply?.id) ??
+    normalizeWhatsAppButtonId(message.interactive?.button_reply?.title) ??
+    normalizeWhatsAppButtonId(message.button?.payload) ??
+    normalizeWhatsAppButtonId(message.button?.text);
+  if (message.interactive?.button_reply) {
+    return { payloadType: "interactive", actionKey, text };
+  }
+  if (message.button) {
+    return { payloadType: "button", actionKey, text };
   }
   return { payloadType: message.type ?? "text", actionKey: null, text };
 }
@@ -128,10 +145,7 @@ export async function POST(request: Request) {
         continue;
       }
 
-      if (
-        ownerId &&
-        (parsed.actionKey === "confirm_slot" || parsed.actionKey === "keep_current" || parsed.actionKey === "pause_radar")
-      ) {
+      if (ownerId && parsed.actionKey) {
         await confirmRadarSlot(admin, ownerId, parsed.actionKey);
       }
       processed.push(providerMessageId);
