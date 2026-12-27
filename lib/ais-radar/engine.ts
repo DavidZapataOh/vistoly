@@ -1,6 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/db/types";
-import { sendWhatsAppInteractiveButtons } from "@/lib/messaging/whatsapp";
+import {
+  formatColombianDate,
+  formatColombianDateTime,
+  sendWhatsAppTemplate,
+} from "@/lib/messaging/whatsapp";
 import { appendRadarEvent } from "./events";
 import {
   datesInRange,
@@ -190,22 +194,33 @@ async function findPairedSlot(
 
 async function notifySlotFound(admin: AdminClient, sub: SubscriptionRow, slot: RadarSlot, now: Date) {
   const { data: profile } = await admin.from("profiles").select("email, phone_enc").eq("id", sub.owner_id).maybeSingle();
+  const slotDateTime = formatColombianDateTime(slot.date, slot.time);
+  const currentAppointmentDate = formatColombianDate(sub.current_appointment_date);
+  const ascLine = slot.ascDate
+    ? slot.ascTime
+      ? `CAS/ASC: ${formatColombianDateTime(slot.ascDate, slot.ascTime)}.`
+      : `CAS/ASC: ${formatColombianDate(slot.ascDate)}.`
+    : "";
   const text = [
-    `Encontramos un cupo el ${slot.date} a las ${slot.time} en la Embajada de Bogotá.`,
-    slot.ascDate ? `CAS/ASC: ${slot.ascDate} ${slot.ascTime ?? ""}.` : "",
-    `Tu cita actual es el ${sub.current_appointment_date}.`,
+    `Encontramos un cupo el ${slotDateTime} en la Embajada de Bogotá.`,
+    ascLine,
+    `Tu cita actual es el ${currentAppointmentDate}.`,
     "Confirma en tu cuenta de Vistoly si quieres reprogramar. Nadie puede garantizar una visa ni una fecha.",
     "La tasa consular USD 185 se paga aparte, directo a la Embajada.",
   ]
     .filter(Boolean)
     .join(" ");
 
-  await sendWhatsAppInteractiveButtons({
+  await sendWhatsAppTemplate({
     admin,
     userId: sub.owner_id,
     email: profile?.email ?? null,
     phone: await decryptOwnerPhone(admin, sub.owner_id, profile?.phone_enc),
     templateKey: "radar_slot_found",
+    templateName: "radar_slot_found",
+    templateLanguage: "es",
+    templateBodyParams: [slotDateTime, currentAppointmentDate],
+    templateButtonPayloads: ["confirm_slot", "keep_current", "pause_radar"],
     subject: "Hay un cupo de cita más cercano",
     text,
     now,

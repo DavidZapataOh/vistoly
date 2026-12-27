@@ -141,6 +141,67 @@ describe("WhatsApp webhook", () => {
     expect(memoryRef.current!.tables.radar_subscriptions[0]?.status).toBe("paused");
   });
 
+  it("applies a template quick-reply payload id", async () => {
+    const { POST } = await import("@/app/api/whatsapp/webhook/route");
+    const raw = inbound({
+      id: "wamid.button.payload",
+      from: "573001112233",
+      type: "button",
+      button: { payload: "keep_current", text: "Mantener actual" },
+    });
+    const response = await POST(
+      new Request("http://localhost/api/whatsapp/webhook", {
+        method: "POST",
+        headers: { "X-Hub-Signature-256": sign(raw) },
+        body: raw,
+      }),
+    );
+    expect(response.status).toBe(200);
+    expect(memoryRef.current!.tables.radar_subscriptions[0]?.status).toBe("active");
+    expect(memoryRef.current!.tables.whatsapp_inbound_events[0]?.action_key).toBe("keep_current");
+    expect(memoryRef.current!.tables.whatsapp_inbound_events[0]?.payload_type).toBe("button");
+  });
+
+  it("maps a Spanish template button label when the payload is missing", async () => {
+    const { POST } = await import("@/app/api/whatsapp/webhook/route");
+    const raw = inbound({
+      id: "wamid.button.label",
+      from: "573001112233",
+      type: "button",
+      button: { text: "  Pausar radar " },
+    });
+    const response = await POST(
+      new Request("http://localhost/api/whatsapp/webhook", {
+        method: "POST",
+        headers: { "X-Hub-Signature-256": sign(raw) },
+        body: raw,
+      }),
+    );
+    expect(response.status).toBe(200);
+    expect(memoryRef.current!.tables.radar_subscriptions[0]?.status).toBe("paused");
+    expect(memoryRef.current!.tables.whatsapp_inbound_events[0]?.action_key).toBe("pause_radar");
+  });
+
+  it("maps an interactive Spanish button title to the canonical action", async () => {
+    const { POST } = await import("@/app/api/whatsapp/webhook/route");
+    const raw = inbound({
+      id: "wamid.interactive.title",
+      from: "573001112233",
+      type: "interactive",
+      interactive: { button_reply: { title: "  Mantener actual " } },
+    });
+    const response = await POST(
+      new Request("http://localhost/api/whatsapp/webhook", {
+        method: "POST",
+        headers: { "X-Hub-Signature-256": sign(raw) },
+        body: raw,
+      }),
+    );
+    expect(response.status).toBe(200);
+    expect(memoryRef.current!.tables.radar_subscriptions[0]?.status).toBe("active");
+    expect(memoryRef.current!.tables.whatsapp_inbound_events[0]?.action_key).toBe("keep_current");
+  });
+
   it("honors BAJA opt-out and pauses the radar", async () => {
     const { POST } = await import("@/app/api/whatsapp/webhook/route");
     const raw = inbound({ id: "wamid.baja", from: "573001112233", type: "text", text: { body: "BAJA" } });
