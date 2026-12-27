@@ -49,6 +49,24 @@ describe("family invite tokens and privacy", () => {
         { travelerOwnerId: "companion", userId: "companion" },
       ),
     ).toBe(true);
+    expect(
+      canReadTravelerAnswers(
+        { role: "titular", is_minor: false },
+        { travelerOwnerId: "owner", userId: "companion" },
+      ),
+    ).toBe(false);
+    expect(
+      canReadTravelerAnswers(
+        { role: "acompanante", is_minor: true },
+        { travelerOwnerId: "owner", userId: "companion" },
+      ),
+    ).toBe(false);
+    expect(
+      canReadTravelerAnswers(
+        { role: "acompanante", is_minor: true },
+        { travelerOwnerId: "owner", userId: "owner" },
+      ),
+    ).toBe(true);
     expect(canReadTravelerAnswers({ role: "acompanante", is_minor: true })).toBe(true);
     expect(adultPrivacyCopy()).toContain("porcentaje de avance");
   });

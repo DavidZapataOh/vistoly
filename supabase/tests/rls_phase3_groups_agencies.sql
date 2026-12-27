@@ -164,7 +164,7 @@ select ok(
 
 select is(
   (select client_code from public.agency_client_progress where group_id = 'a2222222-2222-2222-2222-222222222222'),
-  'VIS-' || upper(substr(encode(digest('a2222222-2222-2222-2222-222222222222', 'sha256'), 'hex'), 1, 6)),
+  'VIS-' || upper(substr(encode(sha256(convert_to('a2222222-2222-2222-2222-222222222222', 'UTF8')), 'hex'), 1, 6)),
   'agency_client_progress uses a deterministic anonymized client code'
 );
 

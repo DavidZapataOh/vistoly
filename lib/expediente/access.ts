@@ -7,8 +7,8 @@ export function canReadTravelerAnswers(
   },
   access?: { travelerOwnerId?: string | null; userId?: string | null },
 ): boolean {
-  if (access?.travelerOwnerId && access.userId && access.travelerOwnerId === access.userId) {
-    return true;
+  if (access?.userId) {
+    return Boolean(access.travelerOwnerId && access.travelerOwnerId === access.userId);
   }
   return member.role === "titular" || member.is_minor === true;
 }

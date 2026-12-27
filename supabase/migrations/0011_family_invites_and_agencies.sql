@@ -417,7 +417,7 @@ as $$
   select
     tg.agency_id,
     tg.id as group_id,
-    'VIS-' || upper(substr(encode(digest(tg.id::text, 'sha256'), 'hex'), 1, 6)) as client_code,
+    'VIS-' || upper(substr(encode(sha256(convert_to(tg.id::text, 'UTF8')), 'hex'), 1, 6)) as client_code,
     coalesce(members.people_count, 0)::integer as people_count,
     coalesce(progress.stage, 'escaner') as stage,
     coalesce(progress.completion_percent, 0)::integer as completion_percent,

@@ -253,67 +253,116 @@ export async function acceptGroupInvite(
     return { ok: false as const, status: 400, error: "El titular no puede aceptar su propia invitación" };
   }
 
+  if (await userIsGroupMember(admin, group.id, userId)) {
+    return { ok: false as const, status: 409, error: "Ya perteneces a este grupo" };
+  }
+
   const count = await memberCount(admin, group.id);
   if (!canAddMember(count)) {
     return { ok: false as const, status: 400, error: "Un grupo admite máximo 6 personas" };
   }
 
-  const travelerId = newTravelerId();
-  const provider = activeProvider();
-  const dek = generateDek();
-  const wrapped = await provider.wrapDek(dek, { travelerId });
-  const created = await admin
-    .from("travelers")
-    .insert({
-      id: travelerId,
-      owner_id: userId,
-      dek_wrapped: wrapped.wrapped,
-      dek_provider: wrapped.provider,
-      dek_version: wrapped.version,
-    })
-    .select("id")
-    .single();
-  if (created.error || !created.data) {
-    return { ok: false as const, status: 500, error: "No se pudo crear tu expediente" };
-  }
-
-  const memberInsert = await admin.from("group_members").insert({
-    group_id: group.id,
-    traveler_id: travelerId,
-    role: "acompanante",
-    is_minor: false,
-    guardian_traveler_id: null,
-  });
-  if (memberInsert.error) {
-    const message = memberInsert.error.message ?? "";
-    if (message.includes("6 members") || message.includes("máximo 6") || message.includes("at most 6")) {
-      return { ok: false as const, status: 400, error: "Un grupo admite máximo 6 personas" };
-    }
-    return { ok: false as const, status: 500, error: "No se pudo unir al grupo" };
-  }
-
-  const application = await ensureApplication(admin, travelerId, group.id);
-  await ensureExpedienteStatus(admin, application);
-
-  const accepted = await admin
+  const claimed = await admin
     .from("group_invites")
-    .update({
-      accepted_by: userId,
-      accepted_traveler_id: travelerId,
-    })
+    .update({ accepted_by: userId })
     .eq("id", invite.id)
     .is("accepted_by", null)
-    .is("revoked_at", null);
-  if (accepted.error) {
-    return { ok: false as const, status: 500, error: "No se pudo aceptar la invitación" };
+    .is("revoked_at", null)
+    .gt("expires_at", new Date().toISOString())
+    .select("id");
+  if (claimed.error || !claimed.data?.length) {
+    return { ok: false as const, status: 409, error: "Esta invitación ya no está disponible" };
   }
 
-  return {
-    ok: true as const,
-    groupId: group.id,
-    travelerId,
-    redirectTo: `/expediente?viajero=${travelerId}`,
+  const travelerId = newTravelerId();
+  const releaseClaim = async () => {
+    await admin
+      .from("group_invites")
+      .update({ accepted_by: null, accepted_traveler_id: null })
+      .eq("id", invite.id)
+      .eq("accepted_by", userId);
   };
+
+  try {
+    const provider = activeProvider();
+    const dek = generateDek();
+    const wrapped = await provider.wrapDek(dek, { travelerId });
+    const created = await admin
+      .from("travelers")
+      .insert({
+        id: travelerId,
+        owner_id: userId,
+        dek_wrapped: wrapped.wrapped,
+        dek_provider: wrapped.provider,
+        dek_version: wrapped.version,
+      })
+      .select("id")
+      .single();
+    if (created.error || !created.data) {
+      await releaseClaim();
+      return { ok: false as const, status: 500, error: "No se pudo crear tu expediente" };
+    }
+
+    const memberInsert = await admin.from("group_members").insert({
+      group_id: group.id,
+      traveler_id: travelerId,
+      role: "acompanante",
+      is_minor: false,
+      guardian_traveler_id: null,
+    });
+    if (memberInsert.error) {
+      await admin.from("travelers").delete().eq("id", travelerId);
+      await releaseClaim();
+      const message = memberInsert.error.message ?? "";
+      if (message.includes("6 members") || message.includes("máximo 6") || message.includes("at most 6")) {
+        return { ok: false as const, status: 400, error: "Un grupo admite máximo 6 personas" };
+      }
+      return { ok: false as const, status: 500, error: "No se pudo unir al grupo" };
+    }
+
+    const application = await ensureApplication(admin, travelerId, group.id);
+    await ensureExpedienteStatus(admin, application);
+
+    const linked = await admin
+      .from("group_invites")
+      .update({ accepted_traveler_id: travelerId })
+      .eq("id", invite.id)
+      .eq("accepted_by", userId)
+      .select("id");
+    if (linked.error || !linked.data?.length) {
+      await admin.from("applications").delete().eq("traveler_id", travelerId).eq("group_id", group.id);
+      await admin.from("group_members").delete().eq("group_id", group.id).eq("traveler_id", travelerId);
+      await admin.from("travelers").delete().eq("id", travelerId);
+      await releaseClaim();
+      return { ok: false as const, status: 500, error: "No se pudo aceptar la invitación" };
+    }
+
+    return {
+      ok: true as const,
+      groupId: group.id,
+      travelerId,
+      redirectTo: `/expediente?viajero=${travelerId}`,
+    };
+  } catch (error) {
+    await admin.from("applications").delete().eq("traveler_id", travelerId).eq("group_id", group.id);
+    await admin.from("group_members").delete().eq("group_id", group.id).eq("traveler_id", travelerId);
+    await admin.from("travelers").delete().eq("id", travelerId);
+    await releaseClaim();
+    throw error;
+  }
+}
+
+async function userIsGroupMember(admin: AdminClient, groupId: string, userId: string): Promise<boolean> {
+  const { data: members } = await admin.from("group_members").select("traveler_id").eq("group_id", groupId);
+  for (const member of members ?? []) {
+    const { data: traveler } = await admin
+      .from("travelers")
+      .select("id, owner_id")
+      .eq("id", member.traveler_id)
+      .maybeSingle();
+    if (traveler?.owner_id === userId) return true;
+  }
+  return false;
 }
 
 export async function loadGroupMemberProgress(

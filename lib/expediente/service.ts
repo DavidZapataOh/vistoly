@@ -575,11 +575,21 @@ export async function removeGroupMember(
   if (member.role === "titular") {
     return { ok: false as const, status: 400, error: "No puedes quitar al titular del grupo" };
   }
+  const { data: group } = await admin
+    .from("travel_groups")
+    .select("id, owner_id")
+    .eq("id", workspace.groupId)
+    .maybeSingle();
+  if (!group || group.owner_id !== userId) {
+    return { ok: false as const, status: 403, error: "Solo el titular puede quitar a una persona del grupo" };
+  }
+
   const traveler = await loadTravelerRecord(admin, memberId);
-  if (!traveler || traveler.owner_id !== userId) {
+  if (!traveler) {
     return { ok: false as const, status: 404, error: "Viajero no encontrado" };
   }
 
+  // Drop membership only. An invited adult keeps their own traveler, application, and vault.
   await admin.from("group_members").delete().eq("group_id", workspace.groupId).eq("traveler_id", memberId);
   return { ok: true as const, group: await loadGroupState(admin, userId, email) };
 }

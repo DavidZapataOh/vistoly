@@ -1,6 +1,6 @@
 type Row = Record<string, unknown>;
 
-type Filter = { column: string; op: "eq" | "in" | "is"; value: unknown };
+type Filter = { column: string; op: "eq" | "in" | "is" | "gt"; value: unknown };
 
 function matches(row: Row, filters: Filter[]): boolean {
   return filters.every((filter) => {
@@ -8,6 +8,7 @@ function matches(row: Row, filters: Filter[]): boolean {
     if (filter.op === "eq") return current === filter.value;
     if (filter.op === "is") return current === filter.value;
     if (filter.op === "in") return Array.isArray(filter.value) && filter.value.includes(current);
+    if (filter.op === "gt") return String(current ?? "") > String(filter.value ?? "");
     return true;
   });
 }
@@ -233,6 +234,10 @@ export function createMemoryAdmin(seed?: {
       },
       is(column: string, value: unknown) {
         filters.push({ column, op: "is", value });
+        return builder;
+      },
+      gt(column: string, value: unknown) {
+        filters.push({ column, op: "gt", value });
         return builder;
       },
       order(column: string, options?: { ascending?: boolean }) {
