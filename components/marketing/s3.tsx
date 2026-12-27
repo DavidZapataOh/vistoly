@@ -163,7 +163,7 @@ export function AgenciasBand() {
         </div>
         <div>
           <h2 id="ag-h" className="d-2 max-w-[14ch]">¿Tienes una agencia de viajes con RNT?</h2>
-          <p className="mt-5 max-w-[40ch] text-[18px] leading-relaxed text-tinta-2">Tus clientes llenan su DS-160 solos y tú ves el avance. Ganas comisión por cada trámite.</p>
+          <p className="mt-5 max-w-[40ch] text-[18px] leading-relaxed text-tinta-2">Tus clientes llenan su DS-160 solos y tú ves el avance. Ganas 20 % de comisión por cada trámite.</p>
           <Link href="/agencias" className="mt-8 inline-flex min-h-[44px] items-center gap-3 border-b-2 border-petroleo pb-1 text-[17px] font-semibold text-petroleo">Conocer Vistoly para agencias<IArrow size={18} /></Link>
         </div>
       </div>

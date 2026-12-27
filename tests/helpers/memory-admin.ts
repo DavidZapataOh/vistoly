@@ -155,7 +155,7 @@ export function createMemoryAdmin(seed?: {
     }
     if (table === "agencies") {
       return {
-        commission_rate_bps: 1500,
+        commission_rate_bps: 2000,
         brand_accent_hex: null,
         status: "active",
         ...item,
@@ -356,7 +356,7 @@ export function createMemoryAdmin(seed?: {
     if (!agency || agency.status !== "active") return;
     const already = (tables.agency_commissions ?? []).some((row) => row.order_id === order.id);
     if (already) return;
-    const rate = Number(agency.commission_rate_bps ?? 1500);
+    const rate = Number(agency.commission_rate_bps ?? 2000);
     tables.agency_commissions = [
       ...(tables.agency_commissions ?? []),
       {

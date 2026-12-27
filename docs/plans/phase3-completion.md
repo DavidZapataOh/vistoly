@@ -46,5 +46,5 @@ These items stay outside the repository and must be completed before a productio
 
 1. Meta WhatsApp Cloud API credentials (`WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, verify token, app secret).
 2. IPRoyal Colombia residential proxy plus a 7-day AIS soak test without a soft-ban.
-3. Agency default commission confirmation with GLEMO S.A.S.
+3. Agency default commission confirmed at 20% (2000 bps). Apply `supabase/migrations/0012_agency_default_commission_20pct.sql`.
 4. Legal review of `radar_mandato_v1`.

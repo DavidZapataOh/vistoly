@@ -58,10 +58,15 @@ describe("agency portal", () => {
       }),
     );
     expect(created.status).toBe(200);
-    const body = (await created.json()) as { needsOnboarding: boolean; agency: { referralCode: string; rntNumber: string } };
+    const body = (await created.json()) as {
+      needsOnboarding: boolean;
+      agency: { referralCode: string; rntNumber: string; commissionRateBps: number };
+    };
     expect(body.needsOnboarding).toBe(false);
     expect(body.agency.referralCode).toBe("ANDES01");
     expect(body.agency.rntNumber).toBe("123456");
+    expect(body.agency.commissionRateBps).toBe(2000);
+    expect(memoryRef.current?.tables.agencies[0]?.commission_rate_bps).toBe(2000);
   });
 
   it("returns a zero-PII progress shape and isolates agencies", async () => {

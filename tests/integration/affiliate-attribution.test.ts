@@ -31,7 +31,7 @@ describe("affiliate attribution", () => {
       name: "Viajes Andes",
       rnt_number: "123456",
       referral_code: "ANDES01",
-      commission_rate_bps: 1500,
+      commission_rate_bps: 2000,
       brand_accent_hex: null,
       status: "active",
       created_at: new Date().toISOString(),
@@ -82,7 +82,7 @@ describe("affiliate attribution", () => {
       name: "Otra",
       rnt_number: "999999",
       referral_code: "OTRA99",
-      commission_rate_bps: 1500,
+      commission_rate_bps: 2000,
       status: "active",
       created_at: new Date().toISOString(),
     });
@@ -117,6 +117,8 @@ describe("affiliate attribution", () => {
       p_raw_event_id: "evt-1",
     });
     expect(memoryRef.current?.tables.agency_commissions).toHaveLength(1);
-    expect(memoryRef.current?.tables.agency_commissions[0]?.commission_cop).toBe(commissionCop(199000, 1500));
+    expect(memoryRef.current?.tables.agency_commissions[0]?.commission_rate_bps).toBe(2000);
+    expect(memoryRef.current?.tables.agency_commissions[0]?.commission_cop).toBe(commissionCop(199000, 2000));
+    expect(memoryRef.current?.tables.agency_commissions[0]?.commission_cop).toBe(39800);
   });
 });
