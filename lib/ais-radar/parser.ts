@@ -58,6 +58,12 @@ function isTime(value: unknown): value is string {
   return typeof value === "string" && /^\d{2}:\d{2}$/.test(value);
 }
 
+export function hasCsrfTokenMeta(html: string): boolean {
+  const match = html.match(/<meta\s+name=["']csrf-token["']\s+content=["']([^"']+)["']/i)
+    ?? html.match(/<meta\s+content=["']([^"']+)["']\s+name=["']csrf-token["']/i);
+  return Boolean(match?.[1]?.trim());
+}
+
 export function parseCsrfToken(html: string): string {
   assertNotBlocked(html, "login");
   const match = html.match(/<meta\s+name=["']csrf-token["']\s+content=["']([^"']+)["']/i)

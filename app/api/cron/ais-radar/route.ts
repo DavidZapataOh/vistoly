@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { runDueRadarTicks } from "@/lib/ais-radar/engine";
+import { maybeRunAisProxyProbe } from "@/lib/ais-radar/proxy-probe";
 import { cronAuthorized } from "@/lib/cron-auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -8,6 +9,12 @@ export const runtime = "nodejs";
 async function handle(request: Request) {
   if (!cronAuthorized(request)) {
     return NextResponse.json({ error: "No autorizado" }, { status: 401 });
+  }
+
+  try {
+    await maybeRunAisProxyProbe();
+  } catch {
+    // Probe failures must not affect normal radar ticks.
   }
 
   try {

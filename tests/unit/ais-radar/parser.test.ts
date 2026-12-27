@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  hasCsrfTokenMeta,
   parseAppointmentForm,
   parseConfirmedAppointment,
   parseContinueActionsGroupUrl,
@@ -40,6 +41,8 @@ describe("AIS radar parser", () => {
       <body><input type="hidden" name="authenticity_token" value="auth-live">
       <div data-appointment-date="2026-08-20" data-appointment-time="08:15">cita</div></body></html>`;
     expect(parseCsrfToken(html)).toBe("csrf-live");
+    expect(hasCsrfTokenMeta(html)).toBe(true);
+    expect(hasCsrfTokenMeta("<html><body>no token</body></html>")).toBe(false);
     expect(parseAppointmentForm(html).authenticityToken).toBe("auth-live");
     expect(parseConfirmedAppointment(html).date).toBe("2026-08-20");
   });

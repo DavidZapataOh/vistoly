@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseConfirmedAppointment } from "@/lib/ais-radar/parser";
 import {
+  AIS_PUBLIC_SIGN_IN_URL,
   classifyAisHttpStatus,
   createAisTransport,
   HttpAisTransport,
@@ -502,5 +503,116 @@ describe("AIS live HTTP transport proxy and headers", () => {
 
     delete process.env.AIS_TRANSPORT_MODE;
     expect(createAisTransport()).toBeInstanceOf(MockAisTransport);
+  });
+});
+
+describe("AIS public sign-in proxy probe", () => {
+  afterEach(() => {
+    restoreEnv("AIS_TRANSPORT_MODE", ORIGINAL_TRANSPORT_MODE);
+    restoreEnv("AIS_PROXY_URL", ORIGINAL_PROXY_URL);
+  });
+
+  it("GETs the public sign-in page once through the proxy dispatcher", async () => {
+    const calls: Array<{ url: string; method: string; dispatcher: unknown; headers: Headers }> = [];
+    const fetchImpl: typeof fetch = async (input, init) => {
+      calls.push({
+        url: String(input),
+        method: (init?.method ?? "GET").toUpperCase(),
+        dispatcher: (init as RequestInit & { dispatcher?: unknown } | undefined)?.dispatcher,
+        headers: new Headers(init?.headers),
+      });
+      return new Response(LOGIN_PAGE_HTML, {
+        status: 200,
+        headers: { "set-cookie": "_yatri_session=probe-session; Path=/" },
+      });
+    };
+    const transport = new HttpAisTransport(fetchImpl, PROXY_URL);
+    const result = await transport.probePublicSignInPage();
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.url).toBe(AIS_PUBLIC_SIGN_IN_URL);
+    expect(calls[0]?.method).toBe("GET");
+    expect(calls[0]?.dispatcher).toBeDefined();
+    expect(calls[0]?.headers.get("User-Agent")).toMatch(/Mozilla\/5\.0/);
+    expect(calls[0]?.headers.get("Accept-Language")).toMatch(/es-CO/);
+    expect(calls[0]?.headers.get("Cookie")).toBeNull();
+    expect(result).toMatchObject({
+      ok: true,
+      proxyConfigured: true,
+      httpStatus: 200,
+      csrfPresent: true,
+      signInFormPresent: true,
+      cloudflareInterstitial: false,
+      errorCode: null,
+    });
+    expect(result.latencyMs).toBeGreaterThanOrEqual(0);
+    expectNoProxyLeak(JSON.stringify(result));
+    expect(JSON.stringify(result)).not.toContain("csrf-live");
+    expect(JSON.stringify(result)).not.toContain("probe-session");
+    expect(JSON.stringify(result)).not.toContain("sign_in_form");
+  });
+
+  it("never falls back to a direct connection when the proxy is missing", async () => {
+    const fetchImpl = vi.fn(async () => new Response(LOGIN_PAGE_HTML, { status: 200 }));
+    const transport = new HttpAisTransport(fetchImpl, undefined);
+    const result = await transport.probePublicSignInPage();
+
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(result).toMatchObject({
+      ok: false,
+      proxyConfigured: false,
+      httpStatus: null,
+      errorCode: "proxy_missing",
+    });
+  });
+
+  it("detects a Cloudflare interstitial without returning HTML", async () => {
+    const transport = new HttpAisTransport(
+      async () => new Response(CLOUDFLARE_HTML, { status: 403 }),
+      PROXY_URL,
+    );
+    const result = await transport.probePublicSignInPage();
+
+    expect(result).toMatchObject({
+      ok: false,
+      proxyConfigured: true,
+      httpStatus: 403,
+      cloudflareInterstitial: true,
+      errorCode: "cloudflare_interstitial",
+    });
+    expect(JSON.stringify(result)).not.toContain("Just a moment");
+    expect(JSON.stringify(result)).not.toContain("cf-browser-verification");
+  });
+
+  it("returns a sanitized timeout without leaking the proxy URL", async () => {
+    const fetchImpl: typeof fetch = (_input, init) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => {
+          reject(Object.assign(new Error(`aborted via ${PROXY_URL}`), { name: "TimeoutError" }));
+        });
+      });
+    const transport = new HttpAisTransport(fetchImpl, PROXY_URL);
+    const result = await transport.probePublicSignInPage({ timeoutMs: 20 });
+
+    expect(result).toMatchObject({
+      ok: false,
+      proxyConfigured: true,
+      errorCode: "timeout",
+    });
+    expectNoProxyLeak(JSON.stringify(result));
+  });
+
+  it("returns a sanitized network error without leaking proxy credentials", async () => {
+    const transport = new HttpAisTransport(async () => {
+      throw new Error(`connect failed via ${PROXY_URL}`);
+    }, PROXY_URL);
+    const result = await transport.probePublicSignInPage();
+
+    expect(result).toMatchObject({
+      ok: false,
+      proxyConfigured: true,
+      errorCode: "network_error",
+    });
+    expectNoProxyLeak(JSON.stringify(result));
   });
 });

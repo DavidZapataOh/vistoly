@@ -725,6 +725,46 @@ export interface Database {
         Update: never;
         Relationships: [];
       };
+      ais_proxy_probes: {
+        Row: {
+          deployment_id: string;
+          claimed_at: string;
+          completed_at: string | null;
+          ok: boolean | null;
+          proxy_configured: boolean | null;
+          http_status: number | null;
+          csrf_present: boolean | null;
+          sign_in_form_present: boolean | null;
+          cloudflare_interstitial: boolean | null;
+          latency_ms: number | null;
+          error_code: string | null;
+        };
+        Insert: {
+          deployment_id: string;
+          claimed_at?: string;
+          completed_at?: string | null;
+          ok?: boolean | null;
+          proxy_configured?: boolean | null;
+          http_status?: number | null;
+          csrf_present?: boolean | null;
+          sign_in_form_present?: boolean | null;
+          cloudflare_interstitial?: boolean | null;
+          latency_ms?: number | null;
+          error_code?: string | null;
+        };
+        Update: {
+          completed_at?: string | null;
+          ok?: boolean | null;
+          proxy_configured?: boolean | null;
+          http_status?: number | null;
+          csrf_present?: boolean | null;
+          sign_in_form_present?: boolean | null;
+          cloudflare_interstitial?: boolean | null;
+          latency_ms?: number | null;
+          error_code?: string | null;
+        };
+        Relationships: [];
+      };
     };
     Views: {
       group_progress: {
