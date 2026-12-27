@@ -1,0 +1,411 @@
+import {
+  AisAuthError,
+  AisParserError,
+  AisRateLimitError,
+  AisSessionExpiredError,
+  AisTransientError,
+  AIS_ORIGIN,
+  COUNTRY_CODE,
+} from "./types";
+import { parseContinueActionsGroupUrl, parseCsrfToken } from "./parser";
+
+export type AisLoginResult = {
+  sessionCookie: string;
+  csrfToken: string;
+};
+
+export type AisSessionRequest = {
+  sessionCookie: string;
+  scheduleId: string;
+  countryCode?: string;
+};
+
+export interface AisTransport {
+  login(input: { email: string; password: string; countryCode?: string }): Promise<AisLoginResult>;
+  getDays(input: AisSessionRequest & { facilityId: number }): Promise<string>;
+  getTimes(input: AisSessionRequest & { facilityId: number; date: string }): Promise<string>;
+  getAppointmentPage(input: AisSessionRequest): Promise<string>;
+  submitReschedule(
+    input: AisSessionRequest & {
+      consulateDate: string;
+      consulateTime: string;
+      ascDate?: string | null;
+      ascTime?: string | null;
+      authenticityToken: string;
+      csrfToken: string;
+    },
+  ): Promise<string>;
+  readConfirmedAppointment(input: AisSessionRequest): Promise<string>;
+}
+
+export type MockAisState = {
+  email: string;
+  password: string;
+  sessionCookie: string;
+  consulateDays: Array<{ date: string; business_day: boolean }>;
+  consulateTimes: Record<string, { available_times: string[]; business_times: string[] }>;
+  ascDays: Array<{ date: string; business_day: boolean }>;
+  ascTimes: Record<string, { available_times: string[]; business_times: string[] }>;
+  confirmedDate: string;
+  confirmedTime: string | null;
+  confirmedAscDate: string | null;
+  confirmedAscTime: string | null;
+  vanishOnConfirm: boolean;
+  failReschedule: boolean;
+  loginHtml?: string;
+  appointmentHtml?: string;
+};
+
+const DEFAULT_LOGIN_HTML = `<!doctype html><html><head><meta name="csrf-token" content="mock-csrf-token"></head><body>sign in</body></html>`;
+
+function appointmentHtml(state: MockAisState): string {
+  if (state.appointmentHtml) return state.appointmentHtml;
+  return [
+    `<!doctype html><html><head><meta name="csrf-token" content="mock-csrf-token"></head><body>`,
+    `<input type="hidden" name="authenticity_token" value="mock-authenticity-token">`,
+    `<div data-appointment-date="${state.confirmedDate}" data-appointment-time="${state.confirmedTime ?? ""}"`,
+    ` data-asc-date="${state.confirmedAscDate ?? ""}" data-asc-time="${state.confirmedAscTime ?? ""}">`,
+    `Appointment ${state.confirmedDate}</div></body></html>`,
+  ].join("");
+}
+
+export class MockAisTransport implements AisTransport {
+  constructor(public state: MockAisState) {}
+
+  async login(input: { email: string; password: string }): Promise<AisLoginResult> {
+    if (input.email !== this.state.email || input.password !== this.state.password) {
+      throw new AisAuthError("AIS login failed");
+    }
+    return {
+      sessionCookie: this.state.sessionCookie,
+      csrfToken: parseCsrfToken(this.state.loginHtml ?? DEFAULT_LOGIN_HTML),
+    };
+  }
+
+  async getDays(input: AisSessionRequest & { facilityId: number }): Promise<string> {
+    this.assertSession(input.sessionCookie);
+    const days = input.facilityId === 26 ? this.state.ascDays : this.state.consulateDays;
+    return JSON.stringify(days);
+  }
+
+  async getTimes(input: AisSessionRequest & { facilityId: number; date: string }): Promise<string> {
+    this.assertSession(input.sessionCookie);
+    const table = input.facilityId === 26 ? this.state.ascTimes : this.state.consulateTimes;
+    const times = table[input.date] ?? { available_times: [], business_times: [] };
+    return JSON.stringify(times);
+  }
+
+  async getAppointmentPage(input: AisSessionRequest): Promise<string> {
+    this.assertSession(input.sessionCookie);
+    return appointmentHtml(this.state);
+  }
+
+  async submitReschedule(
+    input: AisSessionRequest & {
+      consulateDate: string;
+      consulateTime: string;
+      ascDate?: string | null;
+      ascTime?: string | null;
+    },
+  ): Promise<string> {
+    this.assertSession(input.sessionCookie);
+    if (this.state.failReschedule) {
+      throw new Error("AIS reschedule failed");
+    }
+    if (this.state.vanishOnConfirm) {
+      return appointmentHtml(this.state);
+    }
+    this.state.confirmedDate = input.consulateDate;
+    this.state.confirmedTime = input.consulateTime;
+    this.state.confirmedAscDate = input.ascDate ?? this.state.confirmedAscDate;
+    this.state.confirmedAscTime = input.ascTime ?? this.state.confirmedAscTime;
+    return appointmentHtml(this.state);
+  }
+
+  async readConfirmedAppointment(input: AisSessionRequest): Promise<string> {
+    this.assertSession(input.sessionCookie);
+    return appointmentHtml(this.state);
+  }
+
+  private assertSession(sessionCookie: string) {
+    if (sessionCookie !== this.state.sessionCookie) {
+      throw new AisSessionExpiredError("AIS session is invalid");
+    }
+  }
+}
+
+export function classifyAisHttpStatus(
+  status: number,
+  location: string | null,
+  context: string,
+): void {
+  const redirectedToLogin = Boolean(location && /sign_in/i.test(location));
+  const loginContext = context === "login" || context === "login-page";
+  if (!loginContext && (status === 401 || status === 403 || redirectedToLogin)) {
+    throw new AisSessionExpiredError(`${context}: AIS session expired or unauthorized`);
+  }
+  if (loginContext && (status === 401 || status === 403 || (context === "login" && redirectedToLogin))) {
+    throw new AisAuthError(`${context}: AIS login rejected`);
+  }
+  if (loginContext && status >= 300 && status < 400 && context === "login-page") {
+    return;
+  }
+  if (status === 429) {
+    throw new AisRateLimitError(`${context}: AIS rate limited`);
+  }
+  if (status >= 500 || status === 408) {
+    throw new AisTransientError(`${context}: AIS transient HTTP ${status}`);
+  }
+  if (status >= 400) {
+    throw new AisTransientError(`${context}: AIS HTTP ${status}`);
+  }
+}
+
+function cookieHeader(sessionCookie: string): string {
+  return `_yatri_session=${sessionCookie}`;
+}
+
+function extractSessionCookie(response: Response, fallback: string | null): string {
+  const headers = response.headers as Headers & { getSetCookie?: () => string[] };
+  const cookies = typeof headers.getSetCookie === "function" ? headers.getSetCookie() : [];
+  const combined = cookies.length > 0 ? cookies.join(";") : (response.headers.get("set-cookie") ?? "");
+  const match = combined.match(/_yatri_session=([^;]+)/);
+  if (match?.[1]) return match[1];
+  if (fallback) return fallback;
+  throw new Error("AIS session cookie is missing");
+}
+
+export class HttpAisTransport implements AisTransport {
+  constructor(
+    private readonly fetchImpl: typeof fetch = fetch,
+    private readonly proxyUrl = process.env.AIS_PROXY_URL?.trim() || undefined,
+  ) {}
+
+  private country(code?: string): string {
+    return code?.trim() || COUNTRY_CODE;
+  }
+
+  private async request(url: string, init: RequestInit, context: string): Promise<Response> {
+    const headers = new Headers(init.headers);
+    if (this.proxyUrl) {
+      headers.set("x-ais-proxy-url", this.proxyUrl);
+    }
+    try {
+      const response = await this.fetchImpl(url, { ...init, headers, redirect: "manual" });
+      classifyAisHttpStatus(response.status, response.headers.get("location"), context);
+      return response;
+    } catch (error) {
+      if (
+        error instanceof AisSessionExpiredError ||
+        error instanceof AisRateLimitError ||
+        error instanceof AisTransientError ||
+        error instanceof AisAuthError
+      ) {
+        throw error;
+      }
+      throw new AisTransientError(`${context}: network error`);
+    }
+  }
+
+  async login(input: { email: string; password: string; countryCode?: string }): Promise<AisLoginResult> {
+    const country = this.country(input.countryCode);
+    const signInUrl = `${AIS_ORIGIN}/${country}/niv/users/sign_in`;
+    const page = await this.request(signInUrl, { method: "GET" }, "login-page");
+    const html = await page.text();
+    const csrfToken = parseCsrfToken(html);
+    const initialCookie = extractSessionCookie(page, "pending");
+
+    const body = new URLSearchParams({
+      utf8: "✓",
+      authenticity_token: csrfToken,
+      "user[email]": input.email,
+      "user[password]": input.password,
+      policy_confirmed: "1",
+      commit: "Sign In",
+    });
+
+    const response = await this.request(
+      signInUrl,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+          Cookie: cookieHeader(initialCookie === "pending" ? "" : initialCookie),
+          "X-CSRF-Token": csrfToken,
+        },
+        body,
+      },
+      "login",
+    );
+    if (response.status === 401 || response.status === 403) {
+      throw new AisAuthError("AIS login rejected");
+    }
+    const sessionCookie = extractSessionCookie(response, initialCookie === "pending" ? null : initialCookie);
+    return { sessionCookie, csrfToken };
+  }
+
+  async getDays(input: AisSessionRequest & { facilityId: number }): Promise<string> {
+    const country = this.country(input.countryCode);
+    const url = `${AIS_ORIGIN}/${country}/niv/schedule/${encodeURIComponent(input.scheduleId)}/appointment/days/${input.facilityId}.json?appointments[expedite]=false`;
+    const response = await this.request(
+      url,
+      {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+          Cookie: cookieHeader(input.sessionCookie),
+          "X-Requested-With": "XMLHttpRequest",
+        },
+      },
+      "days",
+    );
+    return response.text();
+  }
+
+  async getTimes(input: AisSessionRequest & { facilityId: number; date: string }): Promise<string> {
+    const country = this.country(input.countryCode);
+    const url = `${AIS_ORIGIN}/${country}/niv/schedule/${encodeURIComponent(input.scheduleId)}/appointment/times/${input.facilityId}.json?date=${encodeURIComponent(input.date)}&appointments[expedite]=false`;
+    const response = await this.request(
+      url,
+      {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+          Cookie: cookieHeader(input.sessionCookie),
+          "X-Requested-With": "XMLHttpRequest",
+        },
+      },
+      "times",
+    );
+    return response.text();
+  }
+
+  async getAppointmentPage(input: AisSessionRequest): Promise<string> {
+    const country = this.country(input.countryCode);
+    const url = `${AIS_ORIGIN}/${country}/niv/schedule/${encodeURIComponent(input.scheduleId)}/appointment`;
+    const response = await this.request(
+      url,
+      {
+        method: "GET",
+        headers: { Cookie: cookieHeader(input.sessionCookie) },
+      },
+      "appointment",
+    );
+    return response.text();
+  }
+
+  async submitReschedule(
+    input: AisSessionRequest & {
+      consulateDate: string;
+      consulateTime: string;
+      ascDate?: string | null;
+      ascTime?: string | null;
+      authenticityToken: string;
+      csrfToken: string;
+    },
+  ): Promise<string> {
+    const country = this.country(input.countryCode);
+    const url = `${AIS_ORIGIN}/${country}/niv/schedule/${encodeURIComponent(input.scheduleId)}/appointment`;
+    const body = new URLSearchParams({
+      utf8: "✓",
+      authenticity_token: input.authenticityToken,
+      "appointments[consulate_appointment][facility_id]": "25",
+      "appointments[consulate_appointment][date]": input.consulateDate,
+      "appointments[consulate_appointment][time]": input.consulateTime,
+      commit: "Schedule Appointment",
+    });
+    if (input.ascDate && input.ascTime) {
+      body.set("appointments[asc_appointment][facility_id]", "26");
+      body.set("appointments[asc_appointment][date]", input.ascDate);
+      body.set("appointments[asc_appointment][time]", input.ascTime);
+    }
+    const response = await this.request(
+      url,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+          Cookie: cookieHeader(input.sessionCookie),
+          "X-CSRF-Token": input.csrfToken,
+        },
+        body,
+      },
+      "reschedule",
+    );
+    return response.text();
+  }
+
+  async readConfirmedAppointment(input: AisSessionRequest): Promise<string> {
+    const country = this.country(input.countryCode);
+    const continueUrl = `${AIS_ORIGIN}/${country}/niv/schedule/${encodeURIComponent(input.scheduleId)}/continue_actions`;
+    const continueResponse = await this.request(
+      continueUrl,
+      {
+        method: "GET",
+        headers: { Cookie: cookieHeader(input.sessionCookie) },
+      },
+      "continue-actions",
+    );
+    const continueHtml = await continueResponse.text();
+    let groupUrl: string;
+    try {
+      groupUrl = parseContinueActionsGroupUrl(continueHtml, AIS_ORIGIN);
+    } catch (error) {
+      if (error instanceof AisParserError && /session expired|unauthorized/i.test(error.message)) {
+        throw new AisSessionExpiredError(error.message);
+      }
+      throw error;
+    }
+    const groupResponse = await this.request(
+      groupUrl,
+      {
+        method: "GET",
+        headers: { Cookie: cookieHeader(input.sessionCookie) },
+      },
+      "group",
+    );
+    const groupHtml = await groupResponse.text();
+    if (/users\/sign_in|name=["']user\[password\]["']/i.test(groupHtml) && !/consular-appt/i.test(groupHtml)) {
+      throw new AisSessionExpiredError("group: AIS session expired or unauthorized");
+    }
+    return groupHtml;
+  }
+}
+
+let mockSingleton: MockAisTransport | null = null;
+
+export function defaultMockState(): MockAisState {
+  return {
+    email: "radar@example.com",
+    password: "secret",
+    sessionCookie: "mock-yatri-session",
+    consulateDays: [],
+    consulateTimes: {},
+    ascDays: [],
+    ascTimes: {},
+    confirmedDate: "2026-12-01",
+    confirmedTime: "08:00",
+    confirmedAscDate: "2026-11-30",
+    confirmedAscTime: "07:00",
+    vanishOnConfirm: false,
+    failReschedule: false,
+  };
+}
+
+export function getMockAisTransport(): MockAisTransport {
+  if (!mockSingleton) {
+    mockSingleton = new MockAisTransport(defaultMockState());
+  }
+  return mockSingleton;
+}
+
+export function setMockAisTransport(transport: MockAisTransport | null): void {
+  mockSingleton = transport;
+}
+
+export function createAisTransport(): AisTransport {
+  if (process.env.AIS_TRANSPORT_MODE === "live") {
+    return new HttpAisTransport();
+  }
+  return getMockAisTransport();
+}

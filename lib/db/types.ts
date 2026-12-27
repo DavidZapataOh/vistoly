@@ -26,6 +26,32 @@ export type Axis = "arraigo" | "finanzas" | "coherencia" | "plan_viaje";
 export type OrderKind = "ds160" | "radar";
 export type OrderStatus = "pendiente" | "pagado" | "fallido" | "reembolsado" | "revision";
 export type PaymentProvider = "wompi" | "bold";
+export type RadarStatus =
+  | "active"
+  | "paused"
+  | "cooldown"
+  | "awaiting_confirmation"
+  | "rescheduled"
+  | "revoked"
+  | "error";
+export type RadarMode = "alert_only" | "auto_confirm";
+export type RadarEventType =
+  | "mandate_granted"
+  | "check_ok"
+  | "check_empty"
+  | "slot_found"
+  | "confirmation_sent"
+  | "confirmation_accepted"
+  | "confirmation_declined"
+  | "reschedule_verified"
+  | "reschedule_failed"
+  | "soft_ban_cooldown"
+  | "circuit_breaker_engaged"
+  | "parser_error"
+  | "paused"
+  | "revoked"
+  | "charge_created"
+  | "charge_skipped_already_paid";
 export type ConsentPurpose =
   | "datos_personales"
   | "datos_sensibles"
@@ -42,17 +68,20 @@ export interface Database {
           id: string;
           email: string | null;
           phone_enc: string | null;
+          phone_hash: string | null;
           created_at: string;
         };
         Insert: {
           id: string;
           email?: string | null;
           phone_enc?: string | null;
+          phone_hash?: string | null;
           created_at?: string;
         };
         Update: {
           email?: string | null;
           phone_enc?: string | null;
+          phone_hash?: string | null;
         };
         Relationships: [];
       };
@@ -446,6 +475,143 @@ export interface Database {
         };
         Relationships: [];
       };
+      radar_subscriptions: {
+        Row: {
+          id: string;
+          group_id: string;
+          owner_id: string;
+          status: RadarStatus;
+          mode: RadarMode;
+          country_code: string;
+          consulate_facility_id: number;
+          asc_facility_id: number;
+          needs_asc: boolean;
+          schedule_id: string;
+          current_appointment_date: string;
+          target_min_date: string;
+          target_max_date: string;
+          ais_email_enc: string | null;
+          ais_password_enc: string | null;
+          ais_session_enc: string | null;
+          proxy_session_id: string | null;
+          checks_last_24h: number;
+          logins_last_24h: number;
+          consecutive_empty_count: number;
+          last_checked_at: string | null;
+          next_check_at: string | null;
+          cooldown_until: string | null;
+          last_verified_date: string | null;
+          pending_slot_date: string | null;
+          pending_slot_time: string | null;
+          pending_asc_date: string | null;
+          pending_asc_time: string | null;
+          pending_expires_at: string | null;
+          mandate_consent_id: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          group_id: string;
+          owner_id: string;
+          status?: RadarStatus;
+          mode?: RadarMode;
+          country_code?: string;
+          consulate_facility_id?: number;
+          asc_facility_id?: number;
+          needs_asc?: boolean;
+          schedule_id: string;
+          current_appointment_date: string;
+          target_min_date: string;
+          target_max_date: string;
+          ais_email_enc?: string | null;
+          ais_password_enc?: string | null;
+          ais_session_enc?: string | null;
+          proxy_session_id?: string | null;
+          checks_last_24h?: number;
+          logins_last_24h?: number;
+          consecutive_empty_count?: number;
+          last_checked_at?: string | null;
+          next_check_at?: string | null;
+          cooldown_until?: string | null;
+          last_verified_date?: string | null;
+          pending_slot_date?: string | null;
+          pending_slot_time?: string | null;
+          pending_asc_date?: string | null;
+          pending_asc_time?: string | null;
+          pending_expires_at?: string | null;
+          mandate_consent_id?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          status?: RadarStatus;
+          mode?: RadarMode;
+          country_code?: string;
+          consulate_facility_id?: number;
+          asc_facility_id?: number;
+          needs_asc?: boolean;
+          schedule_id?: string;
+          current_appointment_date?: string;
+          target_min_date?: string;
+          target_max_date?: string;
+          ais_email_enc?: string | null;
+          ais_password_enc?: string | null;
+          ais_session_enc?: string | null;
+          proxy_session_id?: string | null;
+          checks_last_24h?: number;
+          logins_last_24h?: number;
+          consecutive_empty_count?: number;
+          last_checked_at?: string | null;
+          next_check_at?: string | null;
+          cooldown_until?: string | null;
+          last_verified_date?: string | null;
+          pending_slot_date?: string | null;
+          pending_slot_time?: string | null;
+          pending_asc_date?: string | null;
+          pending_asc_time?: string | null;
+          pending_expires_at?: string | null;
+          mandate_consent_id?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      radar_events: {
+        Row: {
+          id: string;
+          subscription_id: string;
+          event_type: RadarEventType | string;
+          payload: Json;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          subscription_id: string;
+          event_type: RadarEventType | string;
+          payload?: Json;
+          created_at?: string;
+        };
+        Update: never;
+        Relationships: [];
+      };
+      whatsapp_inbound_events: {
+        Row: {
+          provider_message_id: string;
+          from_phone_hash: string;
+          payload_type: string;
+          action_key: string | null;
+          processed_at: string;
+        };
+        Insert: {
+          provider_message_id: string;
+          from_phone_hash: string;
+          payload_type: string;
+          action_key?: string | null;
+          processed_at?: string;
+        };
+        Update: never;
+        Relationships: [];
+      };
     };
     Views: {
       group_progress: {
@@ -488,6 +654,10 @@ export interface Database {
       mark_order_review: { Args: { p_order_id: string }; Returns: undefined };
       mark_order_failed: { Args: { p_order_id: string }; Returns: undefined };
       mark_order_refunded: { Args: { p_order_id: string }; Returns: undefined };
+      create_or_get_radar_order: {
+        Args: { p_group_id: string; p_people_count: number; p_reference: string };
+        Returns: Json;
+      };
       transition_application_status: {
         Args: { p_application_id: string; p_from: string; p_to: string };
         Returns: {

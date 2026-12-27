@@ -78,13 +78,32 @@ export async function cryptoShredAccount(
     }
   }
 
+  const { error: radarError } = await admin
+    .from("radar_subscriptions")
+    .update({
+      status: "revoked",
+      ais_email_enc: null,
+      ais_password_enc: null,
+      ais_session_enc: null,
+      pending_slot_date: null,
+      pending_slot_time: null,
+      pending_asc_date: null,
+      pending_asc_time: null,
+      pending_expires_at: null,
+      updated_at: now,
+    })
+    .eq("owner_id", userId);
+  if (radarError) {
+    throw new AccountDeletionError("radar_revoke_failed");
+  }
+
   // consent_logs.subject_id references profiles ON DELETE RESTRICT, and
   // consent_logs itself is append-only. Deleting the auth user would cascade
   // to profiles and then fail. Scrub PII, disable the auth user, and keep
   // the consent audit chain intact.
   const { error: profileError } = await admin
     .from("profiles")
-    .update({ email: null, phone_enc: null })
+    .update({ email: null, phone_enc: null, phone_hash: null })
     .eq("id", userId);
 
   let authDeleted = false;

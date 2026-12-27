@@ -1,0 +1,467 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { ScannerHeader } from "@/components/app/scanner-header";
+import { RADAR_MANDATE_TEXT } from "@/lib/ais-radar/mandate-copy";
+import type { RadarSafeSubscription, RadarTimelineEvent } from "@/lib/ais-radar/types";
+import "@/app/scanner.css";
+import "@/app/radar.css";
+
+type RadarState = {
+  groupId: string | null;
+  radarPaidAt: string | null;
+  subscription: RadarSafeSubscription | null;
+  events: RadarTimelineEvent[];
+  mandateActive: boolean;
+  hasWhatsAppPhone?: boolean;
+};
+
+const EVENT_LABELS: Record<string, string> = {
+  mandate_granted: "Mandato registrado",
+  check_ok: "Revisión completada",
+  check_empty: "Sin cupos en el rango",
+  slot_found: "Cupo encontrado",
+  confirmation_sent: "Aviso de confirmación enviado",
+  confirmation_accepted: "Confirmaste el cupo",
+  confirmation_declined: "Mantuviste la cita actual",
+  reschedule_verified: "Cita verificada en AIS",
+  reschedule_failed: "El cupo ya no estaba disponible",
+  soft_ban_cooldown: "Pausa de una hora por respuestas vacías",
+  circuit_breaker_engaged: "Ritmo reducido por protección de la flota",
+  parser_error: "La lectura de AIS se detuvo",
+  paused: "Radar en pausa",
+  revoked: "Mandato revocado y credenciales borradas",
+  charge_created: "Cobro único del radar creado",
+  charge_skipped_already_paid: "Este grupo ya había pagado el radar",
+};
+
+function formatWhen(value: string | null): string {
+  if (!value) return "Aún no hay revisión";
+  return new Intl.DateTimeFormat("es-CO", {
+    timeZone: "America/Bogota",
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(new Date(value));
+}
+
+export function RadarApp() {
+  const [state, setState] = useState<RadarState | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [mandateAccepted, setMandateAccepted] = useState(false);
+  const [aisEmail, setAisEmail] = useState("");
+  const [aisPassword, setAisPassword] = useState("");
+  const [scheduleId, setScheduleId] = useState("");
+  const [currentAppointmentDate, setCurrentAppointmentDate] = useState("");
+  const [targetMinDate, setTargetMinDate] = useState("");
+  const [targetMaxDate, setTargetMaxDate] = useState("");
+  const [needsAsc, setNeedsAsc] = useState(true);
+  const [mode, setMode] = useState<"alert_only" | "auto_confirm">("alert_only");
+  const [whatsappPhone, setWhatsappPhone] = useState("");
+
+  function applyState(payload: RadarState) {
+    setState(payload);
+    if (payload.subscription) {
+      setCurrentAppointmentDate(payload.subscription.currentAppointmentDate);
+      setTargetMinDate(payload.subscription.targetMinDate);
+      setTargetMaxDate(payload.subscription.targetMaxDate);
+      setNeedsAsc(payload.subscription.needsAsc);
+      setMode(payload.subscription.mode);
+      setScheduleId(payload.subscription.scheduleId);
+    }
+  }
+
+  async function load() {
+    const response = await fetch("/api/radar");
+    const payload = (await response.json()) as RadarState & { error?: string };
+    if (!response.ok) {
+      setError(payload.error ?? "No se pudo leer el radar.");
+      return;
+    }
+    applyState(payload);
+  }
+
+  useEffect(() => {
+    let cancelled = false;
+    async function readRadar() {
+      const response = await fetch("/api/radar");
+      const payload = (await response.json()) as RadarState & { error?: string };
+      if (cancelled) return;
+      if (!response.ok) {
+        setError(payload.error ?? "No se pudo leer el radar.");
+        return;
+      }
+      setState(payload);
+      if (payload.subscription) {
+        setCurrentAppointmentDate(payload.subscription.currentAppointmentDate);
+        setTargetMinDate(payload.subscription.targetMinDate);
+        setTargetMaxDate(payload.subscription.targetMaxDate);
+        setNeedsAsc(payload.subscription.needsAsc);
+        setMode(payload.subscription.mode);
+        setScheduleId(payload.subscription.scheduleId);
+      }
+    }
+    void readRadar();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const pending = state?.subscription?.pendingSlotDate;
+  const previous = state?.subscription?.currentAppointmentDate;
+  const verified = state?.subscription?.lastVerifiedDate;
+  const showDiff = Boolean(pending || verified);
+
+  const statusLabel = useMemo(() => {
+    const status = state?.subscription?.status;
+    if (!status) return "Sin activar";
+    const labels: Record<string, string> = {
+      active: "Vigilando",
+      paused: "En pausa",
+      cooldown: "En pausa temporal",
+      awaiting_confirmation: "Esperando tu confirmación",
+      rescheduled: "Cita reprogramada",
+      revoked: "Revocado",
+      error: "Detenido",
+    };
+    return labels[status] ?? status;
+  }, [state?.subscription?.status]);
+
+  async function activate() {
+    setBusy(true);
+    setError(null);
+    const response = await fetch("/api/radar", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        mandateAccepted,
+        aisEmail,
+        aisPassword,
+        scheduleId,
+        currentAppointmentDate,
+        targetMinDate,
+        targetMaxDate,
+        needsAsc,
+        mode,
+        whatsappPhone,
+      }),
+    });
+    const payload = (await response.json()) as { error?: string };
+    setBusy(false);
+    if (!response.ok) {
+      setError(payload.error ?? "No se pudo activar el radar.");
+      return;
+    }
+    setAisPassword("");
+    await load();
+  }
+
+  async function patch(body: Record<string, unknown>) {
+    setBusy(true);
+    setError(null);
+    const response = await fetch("/api/radar", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const payload = (await response.json()) as { error?: string };
+    setBusy(false);
+    if (!response.ok) {
+      setError(payload.error ?? "No se pudo actualizar el radar.");
+      return;
+    }
+    await load();
+  }
+
+  async function revoke() {
+    setBusy(true);
+    setError(null);
+    const response = await fetch("/api/radar", { method: "DELETE" });
+    const payload = (await response.json()) as { error?: string };
+    setBusy(false);
+    if (!response.ok) {
+      setError(payload.error ?? "No se pudo revocar el mandato.");
+      return;
+    }
+    await load();
+  }
+
+  async function confirm(action: "confirm_slot" | "keep_current") {
+    setBusy(true);
+    setError(null);
+    const response = await fetch("/api/radar/confirm", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action }),
+    });
+    const payload = (await response.json()) as { error?: string };
+    setBusy(false);
+    if (!response.ok) {
+      setError(payload.error ?? "No se pudo confirmar el cupo.");
+      return;
+    }
+    await load();
+  }
+
+  return (
+    <main className="radar-shell">
+      <ScannerHeader badge="Radar de citas" actionLabel="Ir al expediente" actionHref="/expediente" />
+      <div className="radar-wrap">
+        <p className="radar-kicker">Bogotá · Embajada y CAS</p>
+        <h1 className="radar-title">Vigila un cupo más cercano, en tu propia cuenta</h1>
+        <p className="radar-lead">
+          Eliges el rango. El radar consulta AIS con tu mandato. Si aparece una fecha anterior, tú
+          confirmas. El cobro de COP 100.000 por grupo ocurre una sola vez y solo después de verificar
+          la nueva cita.
+        </p>
+
+        <aside className="radar-banner">
+          <p>
+            <strong>Servicio independiente.</strong> Vistoly no está afiliado a la Embajada de Estados
+            Unidos, al Departamento de Estado ni a AIS. Nadie puede garantizar una visa ni una fecha de
+            cita. La tasa consular USD 185 se paga aparte, directo a la Embajada. GLEMO S.A.S., NIT
+            902.091.972-5, Medellín, Antioquia, Colombia.
+          </p>
+        </aside>
+
+        {state?.subscription ? (
+          <p className="radar-status">
+            Última revisión · {formatWhen(state.subscription.lastCheckedAt)} · {statusLabel}
+          </p>
+        ) : null}
+
+        {showDiff ? (
+          <section className="radar-card">
+            <h2>Antes y después</h2>
+            <div className="radar-diff">
+              <div>
+                <span>Cita anterior</span>
+                <strong>{previous}</strong>
+              </div>
+              <div>
+                <span>{verified ? "Cita verificada" : "Cupo encontrado"}</span>
+                <strong>{verified ?? pending}</strong>
+              </div>
+            </div>
+            {state?.subscription?.status === "awaiting_confirmation" ? (
+              <div className="radar-actions">
+                <button type="button" className="radar-btn" disabled={busy} onClick={() => void confirm("confirm_slot")}>
+                  Confirmar cita
+                </button>
+                <button
+                  type="button"
+                  className="radar-btn-secondary"
+                  disabled={busy}
+                  onClick={() => void confirm("keep_current")}
+                >
+                  Mantener actual
+                </button>
+              </div>
+            ) : null}
+          </section>
+        ) : null}
+
+        <section className="radar-card">
+          <h2>Tu cita y el rango</h2>
+          <div className="radar-grid two">
+            <label>
+              <span className="radar-label">Fecha actual de la cita</span>
+              <input
+                className="radar-input"
+                type="date"
+                value={currentAppointmentDate}
+                onChange={(event) => setCurrentAppointmentDate(event.target.value)}
+              />
+            </label>
+            <label>
+              <span className="radar-label">Número de programación AIS</span>
+              <input
+                className="radar-input"
+                value={scheduleId}
+                onChange={(event) => setScheduleId(event.target.value)}
+                autoComplete="off"
+              />
+            </label>
+            <label>
+              <span className="radar-label">Desde</span>
+              <input
+                className="radar-input"
+                type="date"
+                value={targetMinDate}
+                onChange={(event) => setTargetMinDate(event.target.value)}
+              />
+            </label>
+            <label>
+              <span className="radar-label">Hasta</span>
+              <input
+                className="radar-input"
+                type="date"
+                value={targetMaxDate}
+                onChange={(event) => setTargetMaxDate(event.target.value)}
+              />
+            </label>
+          </div>
+
+          <p className="radar-label" style={{ marginTop: 16 }}>
+            Sedes en Bogotá
+          </p>
+          <div className="radar-choice">
+            <button type="button" aria-pressed={true} disabled>
+              Embajada · sede 25
+            </button>
+            <button type="button" aria-pressed={needsAsc} onClick={() => setNeedsAsc((value) => !value)}>
+              CAS/ASC · sede 26
+            </button>
+          </div>
+
+          <p className="radar-label" style={{ marginTop: 16 }}>
+            Qué hacer si aparece un cupo
+          </p>
+          <div className="radar-choice">
+            <button type="button" aria-pressed={mode === "alert_only"} onClick={() => setMode("alert_only")}>
+              Solo avisarme
+            </button>
+            <button type="button" aria-pressed={mode === "auto_confirm"} onClick={() => setMode("auto_confirm")}>
+              Reprogramar con confirmación
+            </button>
+          </div>
+        </section>
+
+        {!state?.subscription || state.subscription.status === "revoked" ? (
+          <form
+            className="radar-card"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void activate();
+            }}
+          >
+            <h2>Credenciales AIS</h2>
+            <p className="radar-note">
+              El correo y la contraseña se cifran en el servidor. Nunca vuelven al navegador.
+            </p>
+            <div className="radar-grid">
+              <label>
+                <span className="radar-label">Correo de AIS</span>
+                <input
+                  className="radar-input"
+                  type="email"
+                  value={aisEmail}
+                  onChange={(event) => setAisEmail(event.target.value)}
+                  autoComplete="off"
+                />
+              </label>
+              <label>
+                <span className="radar-label">Contraseña de AIS</span>
+                <input
+                  className="radar-input"
+                  type="password"
+                  value={aisPassword}
+                  onChange={(event) => setAisPassword(event.target.value)}
+                  autoComplete="new-password"
+                />
+              </label>
+            </div>
+            <label style={{ display: "block", marginTop: 16 }}>
+              <span className="radar-label">WhatsApp (opcional)</span>
+              <input
+                className="radar-input"
+                type="tel"
+                inputMode="tel"
+                placeholder="+57 300 123 4567"
+                value={whatsappPhone}
+                onChange={(event) => setWhatsappPhone(event.target.value)}
+                autoComplete="tel"
+              />
+            </label>
+            <p className="radar-note">
+              Si lo guardas, lo ciframos y lo usamos solo para avisarte de un cupo. Formato Colombia:
+              +57 y 10 dígitos.
+            </p>
+            <label className="radar-check" style={{ marginTop: 16 }}>
+              <input
+                type="checkbox"
+                checked={mandateAccepted}
+                onChange={(event) => setMandateAccepted(event.target.checked)}
+              />
+              <span>{RADAR_MANDATE_TEXT}</span>
+            </label>
+            <div className="radar-actions">
+              <button type="submit" className="radar-btn" disabled={busy}>
+                Activar radar
+              </button>
+            </div>
+          </form>
+        ) : (
+          <section className="radar-card">
+            <h2>Control del radar</h2>
+            <p className="radar-note">
+              Puedes pausar la vigilancia o revocar el mandato. Revocar borra el correo, la contraseña y
+              la cookie de sesión de AIS.
+            </p>
+            <label style={{ display: "block", marginBottom: 16 }}>
+              <span className="radar-label">WhatsApp (opcional)</span>
+              <input
+                className="radar-input"
+                type="tel"
+                inputMode="tel"
+                placeholder="+57 300 123 4567"
+                value={whatsappPhone}
+                onChange={(event) => setWhatsappPhone(event.target.value)}
+                autoComplete="tel"
+              />
+            </label>
+            <p className="radar-note">
+              {state.hasWhatsAppPhone
+                ? "Ya hay un número cifrado en tu cuenta. Escribe uno nuevo solo si quieres reemplazarlo."
+                : "Guarda un celular colombiano para recibir el aviso del cupo por WhatsApp."}
+            </p>
+            <div className="radar-actions">
+              {state.subscription.status === "paused" ? (
+                <button type="button" className="radar-btn" disabled={busy} onClick={() => void patch({ action: "resume" })}>
+                  Reanudar
+                </button>
+              ) : state.subscription.status === "error" ? (
+                <button type="button" className="radar-btn" disabled={busy} onClick={() => void patch({ action: "retry" })}>
+                  Reintentar
+                </button>
+              ) : (
+                <button type="button" className="radar-btn-secondary" disabled={busy} onClick={() => void patch({ action: "pause" })}>
+                  Pausar
+                </button>
+              )}
+              <button
+                type="button"
+                className="radar-btn-secondary"
+                disabled={busy}
+                onClick={() => void patch({ targetMinDate, targetMaxDate, mode, needsAsc, whatsappPhone })}
+              >
+                Guardar rango
+              </button>
+              <button type="button" className="radar-btn-danger" disabled={busy} onClick={() => void revoke()}>
+                Revocar y borrar credenciales
+              </button>
+            </div>
+          </section>
+        )}
+
+        {error ? <p className="radar-error">{error}</p> : null}
+
+        <section className="radar-card">
+          <h2>Línea de tiempo</h2>
+          {state?.events.length ? (
+            <ol className="radar-timeline">
+              {state.events.map((event) => (
+                <li key={event.id}>
+                  <time dateTime={event.createdAt}>{formatWhen(event.createdAt)}</time>
+                  <div>{EVENT_LABELS[event.eventType] ?? event.eventType}</div>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="radar-note">Cuando actives el radar, aquí verás cada revisión y cada aviso.</p>
+          )}
+        </section>
+      </div>
+    </main>
+  );
+}

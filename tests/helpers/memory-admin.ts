@@ -43,6 +43,9 @@ export function createMemoryAdmin(seed?: {
     payment_events: [],
     message_log: [],
     revenue_ledger: [],
+    radar_subscriptions: [],
+    radar_events: [],
+    whatsapp_inbound_events: [],
   };
   const storage = new Map<string, Buffer>();
   const authState = { deleted: false, banned: false };
@@ -86,6 +89,52 @@ export function createMemoryAdmin(seed?: {
         ...item,
       };
     }
+    if (table === "radar_subscriptions") {
+      return {
+        status: "paused",
+        mode: "alert_only",
+        country_code: "es-co",
+        consulate_facility_id: 25,
+        asc_facility_id: 26,
+        needs_asc: true,
+        checks_last_24h: 0,
+        logins_last_24h: 0,
+        consecutive_empty_count: 0,
+        ais_email_enc: null,
+        ais_password_enc: null,
+        ais_session_enc: null,
+        proxy_session_id: null,
+        last_checked_at: null,
+        next_check_at: null,
+        cooldown_until: null,
+        last_verified_date: null,
+        pending_slot_date: null,
+        pending_slot_time: null,
+        pending_asc_date: null,
+        pending_asc_time: null,
+        pending_expires_at: null,
+        mandate_consent_id: null,
+        ...item,
+      };
+    }
+    if (table === "radar_events") {
+      return { payload: {}, id: item.id ?? crypto.randomUUID(), created_at: item.created_at ?? new Date().toISOString(), ...item };
+    }
+    if (table === "consent_logs") {
+      return { id: item.id ?? crypto.randomUUID(), created_at: item.created_at ?? new Date().toISOString(), ...item };
+    }
+    if (table === "profiles") {
+      return { phone_enc: null, phone_hash: null, ...item };
+    }
+    if (table === "whatsapp_inbound_events") {
+      return { action_key: null, processed_at: new Date().toISOString(), ...item };
+    }
+    if (table === "orders") {
+      return { status: "pendiente", provider: "bold", payment_link: null, ...item };
+    }
+    if (table === "travel_groups") {
+      return { radar_paid_at: null, agency_id: null, ...item };
+    }
     return item;
   }
 
@@ -95,6 +144,12 @@ export function createMemoryAdmin(seed?: {
     }
     if (table === "visa_schemas") {
       return existing.id === incoming.id && existing.version === incoming.version;
+    }
+    if (table === "whatsapp_inbound_events") {
+      return existing.provider_message_id === incoming.provider_message_id;
+    }
+    if (table === "radar_subscriptions") {
+      return existing.group_id === incoming.group_id || existing.id === incoming.id;
     }
     if (incoming.id !== undefined) return existing.id === incoming.id;
     return false;
@@ -188,6 +243,12 @@ export function createMemoryAdmin(seed?: {
             written.push(merged);
             continue;
           }
+          if (table === "whatsapp_inbound_events") {
+            const duplicate = nextRows.some((row) => row.provider_message_id === item.provider_message_id);
+            if (duplicate) {
+              return { data: [], error: { message: "duplicate", code: "23505" } as { message: string } };
+            }
+          }
           const inserted = {
             id: (item.id as string | undefined) ?? crypto.randomUUID(),
             created_at: (item.created_at as string | undefined) ?? new Date().toISOString(),
@@ -258,12 +319,19 @@ export function createMemoryAdmin(seed?: {
           created_at: new Date().toISOString(),
         },
       ];
-      tables.applications = (tables.applications ?? []).map((row) =>
-        row.group_id === order.group_id &&
-        (row.status === "escaner" || row.status === "expediente" || row.status === "ds160_listo")
-          ? { ...row, status: "pagado" }
-          : row,
-      );
+      if (order.kind === "ds160") {
+        tables.applications = (tables.applications ?? []).map((row) =>
+          row.group_id === order.group_id &&
+          (row.status === "escaner" || row.status === "expediente" || row.status === "ds160_listo")
+            ? { ...row, status: "pagado" }
+            : row,
+        );
+      }
+      if (order.kind === "radar") {
+        tables.travel_groups = (tables.travel_groups ?? []).map((row) =>
+          row.id === order.group_id ? { ...row, radar_paid_at: row.radar_paid_at ?? new Date().toISOString() } : row,
+        );
+      }
       const already = (tables.revenue_ledger ?? []).some((row) => row.order_id === order.id);
       if (!already) {
         tables.revenue_ledger = [
@@ -296,6 +364,56 @@ export function createMemoryAdmin(seed?: {
       const order = (tables.orders ?? []).find((row) => row.id === args.p_order_id);
       if (order && order.status === "pendiente") order.status = "revision";
       return { data: null, error: null };
+    }
+    if (fn === "create_or_get_radar_order") {
+      const group = (tables.travel_groups ?? []).find((row) => row.id === args.p_group_id);
+      if (!group) return { data: null, error: { message: "group not found" } };
+      if (group.radar_paid_at) return { data: { status: "already_paid" }, error: null };
+      const paid = (tables.orders ?? []).find(
+        (row) => row.group_id === args.p_group_id && row.kind === "radar" && row.status === "pagado",
+      );
+      if (paid) {
+        group.radar_paid_at = group.radar_paid_at ?? new Date().toISOString();
+        return { data: { status: "already_paid", order_id: paid.id }, error: null };
+      }
+      const pending = (tables.orders ?? []).find(
+        (row) => row.group_id === args.p_group_id && row.kind === "radar" && row.status === "pendiente",
+      );
+      if (pending) {
+        return {
+          data: {
+            status: "pending",
+            order_id: pending.id,
+            reference: pending.reference,
+            amount_cop: pending.amount_cop,
+            people_count: pending.people_count,
+          },
+          error: null,
+        };
+      }
+      const created = {
+        id: crypto.randomUUID(),
+        group_id: args.p_group_id,
+        kind: "radar",
+        amount_cop: 100000,
+        people_count: Number(args.p_people_count ?? 1),
+        reference: String(args.p_reference ?? ""),
+        status: "pendiente",
+        provider: "bold",
+        payment_link: null,
+        created_at: new Date().toISOString(),
+      };
+      tables.orders = [...(tables.orders ?? []), created];
+      return {
+        data: {
+          status: "created",
+          order_id: created.id,
+          reference: created.reference,
+          amount_cop: created.amount_cop,
+          people_count: created.people_count,
+        },
+        error: null,
+      };
     }
     if (fn !== "transition_application_status") {
       return { data: null, error: { message: `unknown_rpc_${fn}` } };
