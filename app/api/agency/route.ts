@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { DEFAULT_AGENCY_COMMISSION_RATE_BPS } from "@/lib/agencies/commission";
 import { loadAgencyPortal, onboardAgency, updateAgencyProfile } from "@/lib/agencies/portal";
 import { requireUserId, unconfiguredResponse } from "@/lib/vault/session";
 
@@ -15,10 +16,23 @@ export async function GET(request: Request) {
     const admin = createAdminClient();
     const portal = await loadAgencyPortal(admin, session.userId, requestOrigin(request));
     if (!portal.ok) return NextResponse.json({ error: portal.error }, { status: portal.status });
-    return NextResponse.json(portal);
+    return NextResponse.json(withDefaultCommission(portal));
   } catch (error) {
     return unconfiguredResponse(error) ?? NextResponse.json({ error: "No se pudo leer el portal" }, { status: 500 });
   }
+}
+
+function withDefaultCommission<T extends { needsOnboarding?: boolean; agency?: { commissionRateBps?: number } }>(
+  portal: T,
+): T {
+  if (!portal.agency) return portal;
+  return {
+    ...portal,
+    agency: {
+      ...portal.agency,
+      commissionRateBps: portal.agency.commissionRateBps ?? DEFAULT_AGENCY_COMMISSION_RATE_BPS,
+    },
+  };
 }
 
 export async function POST(request: Request) {
@@ -44,7 +58,7 @@ export async function POST(request: Request) {
 
     const portal = await loadAgencyPortal(admin, session.userId, requestOrigin(request));
     if (!portal.ok) return NextResponse.json({ error: portal.error }, { status: portal.status });
-    return NextResponse.json(portal);
+    return NextResponse.json(withDefaultCommission(portal));
   } catch (error) {
     return unconfiguredResponse(error) ?? NextResponse.json({ error: "No se pudo registrar la agencia" }, { status: 500 });
   }
@@ -72,7 +86,7 @@ export async function PATCH(request: Request) {
 
     const portal = await loadAgencyPortal(admin, session.userId, requestOrigin(request));
     if (!portal.ok) return NextResponse.json({ error: portal.error }, { status: portal.status });
-    return NextResponse.json(portal);
+    return NextResponse.json(withDefaultCommission(portal));
   } catch (error) {
     return unconfiguredResponse(error) ?? NextResponse.json({ error: "No se pudo actualizar la agencia" }, { status: 500 });
   }

@@ -3,6 +3,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/db/types";
 import { agencyReferralUrl, referralQrSvg } from "@/lib/agencies/qr";
 import { isReferralCodeFormat, normalizeReferralCode } from "@/lib/agencies/attribution";
+import {
+  DEFAULT_AGENCY_COMMISSION_RATE_BPS,
+  commissionRateBpsOrDefault,
+} from "@/lib/agencies/commission";
 import { ensureProfile } from "@/lib/vault/travelers";
 
 type AdminClient = SupabaseClient<Database>;
@@ -135,7 +139,7 @@ export async function loadAgencyPortal(admin: AdminClient, userId: string, origi
       name: agency.name,
       rntNumber: agency.rnt_number,
       referralCode: agency.referral_code,
-      commissionRateBps: agency.commission_rate_bps,
+      commissionRateBps: commissionRateBpsOrDefault(agency.commission_rate_bps),
       brandAccentHex: agency.brand_accent_hex,
       status: agency.status,
       role: membership.role,
@@ -292,6 +296,7 @@ export async function onboardAgency(
       name,
       rnt_number: rntNumber,
       referral_code: referralCode,
+      commission_rate_bps: DEFAULT_AGENCY_COMMISSION_RATE_BPS,
       brand_accent_hex: accent,
       status: "active",
     })

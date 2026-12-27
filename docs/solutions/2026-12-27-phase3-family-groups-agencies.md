@@ -6,6 +6,6 @@ Adult companions join `/grupo` through a single-use invite at `/grupo/invitacion
 
 `/a/[codigo]` validates an active `agencies.referral_code`, sets the HMAC-signed HttpOnly `vistoly_ref` cookie for 90 days, and redirects to `/escaner`. Unknown or suspended codes redirect home without a cookie. Group creation and checkout attribute `travel_groups.agency_id` once and never overwrite it.
 
-The `/agencia` portal onboards agencies with an RNT, shows a referral link plus SVG QR, and lists `agency_client_progress` with anonymized `VIS-` codes only. Paid attributed orders insert an idempotent `agency_commissions` row.
+The `/agencia` portal onboards agencies with an RNT, shows a referral link plus SVG QR, and lists `agency_client_progress` with anonymized `VIS-` codes only. Paid attributed orders insert an idempotent `agency_commissions` row. The default commission is 20% (`2000` bps) and remains configurable per agency.
 
-Apply `supabase/migrations/0011_family_invites_and_agencies.sql` after `0010`. Do not edit migrations `0001` through `0010`.
+Apply `supabase/migrations/0011_family_invites_and_agencies.sql` after `0010`, then `supabase/migrations/0012_agency_default_commission_20pct.sql`. Do not edit migrations `0001` through `0011`.

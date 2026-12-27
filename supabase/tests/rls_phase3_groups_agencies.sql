@@ -3,7 +3,7 @@
 
 begin;
 set search_path = public, extensions, auth;
-select plan(16);
+select plan(18);
 
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at, is_anonymous)
 values
@@ -44,6 +44,27 @@ values ('b1111111-1111-1111-1111-111111111111', 'passport_fields', 'vault-adult'
 insert into public.agencies (id, name, rnt_number, referral_code) values
   ('a4444444-4444-4444-4444-444444444444', 'Agencia A', '111111', 'AGENCIAA'),
   ('b4444444-4444-4444-4444-444444444444', 'Agencia B', '222222', 'AGENCIAB');
+
+select is(
+  (select commission_rate_bps from public.agencies where id = 'a4444444-4444-4444-4444-444444444444'),
+  2000,
+  'new agencies default to a 20 percent commission rate'
+);
+
+select is(
+  (
+    select pg_get_expr(ad.adbin, ad.adrelid)
+    from pg_attrdef ad
+    join pg_attribute a on a.attrelid = ad.adrelid and a.attnum = ad.adnum
+    join pg_class c on c.oid = a.attrelid
+    join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public'
+      and c.relname = 'agencies'
+      and a.attname = 'commission_rate_bps'
+  ),
+  '2000',
+  'agencies.commission_rate_bps column default is 2000 bps'
+);
 
 insert into public.agency_members (agency_id, user_id, role) values
   ('a4444444-4444-4444-4444-444444444444', 'cccccccc-cccc-cccc-cccc-cccccccccccc', 'owner'),

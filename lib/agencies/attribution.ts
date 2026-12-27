@@ -1,6 +1,9 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/db/types";
+import { commissionCop } from "@/lib/agencies/commission";
+
+export { commissionCop };
 
 type AdminClient = SupabaseClient<Database>;
 
@@ -118,6 +121,3 @@ export async function attributeGroupFromRequest(admin: AdminClient, groupId: str
   return attributeGroupIfNeeded(admin, groupId, cookieValue);
 }
 
-export function commissionCop(amountCop: number, rateBps: number): number {
-  return Math.round((amountCop * rateBps) / 10000);
-}

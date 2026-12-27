@@ -1,6 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import {
+  DEFAULT_AGENCY_COMMISSION_RATE_BPS,
+  TITULAR_PRICE_COP,
+  commissionRateBpsOrDefault,
+  defaultTitularCommissionCop,
+  formatCommissionPercent,
+} from "@/lib/agencies/commission";
 import "@/app/agencia.css";
 
 type Portal = {
@@ -9,6 +16,7 @@ type Portal = {
     name: string;
     rntNumber: string;
     referralCode: string;
+    commissionRateBps?: number;
     brandAccentHex: string | null;
     status: string;
   };
@@ -43,6 +51,10 @@ const STAGES = ["", "escaner", "expediente", "ds160_listo", "pagado", "firmado",
 
 function formatCop(amount: number): string {
   return `COP ${amount.toLocaleString("es-CO").replace(/,/g, ".")}`;
+}
+
+function commissionExplanation(rateBps: number): string {
+  return `Comisión de ${formatCommissionPercent(rateBps)}: ${formatCop(defaultTitularCommissionCop(rateBps))} sobre el trámite de ${formatCop(TITULAR_PRICE_COP)}. El acompañante paga COP 149.000 y el radar opcional COP 100.000. La tasa consular de USD 185 se paga aparte.`;
 }
 
 export function AgencyPortal() {
@@ -142,6 +154,7 @@ export function AgencyPortal() {
           Tus clientes llenan su DS-160 en su propia cuenta. Tú ves un código anónimo, el avance y la comisión. Nunca
           ves pasaportes ni respuestas.
         </p>
+        <p className="ag-lead">{commissionExplanation(DEFAULT_AGENCY_COMMISSION_RATE_BPS)}</p>
         <form
           className="ag-card ag-form"
           onSubmit={(event) => {
@@ -175,6 +188,7 @@ export function AgencyPortal() {
   }
 
   const accent = portal.agency?.brandAccentHex || "#0B5351";
+  const commissionRateBps = commissionRateBpsOrDefault(portal.agency?.commissionRateBps);
   const referralUrl = portal.referralUrl ?? "";
   const whatsapp = `https://wa.me/?text=${encodeURIComponent(`Prepara tu visa con Vistoly: ${referralUrl}`)}`;
 
@@ -183,6 +197,7 @@ export function AgencyPortal() {
       <p className="ag-kicker">RNT {portal.agency?.rntNumber}</p>
       <h1 className="ag-title">{portal.agency?.name}</h1>
       <p className="ag-lead">Tus clientes siguen siendo tuyos. El panel muestra códigos anónimos, nunca datos personales.</p>
+      <p className="ag-lead">{commissionExplanation(commissionRateBps)}</p>
 
       <section className="ag-hero">
         <div>

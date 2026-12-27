@@ -98,7 +98,7 @@ test("agency portal shows onboarding or the zero-PII dashboard", async ({ page }
       contentType: "application/json",
       body: JSON.stringify({
         needsOnboarding: false,
-        agency: { name: "Viajes Andes", rntNumber: "123456", referralCode: "ANDES01", brandAccentHex: null, status: "active" },
+        agency: { name: "Viajes Andes", rntNumber: "123456", referralCode: "ANDES01", commissionRateBps: 2000, brandAccentHex: null, status: "active" },
         referralUrl: "https://vistoly.com/a/ANDES01",
         qrSvg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"></svg>',
         kpis: { attributedClients: 1, inProgress: 1, paid: 0, commissionTotalCop: 0 },
@@ -126,5 +126,6 @@ test("agency portal shows onboarding or the zero-PII dashboard", async ({ page }
   await expect(page.getByText("VIS-ABC123")).toBeVisible();
   await expect(page.getByText("Clientes atribuidos")).toBeVisible();
   await expect(page.getByText("Comisiones acumuladas")).toBeVisible();
+  await expect(page.getByText(/Comisión de 20 %: COP 39\.800 sobre el trámite de COP 199\.000/)).toBeVisible();
   await assertBannedCopyAbsent(page);
 });

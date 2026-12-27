@@ -367,10 +367,10 @@ test("agency portal shows a zero-PII funnel and commission ledger", async ({ pag
       contentType: "application/json",
       body: JSON.stringify({
         needsOnboarding: false,
-        agency: { name: "Viajes Andes", rntNumber: "123456", referralCode: "ANDES01", brandAccentHex: null, status: "active" },
+        agency: { name: "Viajes Andes", rntNumber: "123456", referralCode: "ANDES01", commissionRateBps: 2000, brandAccentHex: null, status: "active" },
         referralUrl: "https://vistoly.com/a/ANDES01",
         qrSvg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"></svg>',
-        kpis: { attributedClients: 1, inProgress: 0, paid: 1, commissionTotalCop: 29850 },
+        kpis: { attributedClients: 1, inProgress: 0, paid: 1, commissionTotalCop: 39800 },
         clients: [
           {
             clientCode: "VIS-ABC123",
@@ -383,7 +383,7 @@ test("agency portal shows a zero-PII funnel and commission ledger", async ({ pag
             lastActivityAt: "2026-12-20T00:00:00.000Z",
           },
         ],
-        commissions: [{ id: "c1", orderAmountCop: 199000, commissionCop: 29850, status: "accrued" }],
+        commissions: [{ id: "c1", orderAmountCop: 199000, commissionCop: 39800, status: "accrued" }],
       }),
     });
   });
@@ -392,7 +392,8 @@ test("agency portal shows a zero-PII funnel and commission ledger", async ({ pag
   await expect(page.getByRole("heading", { name: "Viajes Andes" })).toBeVisible();
   await expect(page.getByText("VIS-ABC123")).toBeVisible();
   await expect(page.getByText("Comisiones acumuladas")).toBeVisible();
-  await expect(page.getByText("COP 29.850").first()).toBeVisible();
+  await expect(page.getByText("COP 39.800").first()).toBeVisible();
+  await expect(page.getByText(/Comisión de 20 %: COP 39\.800 sobre el trámite de COP 199\.000/)).toBeVisible();
   const body = await page.locator("body").innerText();
   expect(body).not.toMatch(/@|pasaporte|AO123456|laura\.perez/i);
   await assertBannedCopyAbsent(page);
