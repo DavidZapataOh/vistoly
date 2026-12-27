@@ -6,6 +6,7 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   allowedDevOrigins: ["127.0.0.1"],
   skipTrailingSlashRedirect: true,
+  serverExternalPackages: ["undici"],
   async rewrites() {
     return [...POSTHOG_REWRITES];
   },

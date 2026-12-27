@@ -3,6 +3,8 @@ import { activateRadar, loadRadarState, patchRadar, revokeRadar } from "@/lib/ai
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireUserId, unconfiguredResponse } from "@/lib/vault/session";
 
+export const runtime = "nodejs";
+
 function clientIp(request: Request): string | null {
   const forwarded = request.headers.get("x-forwarded-for");
   if (forwarded) return forwarded.split(",")[0]?.trim() ?? null;
