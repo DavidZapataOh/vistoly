@@ -8,7 +8,7 @@ import {
   AIS_ORIGIN,
   COUNTRY_CODE,
 } from "./types";
-import { isCloudflareInterstitial, parseContinueActionsGroupUrl, parseCsrfToken } from "./parser";
+import { hasCsrfTokenMeta, isCloudflareInterstitial, parseContinueActionsGroupUrl, parseCsrfToken } from "./parser";
 
 const DEFAULT_USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
@@ -24,6 +24,32 @@ const nodeFetch: typeof fetch = (input, init) =>
 export type AisLoginResult = {
   sessionCookie: string;
   csrfToken: string;
+};
+
+export const AIS_PUBLIC_SIGN_IN_URL = `${AIS_ORIGIN}/${COUNTRY_CODE}/niv/users/sign_in`;
+export const AIS_PROXY_PROBE_TIMEOUT_MS = 15_000;
+
+export type AisProxyProbeErrorCode =
+  | "proxy_missing"
+  | "proxy_invalid"
+  | "timeout"
+  | "network_error"
+  | "http_status"
+  | "cloudflare_interstitial"
+  | "missing_csrf"
+  | "missing_sign_in_form"
+  | "body_read_error"
+  | "unexpected_error";
+
+export type AisProxyProbeResult = {
+  ok: boolean;
+  proxyConfigured: boolean;
+  httpStatus: number | null;
+  csrfPresent: boolean;
+  signInFormPresent: boolean;
+  cloudflareInterstitial: boolean;
+  latencyMs: number;
+  errorCode: AisProxyProbeErrorCode | null;
 };
 
 export type AisSessionRequest = {
@@ -214,11 +240,37 @@ function hasInvalidCredentialMessage(body: string): boolean {
   );
 }
 
-function looksLikeSignInForm(body: string): boolean {
+export function looksLikeSignInForm(body: string): boolean {
   return (
     /id=["']sign_in_form["']/i.test(body) ||
     /name=["']user\[email\]["']/i.test(body) ||
     /action=["'][^"']*\/users\/sign_in["']/i.test(body)
+  );
+}
+
+export function emptyAisProxyProbeResult(
+  overrides: Partial<AisProxyProbeResult> = {},
+): AisProxyProbeResult {
+  return {
+    ok: false,
+    proxyConfigured: false,
+    httpStatus: null,
+    csrfPresent: false,
+    signInFormPresent: false,
+    cloudflareInterstitial: false,
+    latencyMs: 0,
+    errorCode: "unexpected_error",
+    ...overrides,
+  };
+}
+
+function isAbortError(error: unknown): boolean {
+  return (
+    (error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError")) ||
+    (typeof error === "object" &&
+      error !== null &&
+      "name" in error &&
+      (error.name === "AbortError" || error.name === "TimeoutError"))
   );
 }
 
@@ -271,15 +323,19 @@ export class HttpAisTransport implements AisTransport {
     return code?.trim() || COUNTRY_CODE;
   }
 
-  private async request(url: string, init: RequestInit, context: string): Promise<Response> {
+  private async send(url: string, init: RequestInit): Promise<Response> {
     const headers = new Headers(init.headers);
     applyBrowserHeaders(headers);
     const requestInit: AisFetchInit = { ...init, headers, redirect: "manual" };
     if (this.dispatcher) {
       requestInit.dispatcher = this.dispatcher;
     }
+    return this.fetchImpl(url, requestInit);
+  }
+
+  private async request(url: string, init: RequestInit, context: string): Promise<Response> {
     try {
-      const response = await this.fetchImpl(url, requestInit);
+      const response = await this.send(url, init);
       classifyAisHttpStatus(response.status, response.headers.get("location"), context);
       return response;
     } catch (error) {
@@ -292,6 +348,71 @@ export class HttpAisTransport implements AisTransport {
         throw error;
       }
       throw new AisTransientError(`${context}: network error`);
+    }
+  }
+
+  /**
+   * Read-only production connectivity check. Performs exactly one GET of the
+   * public AIS sign-in page through the configured proxy. Never falls back to a
+   * direct connection, never submits credentials, and never returns HTML,
+   * cookies, or proxy details.
+   */
+  async probePublicSignInPage(
+    options: { timeoutMs?: number } = {},
+  ): Promise<AisProxyProbeResult> {
+    if (!this.dispatcher) {
+      return emptyAisProxyProbeResult({
+        proxyConfigured: false,
+        errorCode: "proxy_missing",
+      });
+    }
+
+    const timeoutMs = options.timeoutMs ?? AIS_PROXY_PROBE_TIMEOUT_MS;
+    const startedAt = Date.now();
+    try {
+      const response = await this.send(AIS_PUBLIC_SIGN_IN_URL, {
+        method: "GET",
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      const latencyMs = Math.max(0, Date.now() - startedAt);
+      let body = "";
+      try {
+        body = await response.text();
+      } catch {
+        return emptyAisProxyProbeResult({
+          proxyConfigured: true,
+          httpStatus: response.status,
+          latencyMs,
+          errorCode: "body_read_error",
+        });
+      }
+
+      const csrfPresent = hasCsrfTokenMeta(body);
+      const signInFormPresent = looksLikeSignInForm(body);
+      const cloudflareInterstitial = isCloudflareInterstitial(body);
+      const httpStatus = response.status;
+      let errorCode: AisProxyProbeErrorCode | null = null;
+      if (cloudflareInterstitial) errorCode = "cloudflare_interstitial";
+      else if (httpStatus !== 200) errorCode = "http_status";
+      else if (!csrfPresent) errorCode = "missing_csrf";
+      else if (!signInFormPresent) errorCode = "missing_sign_in_form";
+
+      return {
+        ok: errorCode === null,
+        proxyConfigured: true,
+        httpStatus,
+        csrfPresent,
+        signInFormPresent,
+        cloudflareInterstitial,
+        latencyMs,
+        errorCode,
+      };
+    } catch (error) {
+      return emptyAisProxyProbeResult({
+        proxyConfigured: true,
+        latencyMs: Math.max(0, Date.now() - startedAt),
+        errorCode: isAbortError(error) ? "timeout" : "network_error",
+      });
     }
   }
 
