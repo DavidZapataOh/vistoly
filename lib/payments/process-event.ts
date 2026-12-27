@@ -92,6 +92,33 @@ export async function processBoldEvent(input: {
   });
 
   if (inserted === "duplicate") {
+    // A previous attempt may have recorded the event and then failed before
+    // fulfilling the order. Re-run fulfillment so a paid webhook is never lost.
+    const duplicateOrder = await resolveOrder(input.store, event);
+    if (duplicateOrder && event.type === "SALE_APPROVED" && duplicateOrder.status !== "pagado") {
+      if (event.amountTotal === duplicateOrder.amountCop && event.currency === "COP") {
+        const transition = await input.store.markPaid({
+          orderId: duplicateOrder.id,
+          providerTxId: event.paymentId,
+          amountInCents: duplicateOrder.amountCop * 100,
+          rawEventId: event.id,
+        });
+        if (transition === "paid") {
+          const already = await input.store.hasPaymentSucceeded(duplicateOrder.id);
+          if (!already) {
+            if (input.captureSucceeded) {
+              await input.captureSucceeded({
+                orderId: duplicateOrder.id,
+                groupId: duplicateOrder.groupId,
+                amountCop: duplicateOrder.amountCop,
+              });
+            }
+            await input.store.recordPaymentSucceeded(duplicateOrder.id);
+          }
+        }
+        return { httpStatus: 200, body: { ok: true, duplicate: true, transition } };
+      }
+    }
     return { httpStatus: 200, body: { ok: true, duplicate: true } };
   }
 

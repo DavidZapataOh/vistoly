@@ -59,6 +59,15 @@ export function CheckoutPanel() {
   const [paid, setPaid] = useState(false);
   const [withdrawalEligible, setWithdrawalEligible] = useState(false);
   const [withdrawalNote, setWithdrawalNote] = useState<string | null>(null);
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const turnstileSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
+
+  useEffect(() => {
+    if (!turnstileSiteKey) return;
+    (window as Window & { vistolyTurnstile?: (token: string) => void }).vistolyTurnstile = (token: string) => {
+      setTurnstileToken(token);
+    };
+  }, [turnstileSiteKey]);
 
   useEffect(() => {
     let cancelled = false;
@@ -153,7 +162,7 @@ export function CheckoutPanel() {
       const response = await fetch("/api/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ kind: "ds160" }),
+        body: JSON.stringify({ kind: "ds160", turnstileToken }),
       });
       if (!response.ok) {
         const payload = (await response.json().catch(() => null)) as { error?: string } | null;
@@ -283,6 +292,21 @@ export function CheckoutPanel() {
               if (next) setConsentError(null);
             }}
             error={consentError}
+          />
+        </div>
+      ) : null}
+
+      {turnstileSiteKey && !dossierBlocked ? (
+        <div className="mt-6">
+          <div
+            className="cf-turnstile"
+            data-sitekey={turnstileSiteKey}
+            data-callback="vistolyTurnstile"
+          />
+          <script
+            src="https://challenges.cloudflare.com/turnstile/v0/api.js"
+            async
+            defer
           />
         </div>
       ) : null}

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { confirmRadarSlot } from "@/lib/ais-radar/service";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireUserId, unconfiguredResponse } from "@/lib/vault/session";
+import { consumeRateLimit } from "@/lib/security/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -25,6 +26,10 @@ export async function POST(request: Request) {
     }
 
     const admin = createAdminClient();
+    const allowed = await consumeRateLimit(admin, `radar-confirm:${session.userId}`, 20, 60);
+    if (!allowed) {
+      return NextResponse.json({ error: "Demasiados intentos. Espera un minuto." }, { status: 429 });
+    }
     const result = await confirmRadarSlot(
       admin,
       session.userId,

@@ -3,6 +3,7 @@ import { runDueRadarTicks } from "@/lib/ais-radar/engine";
 import { maybeRunAisProxyProbe } from "@/lib/ais-radar/proxy-probe";
 import { cronAuthorized } from "@/lib/cron-auth";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { captureServerException } from "@/lib/observability/sentry";
 
 export const runtime = "nodejs";
 
@@ -20,12 +21,17 @@ async function handle(request: Request) {
   try {
     const admin = createAdminClient();
     const result = await runDueRadarTicks(admin);
-    return NextResponse.json({ status: "ok", ...result });
+    return NextResponse.json({
+      status: "ok",
+      processed: result.processed,
+      expired: result.expired,
+    });
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
     if (message.includes("Faltan NEXT_PUBLIC_SUPABASE") || message.includes("SERVICE_ROLE")) {
       return NextResponse.json({ status: "skipped", reason: "supabase_unconfigured" });
     }
+    await captureServerException(error, { route: "ais-radar" });
     return NextResponse.json({ error: "No se pudo ejecutar el radar" }, { status: 500 });
   }
 }

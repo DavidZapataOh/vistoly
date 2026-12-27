@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/lib/db/types";
+import { fetchAllPages } from "@/lib/db/pagination";
 import { PASSPORT_IMAGE_AFTER_INTERVIEW_DAYS } from "@/lib/vault/passport-payload";
 
 type AdminClient = SupabaseClient<Database>;
@@ -17,23 +18,27 @@ export async function runVaultRetention(
   admin: AdminClient,
   now: Date = new Date(),
 ): Promise<RetentionResult> {
-  const { data: documents } = await admin
-    .from("vault_documents")
-    .select("id, traveler_id, kind, storage_path, expires_at");
+  const documents = await fetchAllPages<{
+    id: string;
+    traveler_id: string;
+    kind: string;
+    storage_path: string | null;
+    expires_at: string | null;
+  }>((from, to) =>
+    admin.from("vault_documents").select("id, traveler_id, kind, storage_path, expires_at").range(from, to),
+  );
 
-  const travelerIds = [...new Set((documents ?? []).map((row) => row.traveler_id))];
+  const travelerIds = [...new Set(documents.map((row) => row.traveler_id))];
   const travelers = new Map<string, { keep_vault: boolean }>();
-  if (travelerIds.length > 0) {
-    const { data } = await admin.from("travelers").select("id, keep_vault").in("id", travelerIds);
-    for (const row of data ?? []) travelers.set(row.id, { keep_vault: row.keep_vault });
-  }
-
   const interviewByTraveler = new Map<string, string>();
-  if (travelerIds.length > 0) {
+  for (let index = 0; index < travelerIds.length; index += 200) {
+    const batch = travelerIds.slice(index, index + 200);
+    const { data } = await admin.from("travelers").select("id, keep_vault").in("id", batch);
+    for (const row of data ?? []) travelers.set(row.id, { keep_vault: row.keep_vault });
     const { data: apps } = await admin
       .from("applications")
       .select("traveler_id, interview_reported_at")
-      .in("traveler_id", travelerIds);
+      .in("traveler_id", batch);
     for (const app of apps ?? []) {
       if (!app.interview_reported_at) continue;
       const current = interviewByTraveler.get(app.traveler_id);
@@ -47,7 +52,7 @@ export async function runVaultRetention(
   const toDelete: { id: string; storage_path: string | null }[] = [];
   let skippedKeepVault = 0;
 
-  for (const doc of documents ?? []) {
+  for (const doc of documents) {
     const traveler = travelers.get(doc.traveler_id);
     const interviewAt = interviewByTraveler.get(doc.traveler_id);
     const imageExpiredAfterInterview =
@@ -71,14 +76,9 @@ export async function runVaultRetention(
   if (paths.length > 0) {
     await admin.storage.from("vault").remove(paths);
   }
-  if (toDelete.length > 0) {
-    await admin
-      .from("vault_documents")
-      .delete()
-      .in(
-        "id",
-        toDelete.map((row) => row.id),
-      );
+  for (let index = 0; index < toDelete.length; index += 200) {
+    const batch = toDelete.slice(index, index + 200).map((row) => row.id);
+    await admin.from("vault_documents").delete().in("id", batch);
   }
 
   await admin.from("event_logs").insert({

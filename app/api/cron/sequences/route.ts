@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { cronAuthorized } from "@/lib/cron-auth";
 import { runFollowUpSequences } from "@/lib/messaging/sequences";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { captureServerException } from "@/lib/observability/sentry";
 
 async function handle(request: Request) {
   if (!cronAuthorized(request)) {
@@ -17,6 +18,7 @@ async function handle(request: Request) {
     if (message.includes("Faltan NEXT_PUBLIC_SUPABASE") || message.includes("SERVICE_ROLE")) {
       return NextResponse.json({ status: "skipped", reason: "supabase_unconfigured" });
     }
+    await captureServerException(error, { route: "sequences" });
     return NextResponse.json({ error: "No se pudieron evaluar las secuencias" }, { status: 500 });
   }
 }

@@ -324,9 +324,17 @@ export class HttpAisTransport implements AisTransport {
   }
 
   private async send(url: string, init: RequestInit): Promise<Response> {
+    if (process.env.AIS_TRANSPORT_MODE === "live" && !this.dispatcher) {
+      throw new AisTransientError("AIS proxy is required for live requests");
+    }
     const headers = new Headers(init.headers);
     applyBrowserHeaders(headers);
-    const requestInit: AisFetchInit = { ...init, headers, redirect: "manual" };
+    const requestInit: AisFetchInit = {
+      ...init,
+      headers,
+      redirect: "manual",
+      signal: init.signal ?? AbortSignal.timeout(15_000),
+    };
     if (this.dispatcher) {
       requestInit.dispatcher = this.dispatcher;
     }
@@ -614,7 +622,11 @@ export function setMockAisTransport(transport: MockAisTransport | null): void {
 
 export function createAisTransport(): AisTransport {
   if (process.env.AIS_TRANSPORT_MODE === "live") {
-    return new HttpAisTransport();
+    const proxyUrl = process.env.AIS_PROXY_URL?.trim();
+    if (!proxyUrl) {
+      throw new AisTransientError("AIS proxy is required for live requests");
+    }
+    return new HttpAisTransport(undefined, proxyUrl);
   }
   return getMockAisTransport();
 }

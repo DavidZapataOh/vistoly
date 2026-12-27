@@ -1,6 +1,6 @@
 type Row = Record<string, unknown>;
 
-type Filter = { column: string; op: "eq" | "in" | "is" | "gt"; value: unknown };
+type Filter = { column: string; op: "eq" | "in" | "is" | "gt" | "lte" | "lt"; value: unknown };
 
 function matches(row: Row, filters: Filter[]): boolean {
   return filters.every((filter) => {
@@ -9,6 +9,8 @@ function matches(row: Row, filters: Filter[]): boolean {
     if (filter.op === "is") return current === filter.value;
     if (filter.op === "in") return Array.isArray(filter.value) && filter.value.includes(current);
     if (filter.op === "gt") return String(current ?? "") > String(filter.value ?? "");
+    if (filter.op === "lte") return String(current ?? "") <= String(filter.value ?? "");
+    if (filter.op === "lt") return String(current ?? "") < String(filter.value ?? "");
     return true;
   });
 }
@@ -46,6 +48,8 @@ export function createMemoryAdmin(seed?: {
     revenue_ledger: [],
     radar_subscriptions: [],
     radar_events: [],
+    background_jobs: [],
+    rate_limit_buckets: [],
     whatsapp_inbound_events: [],
     group_invites: [],
     agencies: [],
@@ -199,6 +203,8 @@ export function createMemoryAdmin(seed?: {
     let mode: "select" | "insert" | "update" | "delete" | "upsert" = "select";
     let payload: Row | Row[] | null = null;
     let limitCount: number | null = null;
+    let rangeFrom: number | null = null;
+    let rangeTo: number | null = null;
     const orderings: { column: string; ascending: boolean }[] = [];
 
     const builder = {
@@ -238,6 +244,19 @@ export function createMemoryAdmin(seed?: {
       },
       gt(column: string, value: unknown) {
         filters.push({ column, op: "gt", value });
+        return builder;
+      },
+      lte(column: string, value: unknown) {
+        filters.push({ column, op: "lte", value });
+        return builder;
+      },
+      lt(column: string, value: unknown) {
+        filters.push({ column, op: "lt", value });
+        return builder;
+      },
+      range(from: number, to: number) {
+        rangeFrom = from;
+        rangeTo = to;
         return builder;
       },
       order(column: string, options?: { ascending?: boolean }) {
@@ -342,6 +361,7 @@ export function createMemoryAdmin(seed?: {
         });
       }
       if (limitCount !== null) selected = selected.slice(0, limitCount);
+      if (rangeFrom !== null && rangeTo !== null) selected = selected.slice(rangeFrom, rangeTo + 1);
       return { data: selected, error: null };
     }
 
@@ -491,6 +511,28 @@ export function createMemoryAdmin(seed?: {
         },
         error: null,
       };
+    }
+    if (fn === "consume_rate_limit") {
+      return { data: true, error: null };
+    }
+    if (fn === "radar_fleet_counts") {
+      const rows = tables.radar_subscriptions ?? [];
+      return {
+        data: {
+          active_count: rows.filter((row) => row.status === "active" || row.status === "awaiting_confirmation").length,
+          cooldown_count: rows.filter((row) => row.status === "cooldown").length,
+        },
+        error: null,
+      };
+    }
+    if (fn === "expire_pending_radar_slots") {
+      return { data: null, error: { message: "rpc_unavailable_in_memory" } };
+    }
+    if (fn === "claim_due_radar_subscriptions" || fn === "release_radar_claim" || fn === "claim_background_jobs") {
+      return { data: null, error: { message: "rpc_unavailable_in_memory" } };
+    }
+    if (fn === "create_or_get_ds160_order") {
+      return { data: null, error: { message: "rpc_unavailable_in_memory" } };
     }
     if (fn !== "transition_application_status") {
       return { data: null, error: { message: `unknown_rpc_${fn}` } };

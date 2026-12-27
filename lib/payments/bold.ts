@@ -90,6 +90,13 @@ export function boldWebhookSecret(): string | undefined {
     return secret ? secret : undefined;
   }
 
+  // Local simulation can verify signed webhooks without calling Bold.
+  // This path is disabled on Vercel and never invents a fallback secret.
+  if (isLocalSimulationEnabled()) {
+    const localSecret = configured?.trim();
+    return localSecret ? localSecret : undefined;
+  }
+
   // Bold sandbox webhooks are signed with an empty secret. Allow that only when
   // the identity key is present so a deployed sandbox cannot accept unsigned traffic
   // without Bold credentials. Never invent a hardcoded fallback secret.
@@ -251,7 +258,8 @@ export async function createPaymentLink(input: {
     return { paymentLink, url: url.toString() };
   }
 
-  const response = await fetch(`${BOLD_API_BASE}/online/link/v1`, {
+  const { fetchWithTimeout } = await import("@/lib/http/timeout");
+  const response = await fetchWithTimeout(`${BOLD_API_BASE}/online/link/v1`, {
     method: "POST",
     headers: authHeaders(),
     body: JSON.stringify(payload),
@@ -275,7 +283,8 @@ export async function getPaymentLinkStatus(paymentLink: string): Promise<BoldLin
       paymentMethod: null,
     };
   }
-  const response = await fetch(`${BOLD_API_BASE}/online/link/v1/${encodeURIComponent(paymentLink)}`, {
+  const { fetchWithTimeout } = await import("@/lib/http/timeout");
+  const response = await fetchWithTimeout(`${BOLD_API_BASE}/online/link/v1/${encodeURIComponent(paymentLink)}`, {
     headers: authHeaders(),
   });
   const body = (await response.json()) as unknown;

@@ -15,6 +15,9 @@ import { quoteMembersForGroup } from "@/lib/payments/group-members";
 import { amountDueNowCop, buildGroupQuote } from "@/lib/payments/orders";
 import { requireUserId, unconfiguredResponse } from "@/lib/vault/session";
 import { attributeGroupFromRequest } from "@/lib/agencies/attribution";
+import { consumeRateLimit, clientIp } from "@/lib/security/rate-limit";
+import { verifyTurnstileToken } from "@/lib/security/turnstile";
+import { captureServerException } from "@/lib/observability/sentry";
 
 function newReference(): string {
   return `vis_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
@@ -52,6 +55,14 @@ export async function POST(request: Request) {
     }
 
     const admin = createAdminClient();
+    const allowed = await consumeRateLimit(admin, `checkout:${userId}`, 8, 60);
+    if (!allowed) {
+      return NextResponse.json({ error: "Demasiados intentos. Espera un minuto." }, { status: 429 });
+    }
+    const turnstile = await verifyTurnstileToken({ token: body.turnstileToken, ip: clientIp(request) });
+    if (!turnstile.ok) {
+      return NextResponse.json({ error: "No se pudo verificar el desafío antiabuso" }, { status: 403 });
+    }
     let groupId = typeof body.groupId === "string" ? body.groupId : "";
 
     if (!groupId) {
@@ -117,21 +128,61 @@ export async function POST(request: Request) {
       }
     }
 
-    const { data: order, error: orderError } = await admin
-      .from("orders")
-      .insert({
-        group_id: groupId,
-        kind: "ds160",
-        amount_cop: amountCop,
-        people_count: people,
-        reference,
-        status: "pendiente",
-        provider: "bold",
-      })
-      .select("id, reference, amount_cop")
-      .single();
+    const { data: rpcOrder, error: rpcError } = await admin.rpc("create_or_get_ds160_order", {
+      p_group_id: groupId,
+      p_people_count: people,
+      p_amount_cop: amountCop,
+      p_reference: reference,
+    });
+    const rpcPayload = rpcOrder as
+      | {
+          status?: string;
+          order_id?: string;
+          reference?: string;
+          amount_cop?: number;
+          payment_link?: string | null;
+        }
+      | null;
 
-    if (orderError || !order) {
+    let order: { id: string; reference: string; amount_cop: number; payment_link?: string | null } | null = null;
+    if (!rpcError && rpcPayload?.order_id && rpcPayload.reference) {
+      if (rpcPayload.status === "already_paid") {
+        return NextResponse.json({
+          orderId: rpcPayload.order_id,
+          reference: rpcPayload.reference,
+          amountCop: rpcPayload.amount_cop ?? amountCop,
+          paid: true,
+          checkoutUrl: null,
+          redirectTo: "/ds160",
+        });
+      }
+      order = {
+        id: rpcPayload.order_id,
+        reference: rpcPayload.reference,
+        amount_cop: rpcPayload.amount_cop ?? amountCop,
+        payment_link: rpcPayload.payment_link ?? null,
+      };
+    } else {
+      const inserted = await admin
+        .from("orders")
+        .insert({
+          group_id: groupId,
+          kind: "ds160",
+          amount_cop: amountCop,
+          people_count: people,
+          reference,
+          status: "pendiente",
+          provider: "bold",
+        })
+        .select("id, reference, amount_cop")
+        .single();
+      order = inserted.data;
+      if (inserted.error || !order) {
+        return NextResponse.json({ error: "No se pudo crear el pedido" }, { status: 500 });
+      }
+    }
+
+    if (!order) {
       return NextResponse.json({ error: "No se pudo crear el pedido" }, { status: 500 });
     }
 
@@ -162,17 +213,27 @@ export async function POST(request: Request) {
       });
     }
 
-    const link = await createPaymentLink({
-      amountCop: order.amount_cop,
-      reference: order.reference,
-      people,
-      orderId: order.id,
-    });
+    const reusedLink = typeof order.payment_link === "string" ? order.payment_link.trim() : "";
+    const link = reusedLink
+      ? {
+          paymentLink: reusedLink,
+          url: boldSimulationEnabled()
+            ? `${(process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3100").replace(/\/$/, "")}/checkout/sandbox?order=${order.id}&ref=${order.reference}`
+            : `https://checkout.bold.co/${reusedLink}`,
+        }
+      : await createPaymentLink({
+          amountCop: order.amount_cop,
+          reference: order.reference,
+          people,
+          orderId: order.id,
+        });
 
-    const { error: linkError } = await admin
-      .from("orders")
-      .update({ payment_link: link.paymentLink, provider: "bold" })
-      .eq("id", order.id);
+    const { error: linkError } = reusedLink
+      ? { error: null }
+      : await admin
+          .from("orders")
+          .update({ payment_link: link.paymentLink, provider: "bold" })
+          .eq("id", order.id);
     if (linkError) {
       return NextResponse.json({ error: "No se pudo guardar el link de pago" }, { status: 500 });
     }
@@ -197,6 +258,7 @@ export async function POST(request: Request) {
     if (error instanceof BoldConfigError) {
       return NextResponse.json({ error: "Bold no está configurado" }, { status: 503 });
     }
+    await captureServerException(error, { route: "checkout" });
     return NextResponse.json({ error: "No se pudo crear el pago" }, { status: 500 });
   }
 }

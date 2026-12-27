@@ -33,14 +33,18 @@ export interface RewrapResult {
 export function createSupabaseRewrapStore(admin: AdminClient): RewrapStore {
   return {
     async listTravelers() {
-      const { data, error } = await admin
-        .from("travelers")
-        .select("id, dek_wrapped, dek_provider, dek_version")
-        .is("deleted_at", null);
-      if (error) {
+      const { fetchAllPages } = await import("@/lib/db/pagination");
+      try {
+        return await fetchAllPages<TravelerDekRow>((from, to) =>
+          admin
+            .from("travelers")
+            .select("id, dek_wrapped, dek_provider, dek_version")
+            .is("deleted_at", null)
+            .range(from, to),
+        );
+      } catch {
         throw new Error("Could not list traveler DEKs for rewrap");
       }
-      return (data ?? []) as TravelerDekRow[];
     },
     async updateWrappedDek(input) {
       const { data, error } = await admin

@@ -3,7 +3,9 @@ import type { Database, Json } from "@/lib/db/types";
 import { fiscalYearInBogota, canContact, nextSendSlot, type MessageCategory, type RecentMessage } from "./schedule";
 import { latestMarketingConsent } from "./consent";
 import { sendResendEmail } from "./resend";
+import { drainQueuedMessages } from "./drain";
 import { summarizeYearlyRevenue } from "@/lib/payments/revenue";
+import { fetchAllPages } from "@/lib/db/pagination";
 
 type AdminClient = SupabaseClient<Database>;
 
@@ -73,7 +75,7 @@ async function alreadySent(admin: AdminClient, userId: string, templateKey: stri
     .select("id, status, template_key")
     .eq("user_id", userId)
     .eq("template_key", templateKey);
-  return (data ?? []).some((row) => row.status === "sent" || row.status === "queued");
+  return (data ?? []).some((row) => row.status === "sent" || row.status === "queued" || row.status === "failed");
 }
 
 async function recentMessages(admin: AdminClient, userId: string): Promise<RecentMessage[]> {
@@ -126,12 +128,15 @@ async function latestStatusForOwner(admin: AdminClient, userId: string): Promise
 }
 
 export async function runFollowUpSequences(admin: AdminClient, now: Date = new Date()) {
-  const { data: profiles } = await admin.from("profiles").select("id, email");
+  const drained = await drainQueuedMessages(admin, now);
+  const profiles = await fetchAllPages<{ id: string; email: string | null }>((from, to) =>
+    admin.from("profiles").select("id, email").order("id", { ascending: true }).range(from, to),
+  );
   let evaluated = 0;
   let sent = 0;
   let skipped = 0;
 
-  for (const profile of profiles ?? []) {
+  for (const profile of profiles) {
     const status = await latestStatusForOwner(admin, profile.id);
     if (!status) continue;
     const consent = await latestMarketingConsent(admin, profile.id);
@@ -212,7 +217,7 @@ export async function runFollowUpSequences(admin: AdminClient, now: Date = new D
   }
 
   const alert = await maybeEmitVatAlert(admin, now);
-  return { evaluated, sent, skipped, vatAlert: alert };
+  return { evaluated, sent, skipped, drained, vatAlert: alert };
 }
 
 async function maybeEmitVatAlert(admin: AdminClient, now: Date) {
