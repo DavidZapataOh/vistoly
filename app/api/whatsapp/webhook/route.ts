@@ -10,6 +10,8 @@ import {
 } from "@/lib/messaging/whatsapp";
 import { createAdminClient } from "@/lib/supabase/admin";
 
+export const runtime = "nodejs";
+
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const token = url.searchParams.get("hub.verify_token");

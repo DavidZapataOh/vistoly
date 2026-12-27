@@ -3,6 +3,8 @@ import { confirmRadarSlot } from "@/lib/ais-radar/service";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireUserId, unconfiguredResponse } from "@/lib/vault/session";
 
+export const runtime = "nodejs";
+
 const ACTIONS = new Set(["confirm_slot", "keep_current", "pause_radar"]);
 
 export async function POST(request: Request) {

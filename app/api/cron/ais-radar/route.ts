@@ -3,6 +3,8 @@ import { runDueRadarTicks } from "@/lib/ais-radar/engine";
 import { cronAuthorized } from "@/lib/cron-auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 
+export const runtime = "nodejs";
+
 async function handle(request: Request) {
   if (!cronAuthorized(request)) {
     return NextResponse.json({ error: "No autorizado" }, { status: 401 });

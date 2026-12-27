@@ -1,3 +1,4 @@
+import { ProxyAgent, fetch as undiciFetch, type Dispatcher } from "undici";
 import {
   AisAuthError,
   AisParserError,
@@ -8,6 +9,17 @@ import {
   COUNTRY_CODE,
 } from "./types";
 import { parseContinueActionsGroupUrl, parseCsrfToken } from "./parser";
+
+const DEFAULT_USER_AGENT =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+const DEFAULT_ACCEPT_LANGUAGE = "es-CO,es;q=0.9,en-US;q=0.8,en;q=0.7";
+
+type AisFetchInit = RequestInit & {
+  dispatcher?: Dispatcher;
+};
+
+const nodeFetch: typeof fetch = (input, init) =>
+  undiciFetch(input as Parameters<typeof undiciFetch>[0], init as Parameters<typeof undiciFetch>[1]) as unknown as Promise<Response>;
 
 export type AisLoginResult = {
   sessionCookie: string;
@@ -165,6 +177,27 @@ function cookieHeader(sessionCookie: string): string {
   return `_yatri_session=${sessionCookie}`;
 }
 
+function applyBrowserHeaders(headers: Headers): void {
+  if (!headers.has("User-Agent")) {
+    headers.set("User-Agent", DEFAULT_USER_AGENT);
+  }
+  if (!headers.has("Accept-Language")) {
+    headers.set("Accept-Language", DEFAULT_ACCEPT_LANGUAGE);
+  }
+}
+
+function createProxyDispatcher(proxyUrl: string): Dispatcher {
+  try {
+    const parsed = new URL(proxyUrl);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      throw new Error("unsupported proxy protocol");
+    }
+    return new ProxyAgent(proxyUrl);
+  } catch {
+    throw new AisTransientError("AIS proxy configuration is invalid");
+  }
+}
+
 function extractSessionCookie(response: Response, fallback: string | null): string {
   const headers = response.headers as Headers & { getSetCookie?: () => string[] };
   const cookies = typeof headers.getSetCookie === "function" ? headers.getSetCookie() : [];
@@ -176,10 +209,14 @@ function extractSessionCookie(response: Response, fallback: string | null): stri
 }
 
 export class HttpAisTransport implements AisTransport {
+  private readonly dispatcher: Dispatcher | undefined;
+
   constructor(
-    private readonly fetchImpl: typeof fetch = fetch,
-    private readonly proxyUrl = process.env.AIS_PROXY_URL?.trim() || undefined,
-  ) {}
+    private readonly fetchImpl: typeof fetch = nodeFetch,
+    proxyUrl = process.env.AIS_PROXY_URL?.trim() || undefined,
+  ) {
+    this.dispatcher = proxyUrl ? createProxyDispatcher(proxyUrl) : undefined;
+  }
 
   private country(code?: string): string {
     return code?.trim() || COUNTRY_CODE;
@@ -187,11 +224,13 @@ export class HttpAisTransport implements AisTransport {
 
   private async request(url: string, init: RequestInit, context: string): Promise<Response> {
     const headers = new Headers(init.headers);
-    if (this.proxyUrl) {
-      headers.set("x-ais-proxy-url", this.proxyUrl);
+    applyBrowserHeaders(headers);
+    const requestInit: AisFetchInit = { ...init, headers, redirect: "manual" };
+    if (this.dispatcher) {
+      requestInit.dispatcher = this.dispatcher;
     }
     try {
-      const response = await this.fetchImpl(url, { ...init, headers, redirect: "manual" });
+      const response = await this.fetchImpl(url, requestInit);
       classifyAisHttpStatus(response.status, response.headers.get("location"), context);
       return response;
     } catch (error) {
