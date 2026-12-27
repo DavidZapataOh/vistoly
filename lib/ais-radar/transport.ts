@@ -8,7 +8,7 @@ import {
   AIS_ORIGIN,
   COUNTRY_CODE,
 } from "./types";
-import { parseContinueActionsGroupUrl, parseCsrfToken } from "./parser";
+import { isCloudflareInterstitial, parseContinueActionsGroupUrl, parseCsrfToken } from "./parser";
 
 const DEFAULT_USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
@@ -156,8 +156,12 @@ export function classifyAisHttpStatus(
   if (!loginContext && (status === 401 || status === 403 || redirectedToLogin)) {
     throw new AisSessionExpiredError(`${context}: AIS session expired or unauthorized`);
   }
-  if (loginContext && (status === 401 || status === 403 || (context === "login" && redirectedToLogin))) {
+  if (loginContext && (status === 401 || (context === "login" && redirectedToLogin))) {
     throw new AisAuthError(`${context}: AIS login rejected`);
+  }
+  // Defer login 403 so the response body can distinguish Cloudflare from a rejected login.
+  if (loginContext && status === 403) {
+    return;
   }
   if (loginContext && status >= 300 && status < 400 && context === "login-page") {
     return;
@@ -195,6 +199,51 @@ function createProxyDispatcher(proxyUrl: string): Dispatcher {
     return new ProxyAgent(proxyUrl);
   } catch {
     throw new AisTransientError("AIS proxy configuration is invalid");
+  }
+}
+
+function normalizeLoginText(value: string): string {
+  return value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+}
+
+function hasInvalidCredentialMessage(body: string): boolean {
+  const normalized = normalizeLoginText(body);
+  return (
+    normalized.includes("correo electronico o contrasena invalida") ||
+    normalized.includes("invalid email or password")
+  );
+}
+
+function looksLikeSignInForm(body: string): boolean {
+  return (
+    /id=["']sign_in_form["']/i.test(body) ||
+    /name=["']user\[email\]["']/i.test(body) ||
+    /action=["'][^"']*\/users\/sign_in["']/i.test(body)
+  );
+}
+
+function redirectedToSignIn(location: string | null): boolean {
+  return Boolean(location && /sign_in/i.test(location));
+}
+
+function assertLoginPageUsable(status: number, body: string): void {
+  if (isCloudflareInterstitial(body)) {
+    throw new AisRateLimitError("login-page: AIS rate limited");
+  }
+  if (status === 401 || status === 403) {
+    throw new AisAuthError("login-page: AIS login rejected");
+  }
+}
+
+function assertLoginSucceeded(status: number, location: string | null, body: string): void {
+  if (isCloudflareInterstitial(body)) {
+    throw new AisRateLimitError("login: AIS rate limited");
+  }
+  if (status === 401 || status === 403 || redirectedToSignIn(location)) {
+    throw new AisAuthError("login: AIS login rejected");
+  }
+  if (hasInvalidCredentialMessage(body) || (status === 200 && looksLikeSignInForm(body))) {
+    throw new AisAuthError("login: AIS login rejected: invalid credentials");
   }
 }
 
@@ -251,6 +300,7 @@ export class HttpAisTransport implements AisTransport {
     const signInUrl = `${AIS_ORIGIN}/${country}/niv/users/sign_in`;
     const page = await this.request(signInUrl, { method: "GET" }, "login-page");
     const html = await page.text();
+    assertLoginPageUsable(page.status, html);
     const csrfToken = parseCsrfToken(html);
     const initialCookie = extractSessionCookie(page, "pending");
 
@@ -276,9 +326,8 @@ export class HttpAisTransport implements AisTransport {
       },
       "login",
     );
-    if (response.status === 401 || response.status === 403) {
-      throw new AisAuthError("AIS login rejected");
-    }
+    const responseHtml = await response.text();
+    assertLoginSucceeded(response.status, response.headers.get("location"), responseHtml);
     const sessionCookie = extractSessionCookie(response, initialCookie === "pending" ? null : initialCookie);
     return { sessionCookie, csrfToken };
   }

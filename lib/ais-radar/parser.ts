@@ -15,9 +15,13 @@ const CLOUDFLARE_MARKERS = [
   "checking your browser before accessing",
 ];
 
-function assertNotBlocked(raw: string, context: string): void {
+export function isCloudflareInterstitial(raw: string): boolean {
   const lowered = raw.toLowerCase();
-  if (CLOUDFLARE_MARKERS.some((marker) => lowered.includes(marker))) {
+  return CLOUDFLARE_MARKERS.some((marker) => lowered.includes(marker));
+}
+
+function assertNotBlocked(raw: string, context: string): void {
+  if (isCloudflareInterstitial(raw)) {
     throw new AisParserError(`${context}: Cloudflare interstitial`);
   }
   if (
@@ -116,8 +120,7 @@ function looksLikeSignInPage(html: string): boolean {
 }
 
 export function parseContinueActionsGroupUrl(html: string, origin: string): string {
-  const lowered = html.toLowerCase();
-  if (CLOUDFLARE_MARKERS.some((marker) => lowered.includes(marker))) {
+  if (isCloudflareInterstitial(html)) {
     throw new AisParserError("continue-actions: Cloudflare interstitial");
   }
   if (!html.trim()) {
