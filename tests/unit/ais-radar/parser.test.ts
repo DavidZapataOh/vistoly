@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   parseAppointmentForm,
   parseConfirmedAppointment,
+  parseContinueActionsGroupUrl,
   parseCsrfToken,
   parseDaysJson,
   parseTimesJson,
@@ -76,5 +77,20 @@ describe("AIS radar parser", () => {
     expect(() => parseConfirmedAppointment(`<html><body>Appointment 2026-05-10</body></html>`)).toThrow(
       AisParserError,
     );
+  });
+
+  it("extracts the AIS group URL from continue_actions and fails closed when it is missing", () => {
+    expect(
+      parseContinueActionsGroupUrl(
+        `<html><body><a href="/es-co/niv/groups/445566">Continue</a></body></html>`,
+        "https://ais.usvisa-info.com",
+      ),
+    ).toBe("https://ais.usvisa-info.com/es-co/niv/groups/445566");
+    expect(() =>
+      parseContinueActionsGroupUrl(
+        `<html><body><a href="/es-co/niv/schedule/1/appointment">Schedule</a></body></html>`,
+        "https://ais.usvisa-info.com",
+      ),
+    ).toThrow(AisParserError);
   });
 });

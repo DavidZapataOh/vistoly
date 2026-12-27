@@ -111,6 +111,40 @@ export function parseTimesJson(raw: string, context = "times"): AisTimes {
   return { availableTimes, businessTimes, bookableTimes };
 }
 
+function looksLikeSignInPage(html: string): boolean {
+  return /users\/sign_in|name=["']user\[email\]["']|name=["']user\[password\]["']/i.test(html);
+}
+
+export function parseContinueActionsGroupUrl(html: string, origin: string): string {
+  const lowered = html.toLowerCase();
+  if (CLOUDFLARE_MARKERS.some((marker) => lowered.includes(marker))) {
+    throw new AisParserError("continue-actions: Cloudflare interstitial");
+  }
+  if (!html.trim()) {
+    throw new AisParserError("continue-actions: empty body");
+  }
+  if (looksLikeSignInPage(html)) {
+    throw new AisParserError("continue-actions: AIS session expired or unauthorized");
+  }
+  const href =
+    html.match(/<a\b[^>]*href=["']([^"']*\/groups\/[^"']+)["'][^>]*>/i)?.[1]
+    ?? html.match(/<a\b[^>]*href=["']([^"']+)["'][^>]*>[^<]*\/groups\//i)?.[1]
+    ?? null;
+  if (!href) {
+    throw new AisParserError("continue-actions: group link is missing");
+  }
+  let resolved: URL;
+  try {
+    resolved = new URL(href, origin);
+  } catch {
+    throw new AisParserError("continue-actions: group link is invalid");
+  }
+  if (resolved.origin !== new URL(origin).origin || !resolved.pathname.includes("/groups/")) {
+    throw new AisParserError("continue-actions: group link is invalid");
+  }
+  return resolved.toString();
+}
+
 export function parseAppointmentForm(html: string): AppointmentFormTokens {
   assertNotBlocked(html, "appointment");
   const csrfToken = parseCsrfToken(html);
@@ -177,6 +211,9 @@ function extractDateFromAppointmentBlock(block: string): string | null {
 
 export function parseConfirmedAppointment(html: string): ConfirmedAppointment {
   assertNotBlocked(html, "confirmed-appointment");
+  if (looksLikeSignInPage(html) && !/consular-appt|Consular Appointment|Cita Consular|data-appointment-date/i.test(html)) {
+    throw new AisParserError("confirmed-appointment: AIS session expired or unauthorized");
+  }
 
   const dataDate = html.match(/data-appointment-date=["'](\d{4}-\d{2}-\d{2})["']/i)?.[1] ?? null;
   const consularBlock =

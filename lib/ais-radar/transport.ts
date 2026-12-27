@@ -1,12 +1,13 @@
 import {
   AisAuthError,
+  AisParserError,
   AisRateLimitError,
   AisSessionExpiredError,
   AisTransientError,
   AIS_ORIGIN,
   COUNTRY_CODE,
 } from "./types";
-import { parseCsrfToken } from "./parser";
+import { parseContinueActionsGroupUrl, parseCsrfToken } from "./parser";
 
 export type AisLoginResult = {
   sessionCookie: string;
@@ -335,7 +336,39 @@ export class HttpAisTransport implements AisTransport {
   }
 
   async readConfirmedAppointment(input: AisSessionRequest): Promise<string> {
-    return this.getAppointmentPage(input);
+    const country = this.country(input.countryCode);
+    const continueUrl = `${AIS_ORIGIN}/${country}/niv/schedule/${encodeURIComponent(input.scheduleId)}/continue_actions`;
+    const continueResponse = await this.request(
+      continueUrl,
+      {
+        method: "GET",
+        headers: { Cookie: cookieHeader(input.sessionCookie) },
+      },
+      "continue-actions",
+    );
+    const continueHtml = await continueResponse.text();
+    let groupUrl: string;
+    try {
+      groupUrl = parseContinueActionsGroupUrl(continueHtml, AIS_ORIGIN);
+    } catch (error) {
+      if (error instanceof AisParserError && /session expired|unauthorized/i.test(error.message)) {
+        throw new AisSessionExpiredError(error.message);
+      }
+      throw error;
+    }
+    const groupResponse = await this.request(
+      groupUrl,
+      {
+        method: "GET",
+        headers: { Cookie: cookieHeader(input.sessionCookie) },
+      },
+      "group",
+    );
+    const groupHtml = await groupResponse.text();
+    if (/users\/sign_in|name=["']user\[password\]["']/i.test(groupHtml) && !/consular-appt/i.test(groupHtml)) {
+      throw new AisSessionExpiredError("group: AIS session expired or unauthorized");
+    }
+    return groupHtml;
   }
 }
 

@@ -241,6 +241,14 @@ export async function runRadarTick(
   if (shouldResetDailyCounters(sub.last_checked_at, now)) {
     checks = 0;
     logins = 0;
+    await admin
+      .from("radar_subscriptions")
+      .update({
+        checks_last_24h: 0,
+        logins_last_24h: 0,
+        updated_at: now.toISOString(),
+      })
+      .eq("id", sub.id);
   }
   if (checks >= 70) {
     const next = computeNextCheckAt(now, false, rng);
@@ -315,7 +323,8 @@ export async function runRadarTick(
       .select("logins_last_24h")
       .eq("id", sub.id)
       .maybeSingle();
-    const loginsNow = latest?.logins_last_24h ?? (session.loggedIn ? logins + 1 : logins);
+    const loginsNow =
+      latest?.logins_last_24h ?? (session.loggedIn ? logins + 1 : logins);
 
     if (!slot) {
       const consecutive = sub.consecutive_empty_count + 1;

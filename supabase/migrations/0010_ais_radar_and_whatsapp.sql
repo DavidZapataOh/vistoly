@@ -8,6 +8,11 @@ alter table public.profiles
 create unique index if not exists profiles_phone_hash_uidx
   on public.profiles (phone_hash)
   where phone_hash is not null;
+
+-- Table-level UPDATE would otherwise let authenticated rewrite phone_hash.
+revoke update on table public.profiles from authenticated;
+grant update (id, email, phone_enc, created_at) on table public.profiles to authenticated;
+revoke update (phone_hash) on table public.profiles from authenticated, anon, public;
 -- Existing 0001 already created orders_one_radar_paid_per_group_idx and
 -- travel_groups.radar_paid_at; this migration adds the named unique index
 -- requested for Phase 3, the atomic order helper, and radar_paid_at on pay.

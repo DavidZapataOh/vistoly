@@ -231,6 +231,24 @@ describe("phase 3 review fixes", () => {
     expect(memory.tables.radar_subscriptions[0]?.pending_slot_date).toBeNull();
   });
 
+  it("resets logins_last_24h when the 24h window rolls over without a new login", async () => {
+    memory.tables.radar_subscriptions[0]!.ais_session_enc = encryptRadarSecret(
+      "mock-yatri-session",
+      await ownerDek(asAdminClient(memory) as never, USER),
+    );
+    memory.tables.radar_subscriptions[0]!.checks_last_24h = 12;
+    memory.tables.radar_subscriptions[0]!.logins_last_24h = 2;
+    memory.tables.radar_subscriptions[0]!.last_checked_at = "2026-12-13T14:00:00.000Z";
+    const result = await runRadarTick(asAdminClient(memory) as never, SUB, {
+      now: NOW,
+      transport: new MockAisTransport(mockState()),
+      rng: () => 0,
+    });
+    expect(result.status).toBe("active");
+    expect(memory.tables.radar_subscriptions[0]?.checks_last_24h).toBe(1);
+    expect(memory.tables.radar_subscriptions[0]?.logins_last_24h).toBe(0);
+  });
+
   it("revokes radar credentials when the account is deleted", async () => {
     await cryptoShredAccount(asAdminClient(memory) as never, USER);
     expect(memory.tables.radar_subscriptions[0]?.status).toBe("revoked");
