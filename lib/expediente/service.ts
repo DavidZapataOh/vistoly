@@ -29,10 +29,12 @@ import {
   ensureOwnerWorkspace,
   loadTravelerRecord,
   newTravelerId,
+  resolveWorkspaceForUser,
   transitionStatus,
   unwrapOwnedDek,
   type ApplicationRecord,
 } from "./workspace";
+import { loadGroupMemberProgress, listGroupInvites, MAX_GROUP_MEMBERS } from "@/lib/groups/invites";
 
 type AdminClient = SupabaseClient<Database>;
 
@@ -183,6 +185,7 @@ async function answersForTraveler(
   if (!traveler || traveler.owner_id !== userId) {
     return { answers: null, scanner: null, prefills: { mrz: {}, scanner: {} }, dekVersion: 1 };
   }
+  const readable = canReadTravelerAnswers(member, { travelerOwnerId: traveler.owner_id, userId });
   const { dek } = await unwrapOwnedDek(admin, traveler);
   const stored = decryptDs160Answers(application.ds160_enc, dek);
   const scanner = decryptScannerAnswers(application.answers_enc, dek);
@@ -190,10 +193,10 @@ async function answersForTraveler(
   const passport = sensitive ? await loadPassportFields(admin, traveler) : null;
   const mrz = prefillFromMrz(passport);
   const scannerPrefill = prefillFromScanner(scanner);
-  const answers = canReadTravelerAnswers(member) ? mergeAnswers(mrz, scannerPrefill, stored) : null;
+  const answers = readable ? mergeAnswers(mrz, scannerPrefill, stored) : null;
   return {
     answers,
-    scanner: canReadTravelerAnswers(member) ? scanner : null,
+    scanner: readable ? scanner : null,
     prefills: { mrz, scanner: scannerPrefill },
     dekVersion: traveler.dek_version,
   };
@@ -205,14 +208,18 @@ export async function loadExpedienteHub(
   email: string | null,
   requestedTravelerId?: string | null,
 ) {
-  const workspace = await ensureOwnerWorkspace(admin, userId, email);
+  const workspace = await resolveWorkspaceForUser(admin, userId, email, requestedTravelerId);
   const members = await loadMembers(admin, workspace.groupId);
   const people = [];
 
   for (const member of members) {
     let application = await ensureApplication(admin, member.traveler_id, workspace.groupId);
     application = await ensureExpedienteStatus(admin, application);
-    const readable = canReadTravelerAnswers(member);
+    const traveler = await loadTravelerRecord(admin, member.traveler_id);
+    const readable = canReadTravelerAnswers(member, {
+      travelerOwnerId: traveler?.owner_id ?? null,
+      userId,
+    });
     const loaded = readable
       ? await answersForTraveler(admin, userId, member.traveler_id, application, member)
       : { answers: null, scanner: null, prefills: { mrz: {}, scanner: {} }, dekVersion: 1 };
@@ -319,14 +326,14 @@ async function requireWritableTraveler(
   userId: string,
   travelerId: string,
 ) {
-  const workspace = await ensureOwnerWorkspace(admin, userId, null);
+  const workspace = await resolveWorkspaceForUser(admin, userId, null, travelerId);
   const members = await loadMembers(admin, workspace.groupId);
   const member = members.find((item) => item.traveler_id === travelerId);
   if (!member) return { ok: false as const, status: 404, error: "Viajero no encontrado" };
-  if (!canReadTravelerAnswers(member)) {
+  const traveler = await loadTravelerRecord(admin, travelerId);
+  if (!canReadTravelerAnswers(member, { travelerOwnerId: traveler?.owner_id ?? null, userId })) {
     return { ok: false as const, status: 403, error: "No puedes ver ni editar las respuestas de otro adulto" };
   }
-  const traveler = await loadTravelerRecord(admin, travelerId);
   if (!traveler || traveler.owner_id !== userId) {
     return { ok: false as const, status: 404, error: "Viajero no encontrado" };
   }
@@ -435,10 +442,25 @@ export async function reviewTravelerExpediente(
 
 export async function loadGroupState(admin: AdminClient, userId: string, email: string | null) {
   const hub = await loadExpedienteHub(admin, userId, email);
+  const progress = await loadGroupMemberProgress(admin, hub.groupId);
+  const invites = await listGroupInvites(admin, userId);
+  const progressByTraveler = new Map(progress.map((row) => [row.travelerId, row]));
   return {
     groupId: hub.groupId,
-    members: hub.travelers,
+    members: hub.travelers.map((member) => {
+      const isolated = progressByTraveler.get(member.travelerId);
+      return {
+        ...member,
+        name: member.canReadAnswers ? member.name : isolated?.displayName ?? member.name,
+        completionPercent:
+          isolated?.completionPercent ??
+          Math.round((member.progress.chapters_done / Math.max(member.progress.chapters_total, 1)) * 100),
+        applicationStatus: isolated?.applicationStatus ?? member.status,
+      };
+    }),
     pricing: hub.pricing,
+    capacity: { used: hub.travelers.length, max: MAX_GROUP_MEMBERS },
+    invites: invites.ok ? invites.invites : [],
   };
 }
 
@@ -461,6 +483,13 @@ export async function addGroupMember(
   }
 
   const isMinor = payload.isMinor === true;
+  if (!isMinor) {
+    return {
+      ok: false as const,
+      status: 400,
+      error: "Invita a un adulto con un enlace privado. Solo puedes agregar menores a tu cargo.",
+    };
+  }
   if (isMinor) {
     if (!payload.guardianTravelerId) {
       return { ok: false as const, status: 400, error: "Un menor requiere representante" };
@@ -546,11 +575,21 @@ export async function removeGroupMember(
   if (member.role === "titular") {
     return { ok: false as const, status: 400, error: "No puedes quitar al titular del grupo" };
   }
+  const { data: group } = await admin
+    .from("travel_groups")
+    .select("id, owner_id")
+    .eq("id", workspace.groupId)
+    .maybeSingle();
+  if (!group || group.owner_id !== userId) {
+    return { ok: false as const, status: 403, error: "Solo el titular puede quitar a una persona del grupo" };
+  }
+
   const traveler = await loadTravelerRecord(admin, memberId);
-  if (!traveler || traveler.owner_id !== userId) {
+  if (!traveler) {
     return { ok: false as const, status: 404, error: "Viajero no encontrado" };
   }
 
+  // Drop membership only. An invited adult keeps their own traveler, application, and vault.
   await admin.from("group_members").delete().eq("group_id", workspace.groupId).eq("traveler_id", memberId);
   return { ok: true as const, group: await loadGroupState(admin, userId, email) };
 }

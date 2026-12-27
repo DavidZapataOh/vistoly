@@ -112,9 +112,10 @@ test("grupo shows the three-person AE1 price with the consular fee apart", async
   await expect(page.locator(".ex-price-line.total .amt")).toHaveText("COP 497.000");
   await expect(page.getByText("USD 185 × 3")).toBeVisible();
   await expect(page.locator(".ex-price-line").filter({ hasText: "Titular" })).toContainText("COP 199.000");
-  await expect(page.getByText("2 acompañantes · COP 149.000")).toBeVisible();
-  await page.getByRole("button", { name: "Agregar persona" }).click();
-  await page.getByRole("button", { name: "Hijo menor" }).click();
+  await expect(page.getByText("Acompañante adicional")).toBeVisible();
+  await expect(page.locator(".ex-price-line").filter({ hasText: "Acompañante adicional" })).toContainText("COP 149.000");
+  await expect(page.getByText("2 acompañantes")).toBeVisible();
+  await page.getByRole("button", { name: /Agregar menor a mi cargo/ }).click();
   await expect(page.getByRole("checkbox")).not.toBeChecked();
   await expect(page.locator(".ex-member").filter({ hasText: "Hijo menor" }).getByRole("link", { name: "Continuar" })).toHaveAttribute(
     "href",

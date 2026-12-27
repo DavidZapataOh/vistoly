@@ -147,7 +147,11 @@ describe("expediente and grupo APIs", () => {
         new Request("http://localhost/api/grupo/members", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ isMinor: false }),
+          body: JSON.stringify({
+            isMinor: true,
+            guardianTravelerId: hub.activeTravelerId,
+            guardianConsent: true,
+          }),
         }),
       );
       expect(added.status).toBe(200);

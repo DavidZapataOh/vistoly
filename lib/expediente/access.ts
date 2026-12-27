@@ -1,9 +1,15 @@
 import type { GroupMemberRole } from "@/lib/db/types";
 
-export function canReadTravelerAnswers(member: {
-  role: GroupMemberRole | string;
-  is_minor: boolean;
-}): boolean {
+export function canReadTravelerAnswers(
+  member: {
+    role: GroupMemberRole | string;
+    is_minor: boolean;
+  },
+  access?: { travelerOwnerId?: string | null; userId?: string | null },
+): boolean {
+  if (access?.userId) {
+    return Boolean(access.travelerOwnerId && access.travelerOwnerId === access.userId);
+  }
   return member.role === "titular" || member.is_minor === true;
 }
 

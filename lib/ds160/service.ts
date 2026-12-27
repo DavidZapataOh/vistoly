@@ -8,7 +8,7 @@ import { isCheckoutReadyStatus } from "@/lib/expediente/viajero";
 import {
   ensureApplication,
   ensureExpedienteStatus,
-  ensureOwnerWorkspace,
+  resolveWorkspaceForUser,
   loadTravelerRecord,
   transitionStatus,
   unwrapOwnedDek,
@@ -169,14 +169,14 @@ export async function hasFinalPdfGenerated(
 }
 
 async function requireReadableTraveler(admin: AdminClient, userId: string, travelerId: string) {
-  const workspace = await ensureOwnerWorkspace(admin, userId, null);
+  const workspace = await resolveWorkspaceForUser(admin, userId, null, travelerId);
   const members = await loadMembers(admin, workspace.groupId);
   const member = members.find((item) => item.traveler_id === travelerId);
   if (!member) return { ok: false as const, status: 404, error: "Viajero no encontrado" };
-  if (!canReadTravelerAnswers(member)) {
+  const traveler = await loadTravelerRecord(admin, travelerId);
+  if (!canReadTravelerAnswers(member, { travelerOwnerId: traveler?.owner_id ?? null, userId })) {
     return { ok: false as const, status: 403, error: "No puedes ver las respuestas de otro adulto" };
   }
-  const traveler = await loadTravelerRecord(admin, travelerId);
   if (!traveler || traveler.owner_id !== userId) {
     return { ok: false as const, status: 404, error: "Viajero no encontrado" };
   }
@@ -195,7 +195,8 @@ async function travelerCards(
   for (const member of members) {
     let application = await ensureApplication(admin, member.traveler_id, groupId);
     application = await ensureExpedienteStatus(admin, application);
-    const readable = canReadTravelerAnswers(member);
+    const traveler = await loadTravelerRecord(admin, member.traveler_id);
+    const readable = canReadTravelerAnswers(member, { travelerOwnerId: traveler?.owner_id ?? null, userId });
     const answers = readable ? await loadAnswers(admin, userId, member.traveler_id, application) : {};
     const names = displayNameForMember({
       role: member.role,
@@ -223,14 +224,15 @@ export async function loadDs160Copilot(
   email: string | null,
   requestedTravelerId?: string | null,
 ) {
-  const workspace = await ensureOwnerWorkspace(admin, userId, email);
+  const workspace = await resolveWorkspaceForUser(admin, userId, email, requestedTravelerId);
   const members = await loadMembers(admin, workspace.groupId);
   if (requestedTravelerId) {
     const requested = members.find((member) => member.traveler_id === requestedTravelerId);
     if (!requested) {
       return { error: "Viajero no encontrado", statusCode: 404 as const };
     }
-    if (!canReadTravelerAnswers(requested)) {
+    const requestedTraveler = await loadTravelerRecord(admin, requested.traveler_id);
+    if (!canReadTravelerAnswers(requested, { travelerOwnerId: requestedTraveler?.owner_id ?? null, userId })) {
       return { error: "No puedes ver las respuestas de otro adulto", statusCode: 403 as const };
     }
   }
@@ -253,7 +255,8 @@ export async function loadDs160Copilot(
   }
 
   const member = members.find((item) => item.traveler_id === active.travelerId);
-  if (!member || !canReadTravelerAnswers(member)) {
+  const activeTraveler = member ? await loadTravelerRecord(admin, member.traveler_id) : null;
+  if (!member || !canReadTravelerAnswers(member, { travelerOwnerId: activeTraveler?.owner_id ?? null, userId })) {
     return {
       unlocked: false as const,
       reason: "payment_required" as const,

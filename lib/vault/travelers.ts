@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/db/types";
 import { generateDek } from "@/lib/vault/crypto";
 import { activeProvider, providerFor } from "@/lib/vault/keys";
+import { attributeGroupFromRequest } from "@/lib/agencies/attribution";
 
 type AdminClient = SupabaseClient<Database>;
 
@@ -88,6 +89,7 @@ export async function createPrimaryTraveler(
       traveler_id: data.id,
       role: "titular",
     });
+    await attributeGroupFromRequest(admin, group.id);
   }
   return data;
 }

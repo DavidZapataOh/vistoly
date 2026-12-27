@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ApplicationStatus, Database, Json } from "@/lib/db/types";
+import { attributeGroupFromRequest } from "@/lib/agencies/attribution";
 import { SCAN_QUESTIONS, US_B1B2_CO_SCHEMA } from "@/lib/visa-engine/questions";
 import {
   createPrimaryTraveler,
@@ -60,7 +61,68 @@ export async function ensureOwnerGroup(admin: AdminClient, userId: string) {
     group = created.data;
   }
   if (!group) throw new Error("group_insert_failed");
+  await attributeGroupFromRequest(admin, group.id);
   return group;
+}
+
+export async function resolveWorkspaceForUser(
+  admin: AdminClient,
+  userId: string,
+  email: string | null,
+  requestedTravelerId?: string | null,
+): Promise<{ groupId: string; traveler: TravelerRecord }> {
+  await ensureProfile(admin, userId, email);
+  await ensureVisaSchema(admin);
+
+  if (requestedTravelerId) {
+    const requested = await resolveOwnedTraveler(admin, userId, requestedTravelerId);
+    if (requested) {
+      const { data: membership } = await admin
+        .from("group_members")
+        .select("group_id, traveler_id, role")
+        .eq("traveler_id", requested.id)
+        .limit(1)
+        .maybeSingle();
+      if (membership) {
+        await ensureApplication(admin, requested.id, membership.group_id);
+        return { groupId: membership.group_id, traveler: requested };
+      }
+    }
+  }
+
+  const { data: ownedGroup } = await admin
+    .from("travel_groups")
+    .select("id")
+    .eq("owner_id", userId)
+    .order("created_at", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+  if (ownedGroup) {
+    return ensureOwnerWorkspace(admin, userId, email);
+  }
+
+  const { data: ownedTravelers } = await admin
+    .from("travelers")
+    .select("id, owner_id, dek_wrapped, dek_provider, dek_version, keep_vault, deleted_at")
+    .eq("owner_id", userId)
+    .is("deleted_at", null)
+    .order("created_at", { ascending: true });
+
+  for (const traveler of ownedTravelers ?? []) {
+    const { data: membership } = await admin
+      .from("group_members")
+      .select("group_id, traveler_id, role")
+      .eq("traveler_id", traveler.id)
+      .eq("role", "acompanante")
+      .limit(1)
+      .maybeSingle();
+    if (membership) {
+      await ensureApplication(admin, traveler.id, membership.group_id);
+      return { groupId: membership.group_id, traveler };
+    }
+  }
+
+  return ensureOwnerWorkspace(admin, userId, email);
 }
 
 export async function ensureOwnerWorkspace(

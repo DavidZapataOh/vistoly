@@ -5,7 +5,7 @@ import { decryptDs160Answers, decryptScannerAnswers } from "@/lib/expediente/cry
 import {
   ensureApplication,
   ensureExpedienteStatus,
-  ensureOwnerWorkspace,
+  resolveWorkspaceForUser,
   loadTravelerRecord,
   unwrapOwnedDek,
 } from "@/lib/expediente/workspace";
@@ -40,7 +40,7 @@ async function requireReadableTraveler(
   email: string | null,
   travelerId?: string | null,
 ) {
-  const workspace = await ensureOwnerWorkspace(admin, userId, email);
+  const workspace = await resolveWorkspaceForUser(admin, userId, email, travelerId);
   const members = await loadMembers(admin, workspace.groupId);
   const requested = travelerId
     ? members.find((member) => member.traveler_id === travelerId)
@@ -49,10 +49,10 @@ async function requireReadableTraveler(
   if (travelerId && !members.some((member) => member.traveler_id === travelerId)) {
     return { ok: false as const, status: 404, error: "Viajero no encontrado" };
   }
-  if (!canReadTravelerAnswers(requested)) {
+  const traveler = await loadTravelerRecord(admin, requested.traveler_id);
+  if (!canReadTravelerAnswers(requested, { travelerOwnerId: traveler?.owner_id ?? null, userId })) {
     return { ok: false as const, status: 403, error: "No puedes ver las respuestas de otro adulto" };
   }
-  const traveler = await loadTravelerRecord(admin, requested.traveler_id);
   if (!traveler || traveler.owner_id !== userId) {
     return { ok: false as const, status: 404, error: "Viajero no encontrado" };
   }

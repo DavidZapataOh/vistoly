@@ -191,15 +191,35 @@ describe("DS-160 copilot APIs", () => {
   it("returns 403 when the owner requests another adult companion answers", async () => {
     authed();
     const travelerId = await readyTraveler();
-    const members = await import("@/app/api/grupo/members/route");
-    const added = await members.POST(
-      new Request("http://localhost/api/grupo/members", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ isMinor: false }),
-      }),
-    );
-    const companionId = ((await added.json()) as { travelerId: string }).travelerId;
+    const memory = memoryRef.current!;
+    const groupId = String(memory.tables.travel_groups[0]?.id ?? "");
+    const companionId = "c1111111-1111-1111-1111-111111111111";
+    memory.tables.travelers.push({
+      id: companionId,
+      owner_id: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+      dek_wrapped: null,
+      dek_provider: "env",
+      dek_version: 1,
+      keep_vault: false,
+      deleted_at: null,
+    });
+    memory.tables.group_members.push({
+      group_id: groupId,
+      traveler_id: companionId,
+      role: "acompanante",
+      is_minor: false,
+      guardian_traveler_id: null,
+    });
+    memory.tables.applications.push({
+      id: "c3333333-3333-3333-3333-333333333333",
+      traveler_id: companionId,
+      group_id: groupId,
+      schema_id: "us-b1b2",
+      schema_version: "2026.12.1",
+      status: "pagado",
+      ds160_enc: null,
+      answers_enc: null,
+    });
     await markPaid(travelerId);
 
     const { GET } = await import("@/app/api/ds160/route");
