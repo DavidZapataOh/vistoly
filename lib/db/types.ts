@@ -68,17 +68,20 @@ export interface Database {
           id: string;
           email: string | null;
           phone_enc: string | null;
+          phone_hash: string | null;
           created_at: string;
         };
         Insert: {
           id: string;
           email?: string | null;
           phone_enc?: string | null;
+          phone_hash?: string | null;
           created_at?: string;
         };
         Update: {
           email?: string | null;
           phone_enc?: string | null;
+          phone_hash?: string | null;
         };
         Relationships: [];
       };

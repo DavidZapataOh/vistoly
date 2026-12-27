@@ -126,6 +126,39 @@ describe("verified one-time radar charge", () => {
     expect(radarOrders[0]?.payment_link).toBeTruthy();
   });
 
+  it("does not charge when the verified AIS date is earlier but not the pending slot", async () => {
+    const result = await verifyAndChargeRadarReschedule({
+      admin: asAdminClient(memory) as never,
+      subscriptionId: SUB,
+      transport: transport({ vanishOnConfirm: true, confirmedDate: "2026-05-01" }),
+    });
+    expect(result.status).toBe("resumed");
+    expect(memory.tables.orders.filter((row) => row.kind === "radar")).toHaveLength(0);
+  });
+
+  it("reuses an existing pending Bold payment_link instead of creating another", async () => {
+    memory.tables.orders.push({
+      id: "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee",
+      group_id: GROUP,
+      kind: "radar",
+      amount_cop: 100000,
+      people_count: 1,
+      reference: "radar_existing",
+      status: "pendiente",
+      provider: "bold",
+      payment_link: "LNK_SANDBOX_EXISTING",
+    });
+    const result = await verifyAndChargeRadarReschedule({
+      admin: asAdminClient(memory) as never,
+      subscriptionId: SUB,
+      transport: transport(),
+    });
+    expect(result.status).toBe("charge_created");
+    if (result.status !== "charge_created") throw new Error("expected charge");
+    expect(result.paymentLink).toBe("LNK_SANDBOX_EXISTING");
+    expect(memory.tables.orders.filter((row) => row.kind === "radar")).toHaveLength(1);
+  });
+
   it("does not charge again when the same group already paid for radar", async () => {
     const first = await verifyAndChargeRadarReschedule({
       admin: asAdminClient(memory) as never,

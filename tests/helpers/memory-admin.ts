@@ -118,7 +118,13 @@ export function createMemoryAdmin(seed?: {
       };
     }
     if (table === "radar_events") {
-      return { payload: {}, ...item };
+      return { payload: {}, id: item.id ?? crypto.randomUUID(), created_at: item.created_at ?? new Date().toISOString(), ...item };
+    }
+    if (table === "consent_logs") {
+      return { id: item.id ?? crypto.randomUUID(), created_at: item.created_at ?? new Date().toISOString(), ...item };
+    }
+    if (table === "profiles") {
+      return { phone_enc: null, phone_hash: null, ...item };
     }
     if (table === "whatsapp_inbound_events") {
       return { action_key: null, processed_at: new Date().toISOString(), ...item };
@@ -313,12 +319,14 @@ export function createMemoryAdmin(seed?: {
           created_at: new Date().toISOString(),
         },
       ];
-      tables.applications = (tables.applications ?? []).map((row) =>
-        row.group_id === order.group_id &&
-        (row.status === "escaner" || row.status === "expediente" || row.status === "ds160_listo")
-          ? { ...row, status: "pagado" }
-          : row,
-      );
+      if (order.kind === "ds160") {
+        tables.applications = (tables.applications ?? []).map((row) =>
+          row.group_id === order.group_id &&
+          (row.status === "escaner" || row.status === "expediente" || row.status === "ds160_listo")
+            ? { ...row, status: "pagado" }
+            : row,
+        );
+      }
       if (order.kind === "radar") {
         tables.travel_groups = (tables.travel_groups ?? []).map((row) =>
           row.id === order.group_id ? { ...row, radar_paid_at: row.radar_paid_at ?? new Date().toISOString() } : row,

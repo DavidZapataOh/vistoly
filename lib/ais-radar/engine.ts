@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/db/types";
-import { sendWhatsAppInteractiveButtons, readOwnerPhone } from "@/lib/messaging/whatsapp";
+import { sendWhatsAppInteractiveButtons } from "@/lib/messaging/whatsapp";
 import { appendRadarEvent } from "./events";
 import {
   datesInRange,
@@ -10,22 +10,27 @@ import {
   parseTimesJson,
 } from "./parser";
 import {
-  checkBudget,
   computeNextCheckAt,
   evaluateEmptyStreak,
   isFleetCircuitBreakerOpen,
   isWithinPollingWindow,
+  nextPollingWindowStart,
   shouldResetDailyCounters,
+  transientBackoffMinutes,
 } from "./policy";
 import { createAisTransport, type AisTransport } from "./transport";
 import {
+  AisAuthError,
   AisParserError,
+  AisRateLimitError,
+  AisSessionExpiredError,
+  AisTransientError,
   BOGOTA_ASC_FACILITY_ID,
   BOGOTA_CONSULATE_FACILITY_ID,
   COUNTRY_CODE,
   type RadarSlot,
 } from "./types";
-import { decryptRadarSecret, encryptRadarSecret, ownerDek } from "./vault";
+import { decryptOwnerPhone, decryptRadarSecret, encryptRadarSecret, ownerDek } from "./vault";
 
 type AdminClient = SupabaseClient<Database>;
 
@@ -46,20 +51,56 @@ async function fleetCounts(admin: AdminClient): Promise<{ activeCount: number; c
   };
 }
 
+class AisLoginBudgetError extends Error {
+  constructor() {
+    super("AIS login budget exhausted");
+    this.name = "AisLoginBudgetError";
+  }
+}
+
+function isHardAuthFailure(error: unknown): boolean {
+  if (error instanceof AisSessionExpiredError) return false;
+  if (error instanceof AisAuthError) return true;
+  const message = error instanceof Error ? error.message : "";
+  return /credentials are missing|login failed|login rejected/i.test(message);
+}
+
+function isTransientFailure(error: unknown): boolean {
+  if (error instanceof AisRateLimitError || error instanceof AisTransientError || error instanceof AisParserError) {
+    return true;
+  }
+  const message = error instanceof Error ? error.message.toLowerCase() : "";
+  return /timeout|network|cloudflare|econnreset|fetch failed/.test(message);
+}
+
+async function clearStoredSession(admin: AdminClient, subscriptionId: string, now: Date): Promise<void> {
+  await admin
+    .from("radar_subscriptions")
+    .update({ ais_session_enc: null, updated_at: now.toISOString() })
+    .eq("id", subscriptionId);
+}
+
 async function ensureSession(
   admin: AdminClient,
   sub: SubscriptionRow,
   transport: AisTransport,
   dek: Buffer,
   now: Date,
+  options: { forceLogin?: boolean } = {},
 ): Promise<{ sessionCookie: string; loggedIn: boolean }> {
-  const existing = decryptRadarSecret(sub.ais_session_enc, dek);
-  if (existing) return { sessionCookie: existing, loggedIn: false };
+  if (!options.forceLogin) {
+    const existing = decryptRadarSecret(sub.ais_session_enc, dek);
+    if (existing) return { sessionCookie: existing, loggedIn: false };
+  }
+
+  if (sub.logins_last_24h >= 2) {
+    throw new AisLoginBudgetError();
+  }
 
   const email = decryptRadarSecret(sub.ais_email_enc, dek);
   const password = decryptRadarSecret(sub.ais_password_enc, dek);
   if (!email || !password) {
-    throw new Error("AIS credentials are missing");
+    throw new AisAuthError("AIS credentials are missing");
   }
   const login = await transport.login({ email, password, countryCode: sub.country_code || COUNTRY_CODE });
   await admin
@@ -163,7 +204,7 @@ async function notifySlotFound(admin: AdminClient, sub: SubscriptionRow, slot: R
     admin,
     userId: sub.owner_id,
     email: profile?.email ?? null,
-    phone: readOwnerPhone(profile?.phone_enc),
+    phone: await decryptOwnerPhone(admin, sub.owner_id, profile?.phone_enc),
     templateKey: "radar_slot_found",
     subject: "Hay un cupo de cita más cercano",
     text,
@@ -201,13 +242,26 @@ export async function runRadarTick(
     checks = 0;
     logins = 0;
   }
-  if (!checkBudget({ checks_last_24h: checks, logins_last_24h: logins })) {
+  if (checks >= 70) {
     const next = computeNextCheckAt(now, false, rng);
     await admin
       .from("radar_subscriptions")
       .update({ next_check_at: next.toISOString(), updated_at: now.toISOString() })
       .eq("id", sub.id);
     return { subscriptionId, status: sub.status, reason: "budget" };
+  }
+  if (!sub.ais_session_enc && logins >= 2) {
+    const until = nextPollingWindowStart(now);
+    await admin
+      .from("radar_subscriptions")
+      .update({
+        status: "cooldown",
+        cooldown_until: until.toISOString(),
+        next_check_at: until.toISOString(),
+        updated_at: now.toISOString(),
+      })
+      .eq("id", sub.id);
+    return { subscriptionId, status: "cooldown", reason: "login_budget" };
   }
 
   const fleet = await fleetCounts(admin);
@@ -216,11 +270,52 @@ export async function runRadarTick(
     await appendRadarEvent(admin, sub.id, "circuit_breaker_engaged", fleet);
   }
 
+  const applyTransientCooldown = async (error: unknown, reason: string): Promise<RadarTickResult> => {
+    const minutes = transientBackoffMinutes(sub.consecutive_empty_count);
+    const until = new Date(now.getTime() + minutes * 60_000);
+    await admin
+      .from("radar_subscriptions")
+      .update({
+        status: "cooldown",
+        consecutive_empty_count: sub.consecutive_empty_count + 1,
+        last_checked_at: now.toISOString(),
+        next_check_at: until.toISOString(),
+        cooldown_until: until.toISOString(),
+        updated_at: now.toISOString(),
+      })
+      .eq("id", sub.id);
+    await appendRadarEvent(admin, sub.id, error instanceof AisParserError ? "parser_error" : "soft_ban_cooldown", {
+      message: error instanceof Error ? error.message : "unknown",
+      reason,
+      backoff_minutes: minutes,
+    });
+    return { subscriptionId, status: "cooldown", reason };
+  };
+
   try {
     const dek = await ownerDek(admin, sub.owner_id);
-    const session = await ensureSession(admin, { ...sub, checks_last_24h: checks, logins_last_24h: logins }, transport, dek, now);
-    const slot = await findPairedSlot(transport, sub, session.sessionCookie);
+    let working = { ...sub, checks_last_24h: checks, logins_last_24h: logins };
+    let session = await ensureSession(admin, working, transport, dek, now);
+    let slot: RadarSlot | null;
+    try {
+      slot = await findPairedSlot(transport, sub, session.sessionCookie);
+    } catch (error) {
+      if (!(error instanceof AisSessionExpiredError)) throw error;
+      await clearStoredSession(admin, sub.id, now);
+      working = { ...working, ais_session_enc: null, logins_last_24h: session.loggedIn ? logins + 1 : logins };
+      if (working.logins_last_24h >= 2) {
+        throw new AisLoginBudgetError();
+      }
+      session = await ensureSession(admin, working, transport, dek, now, { forceLogin: true });
+      slot = await findPairedSlot(transport, sub, session.sessionCookie);
+    }
     const nextCheck = computeNextCheckAt(now, fleetDegraded, rng);
+    const { data: latest } = await admin
+      .from("radar_subscriptions")
+      .select("logins_last_24h")
+      .eq("id", sub.id)
+      .maybeSingle();
+    const loginsNow = latest?.logins_last_24h ?? (session.loggedIn ? logins + 1 : logins);
 
     if (!slot) {
       const consecutive = sub.consecutive_empty_count + 1;
@@ -231,7 +326,7 @@ export async function runRadarTick(
           status: streak.cooldown ? "cooldown" : "active",
           consecutive_empty_count: consecutive,
           checks_last_24h: checks + 1,
-          logins_last_24h: session.loggedIn ? logins + 1 : logins,
+          logins_last_24h: loginsNow,
           last_checked_at: now.toISOString(),
           next_check_at: nextCheck.toISOString(),
           cooldown_until: streak.cooldown ? new Date(now.getTime() + streak.minutes * 60_000).toISOString() : null,
@@ -251,7 +346,7 @@ export async function runRadarTick(
         status: "awaiting_confirmation",
         consecutive_empty_count: 0,
         checks_last_24h: checks + 1,
-        logins_last_24h: session.loggedIn ? logins + 1 : logins,
+        logins_last_24h: loginsNow,
         last_checked_at: now.toISOString(),
         next_check_at: nextCheck.toISOString(),
         pending_slot_date: slot.date,
@@ -268,20 +363,44 @@ export async function runRadarTick(
     await appendRadarEvent(admin, sub.id, "confirmation_sent", { date: slot.date, time: slot.time });
     return { subscriptionId, status: "awaiting_confirmation", reason: "slot_found" };
   } catch (error) {
-    const parser = error instanceof AisParserError;
-    await admin
-      .from("radar_subscriptions")
-      .update({
-        status: "error",
-        last_checked_at: now.toISOString(),
-        updated_at: now.toISOString(),
-      })
-      .eq("id", sub.id);
-    await appendRadarEvent(admin, sub.id, "parser_error", {
-      message: error instanceof Error ? error.message : "unknown",
-      parser,
-    });
-    return { subscriptionId, status: "error", reason: parser ? "parser_error" : "tick_failed" };
+    if (error instanceof AisLoginBudgetError || error instanceof AisSessionExpiredError) {
+      const until = nextPollingWindowStart(now);
+      await admin
+        .from("radar_subscriptions")
+        .update({
+          status: "cooldown",
+          ais_session_enc: null,
+          last_checked_at: now.toISOString(),
+          next_check_at: until.toISOString(),
+          cooldown_until: until.toISOString(),
+          updated_at: now.toISOString(),
+        })
+        .eq("id", sub.id);
+      await appendRadarEvent(admin, sub.id, "soft_ban_cooldown", {
+        reason: "login_budget_or_session",
+        message: error instanceof Error ? error.message : "unknown",
+      });
+      return { subscriptionId, status: "cooldown", reason: "login_budget" };
+    }
+    if (isHardAuthFailure(error)) {
+      await admin
+        .from("radar_subscriptions")
+        .update({
+          status: "error",
+          last_checked_at: now.toISOString(),
+          updated_at: now.toISOString(),
+        })
+        .eq("id", sub.id);
+      await appendRadarEvent(admin, sub.id, "parser_error", {
+        message: error instanceof Error ? error.message : "unknown",
+        reason: "auth",
+      });
+      return { subscriptionId, status: "error", reason: "auth" };
+    }
+    if (isTransientFailure(error) || error instanceof Error) {
+      return applyTransientCooldown(error, isTransientFailure(error) ? "transient" : "tick_retry");
+    }
+    return applyTransientCooldown(error, "tick_retry");
   }
 }
 
@@ -311,13 +430,26 @@ export async function readCurrentAppointmentDate(
   transport: AisTransport,
 ): Promise<string> {
   const dek = await ownerDek(admin, sub.owner_id);
-  const session = await ensureSession(admin, sub, transport, dek, new Date());
-  const html = await transport.readConfirmedAppointment({
-    sessionCookie: session.sessionCookie,
-    scheduleId: sub.schedule_id,
-    countryCode: sub.country_code,
-  });
-  return parseConfirmedAppointment(html).date;
+  const now = new Date();
+  let session = await ensureSession(admin, sub, transport, dek, now);
+  try {
+    const html = await transport.readConfirmedAppointment({
+      sessionCookie: session.sessionCookie,
+      scheduleId: sub.schedule_id,
+      countryCode: sub.country_code,
+    });
+    return parseConfirmedAppointment(html).date;
+  } catch (error) {
+    if (!(error instanceof AisSessionExpiredError)) throw error;
+    await clearStoredSession(admin, sub.id, now);
+    session = await ensureSession(admin, { ...sub, ais_session_enc: null }, transport, dek, now, { forceLogin: true });
+    const html = await transport.readConfirmedAppointment({
+      sessionCookie: session.sessionCookie,
+      scheduleId: sub.schedule_id,
+      countryCode: sub.country_code,
+    });
+    return parseConfirmedAppointment(html).date;
+  }
 }
 
 export async function submitPendingReschedule(
@@ -329,22 +461,34 @@ export async function submitPendingReschedule(
     throw new Error("No pending slot");
   }
   const dek = await ownerDek(admin, sub.owner_id);
-  const session = await ensureSession(admin, sub, transport, dek, new Date());
-  const page = await transport.getAppointmentPage({
-    sessionCookie: session.sessionCookie,
-    scheduleId: sub.schedule_id,
-    countryCode: sub.country_code,
-  });
-  const tokens = parseAppointmentForm(page);
-  await transport.submitReschedule({
-    sessionCookie: session.sessionCookie,
-    scheduleId: sub.schedule_id,
-    countryCode: sub.country_code,
-    consulateDate: sub.pending_slot_date,
-    consulateTime: sub.pending_slot_time,
-    ascDate: sub.pending_asc_date,
-    ascTime: sub.pending_asc_time,
-    authenticityToken: tokens.authenticityToken,
-    csrfToken: tokens.csrfToken,
-  });
+  const now = new Date();
+  const run = async (sessionCookie: string) => {
+    const page = await transport.getAppointmentPage({
+      sessionCookie,
+      scheduleId: sub.schedule_id,
+      countryCode: sub.country_code,
+    });
+    const tokens = parseAppointmentForm(page);
+    await transport.submitReschedule({
+      sessionCookie,
+      scheduleId: sub.schedule_id,
+      countryCode: sub.country_code,
+      consulateDate: sub.pending_slot_date!,
+      consulateTime: sub.pending_slot_time!,
+      ascDate: sub.pending_asc_date,
+      ascTime: sub.pending_asc_time,
+      authenticityToken: tokens.authenticityToken,
+      csrfToken: tokens.csrfToken,
+    });
+  };
+
+  let session = await ensureSession(admin, sub, transport, dek, now);
+  try {
+    await run(session.sessionCookie);
+  } catch (error) {
+    if (!(error instanceof AisSessionExpiredError)) throw error;
+    await clearStoredSession(admin, sub.id, now);
+    session = await ensureSession(admin, { ...sub, ais_session_enc: null }, transport, dek, now, { forceLogin: true });
+    await run(session.sessionCookie);
+  }
 }

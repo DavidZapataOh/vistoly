@@ -1,4 +1,11 @@
-import { AIS_ORIGIN, COUNTRY_CODE } from "./types";
+import {
+  AisAuthError,
+  AisRateLimitError,
+  AisSessionExpiredError,
+  AisTransientError,
+  AIS_ORIGIN,
+  COUNTRY_CODE,
+} from "./types";
 import { parseCsrfToken } from "./parser";
 
 export type AisLoginResult = {
@@ -66,7 +73,7 @@ export class MockAisTransport implements AisTransport {
 
   async login(input: { email: string; password: string }): Promise<AisLoginResult> {
     if (input.email !== this.state.email || input.password !== this.state.password) {
-      throw new Error("AIS login failed");
+      throw new AisAuthError("AIS login failed");
     }
     return {
       sessionCookie: this.state.sessionCookie,
@@ -121,8 +128,35 @@ export class MockAisTransport implements AisTransport {
 
   private assertSession(sessionCookie: string) {
     if (sessionCookie !== this.state.sessionCookie) {
-      throw new Error("AIS session is invalid");
+      throw new AisSessionExpiredError("AIS session is invalid");
     }
+  }
+}
+
+export function classifyAisHttpStatus(
+  status: number,
+  location: string | null,
+  context: string,
+): void {
+  const redirectedToLogin = Boolean(location && /sign_in/i.test(location));
+  const loginContext = context === "login" || context === "login-page";
+  if (!loginContext && (status === 401 || status === 403 || redirectedToLogin)) {
+    throw new AisSessionExpiredError(`${context}: AIS session expired or unauthorized`);
+  }
+  if (loginContext && (status === 401 || status === 403 || (context === "login" && redirectedToLogin))) {
+    throw new AisAuthError(`${context}: AIS login rejected`);
+  }
+  if (loginContext && status >= 300 && status < 400 && context === "login-page") {
+    return;
+  }
+  if (status === 429) {
+    throw new AisRateLimitError(`${context}: AIS rate limited`);
+  }
+  if (status >= 500 || status === 408) {
+    throw new AisTransientError(`${context}: AIS transient HTTP ${status}`);
+  }
+  if (status >= 400) {
+    throw new AisTransientError(`${context}: AIS HTTP ${status}`);
   }
 }
 
@@ -150,18 +184,32 @@ export class HttpAisTransport implements AisTransport {
     return code?.trim() || COUNTRY_CODE;
   }
 
-  private async request(url: string, init: RequestInit): Promise<Response> {
+  private async request(url: string, init: RequestInit, context: string): Promise<Response> {
     const headers = new Headers(init.headers);
     if (this.proxyUrl) {
       headers.set("x-ais-proxy-url", this.proxyUrl);
     }
-    return this.fetchImpl(url, { ...init, headers, redirect: "manual" });
+    try {
+      const response = await this.fetchImpl(url, { ...init, headers, redirect: "manual" });
+      classifyAisHttpStatus(response.status, response.headers.get("location"), context);
+      return response;
+    } catch (error) {
+      if (
+        error instanceof AisSessionExpiredError ||
+        error instanceof AisRateLimitError ||
+        error instanceof AisTransientError ||
+        error instanceof AisAuthError
+      ) {
+        throw error;
+      }
+      throw new AisTransientError(`${context}: network error`);
+    }
   }
 
   async login(input: { email: string; password: string; countryCode?: string }): Promise<AisLoginResult> {
     const country = this.country(input.countryCode);
     const signInUrl = `${AIS_ORIGIN}/${country}/niv/users/sign_in`;
-    const page = await this.request(signInUrl, { method: "GET" });
+    const page = await this.request(signInUrl, { method: "GET" }, "login-page");
     const html = await page.text();
     const csrfToken = parseCsrfToken(html);
     const initialCookie = extractSessionCookie(page, "pending");
@@ -175,15 +223,22 @@ export class HttpAisTransport implements AisTransport {
       commit: "Sign In",
     });
 
-    const response = await this.request(signInUrl, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
-        Cookie: cookieHeader(initialCookie === "pending" ? "" : initialCookie),
-        "X-CSRF-Token": csrfToken,
+    const response = await this.request(
+      signInUrl,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+          Cookie: cookieHeader(initialCookie === "pending" ? "" : initialCookie),
+          "X-CSRF-Token": csrfToken,
+        },
+        body,
       },
-      body,
-    });
+      "login",
+    );
+    if (response.status === 401 || response.status === 403) {
+      throw new AisAuthError("AIS login rejected");
+    }
     const sessionCookie = extractSessionCookie(response, initialCookie === "pending" ? null : initialCookie);
     return { sessionCookie, csrfToken };
   }
@@ -191,38 +246,50 @@ export class HttpAisTransport implements AisTransport {
   async getDays(input: AisSessionRequest & { facilityId: number }): Promise<string> {
     const country = this.country(input.countryCode);
     const url = `${AIS_ORIGIN}/${country}/niv/schedule/${encodeURIComponent(input.scheduleId)}/appointment/days/${input.facilityId}.json?appointments[expedite]=false`;
-    const response = await this.request(url, {
-      method: "GET",
-      headers: {
-        Accept: "application/json",
-        Cookie: cookieHeader(input.sessionCookie),
-        "X-Requested-With": "XMLHttpRequest",
+    const response = await this.request(
+      url,
+      {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+          Cookie: cookieHeader(input.sessionCookie),
+          "X-Requested-With": "XMLHttpRequest",
+        },
       },
-    });
+      "days",
+    );
     return response.text();
   }
 
   async getTimes(input: AisSessionRequest & { facilityId: number; date: string }): Promise<string> {
     const country = this.country(input.countryCode);
     const url = `${AIS_ORIGIN}/${country}/niv/schedule/${encodeURIComponent(input.scheduleId)}/appointment/times/${input.facilityId}.json?date=${encodeURIComponent(input.date)}&appointments[expedite]=false`;
-    const response = await this.request(url, {
-      method: "GET",
-      headers: {
-        Accept: "application/json",
-        Cookie: cookieHeader(input.sessionCookie),
-        "X-Requested-With": "XMLHttpRequest",
+    const response = await this.request(
+      url,
+      {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+          Cookie: cookieHeader(input.sessionCookie),
+          "X-Requested-With": "XMLHttpRequest",
+        },
       },
-    });
+      "times",
+    );
     return response.text();
   }
 
   async getAppointmentPage(input: AisSessionRequest): Promise<string> {
     const country = this.country(input.countryCode);
     const url = `${AIS_ORIGIN}/${country}/niv/schedule/${encodeURIComponent(input.scheduleId)}/appointment`;
-    const response = await this.request(url, {
-      method: "GET",
-      headers: { Cookie: cookieHeader(input.sessionCookie) },
-    });
+    const response = await this.request(
+      url,
+      {
+        method: "GET",
+        headers: { Cookie: cookieHeader(input.sessionCookie) },
+      },
+      "appointment",
+    );
     return response.text();
   }
 
@@ -251,15 +318,19 @@ export class HttpAisTransport implements AisTransport {
       body.set("appointments[asc_appointment][date]", input.ascDate);
       body.set("appointments[asc_appointment][time]", input.ascTime);
     }
-    const response = await this.request(url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
-        Cookie: cookieHeader(input.sessionCookie),
-        "X-CSRF-Token": input.csrfToken,
+    const response = await this.request(
+      url,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+          Cookie: cookieHeader(input.sessionCookie),
+          "X-CSRF-Token": input.csrfToken,
+        },
+        body,
       },
-      body,
-    });
+      "reschedule",
+    );
     return response.text();
   }
 

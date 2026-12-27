@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/db/types";
+import { hashPhone, normalizePhoneE164 } from "@/lib/messaging/whatsapp";
 import { hashIp } from "@/lib/vault/consent";
 import { appendRadarEvent } from "./events";
 import { hasActiveRadarMandate, RADAR_MANDATE_VERSION } from "./mandate";
@@ -102,7 +103,14 @@ async function ownerGroup(admin: AdminClient, userId: string, groupId?: string) 
 export async function loadRadarState(admin: AdminClient, userId: string) {
   const group = await ownerGroup(admin, userId);
   if (!group) {
-    return { groupId: null, radarPaidAt: null, subscription: null, events: [] as RadarTimelineEvent[], mandateActive: false };
+    return {
+      groupId: null,
+      radarPaidAt: null,
+      subscription: null,
+      events: [] as RadarTimelineEvent[],
+      mandateActive: false,
+      hasWhatsAppPhone: false,
+    };
   }
   const { data: sub } = await admin
     .from("radar_subscriptions")
@@ -128,13 +136,47 @@ export async function loadRadarState(admin: AdminClient, userId: string) {
     }
   }
 
+  const { data: profile } = await admin.from("profiles").select("phone_hash").eq("id", userId).maybeSingle();
+
   return {
     groupId: group.id,
     radarPaidAt: group.radar_paid_at,
     subscription: sub ? toSafeSubscription(sub as unknown as SafeRow) : null,
     events,
     mandateActive: await hasActiveRadarMandate(admin, userId),
+    hasWhatsAppPhone: Boolean(profile?.phone_hash),
   };
+}
+
+async function saveOwnerWhatsAppPhone(
+  admin: AdminClient,
+  userId: string,
+  raw: unknown,
+): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
+  if (raw === undefined || raw === null || raw === "") return { ok: true };
+  if (typeof raw !== "string") {
+    return { ok: false, status: 400, error: "El número de WhatsApp no es válido." };
+  }
+  const normalized = normalizePhoneE164(raw);
+  if (!normalized) {
+    return {
+      ok: false,
+      status: 400,
+      error: "El número de WhatsApp debe ser un celular colombiano, por ejemplo +57 300 123 4567.",
+    };
+  }
+  const dek = await ownerDek(admin, userId);
+  const { error } = await admin
+    .from("profiles")
+    .update({
+      phone_enc: encryptRadarSecret(normalized, dek),
+      phone_hash: hashPhone(normalized),
+    })
+    .eq("id", userId);
+  if (error) {
+    return { ok: false, status: 409, error: "Ese número de WhatsApp ya está asociado a otra cuenta." };
+  }
+  return { ok: true };
 }
 
 export type ActivateRadarInput = {
@@ -148,6 +190,7 @@ export type ActivateRadarInput = {
   needsAsc?: unknown;
   mode?: unknown;
   groupId?: unknown;
+  whatsappPhone?: unknown;
 };
 
 export async function activateRadar(
@@ -174,6 +217,9 @@ export async function activateRadar(
   const mode: RadarMode = isRadarMode(input.mode) ? input.mode : "alert_only";
   const group = await ownerGroup(admin, userId, typeof input.groupId === "string" ? input.groupId : undefined);
   if (!group) return { ok: false, status: 404, error: "Grupo no encontrado" };
+
+  const phoneSaved = await saveOwnerWhatsAppPhone(admin, userId, input.whatsappPhone);
+  if (!phoneSaved.ok) return phoneSaved;
 
   const { data: consent, error: consentError } = await admin
     .from("consent_logs")
@@ -264,18 +310,23 @@ export async function patchRadar(
   if (body.action === "pause") {
     update.status = "paused";
     await appendRadarEvent(admin, sub.id, "paused", { source: "owner" });
-  } else if (body.action === "resume") {
+  } else if (body.action === "resume" || body.action === "retry") {
     if (!(await hasActiveRadarMandate(admin, userId))) {
       return { ok: false, status: 403, error: "El mandato del radar no está activo." };
     }
     update.status = "active";
     update.next_check_at = new Date().toISOString();
+    update.cooldown_until = null;
   }
 
   if (isIsoDate(body.targetMinDate)) update.target_min_date = body.targetMinDate;
   if (isIsoDate(body.targetMaxDate)) update.target_max_date = body.targetMaxDate;
   if (isRadarMode(body.mode)) update.mode = body.mode;
   if (typeof body.needsAsc === "boolean") update.needs_asc = body.needsAsc;
+  if ("whatsappPhone" in body) {
+    const phoneSaved = await saveOwnerWhatsAppPhone(admin, userId, body.whatsappPhone);
+    if (!phoneSaved.ok) return phoneSaved;
+  }
 
   const { error } = await admin.from("radar_subscriptions").update(update).eq("id", sub.id);
   if (error) return { ok: false, status: 500, error: "No se pudo actualizar el radar." };
@@ -335,7 +386,7 @@ export async function confirmRadarSlot(
 ) {
   const { data: sub } = await admin
     .from("radar_subscriptions")
-    .select("id, owner_id, status")
+    .select("id, owner_id, status, pending_expires_at")
     .eq("owner_id", userId)
     .maybeSingle();
   if (!sub) return { ok: false as const, status: 404, error: "Radar no encontrado" };
@@ -349,6 +400,37 @@ export async function confirmRadarSlot(
     return { ok: true as const, result: { status: "paused" } };
   }
 
+  const now = new Date();
+  const expired = !sub.pending_expires_at || new Date(sub.pending_expires_at) <= now;
+  if (sub.status !== "awaiting_confirmation") {
+    return {
+      ok: false as const,
+      status: 409,
+      error: "No hay un cupo pendiente de confirmación.",
+    };
+  }
+  if (expired) {
+    await admin
+      .from("radar_subscriptions")
+      .update({
+        status: "active",
+        pending_slot_date: null,
+        pending_slot_time: null,
+        pending_asc_date: null,
+        pending_asc_time: null,
+        pending_expires_at: null,
+        next_check_at: now.toISOString(),
+        updated_at: now.toISOString(),
+      })
+      .eq("id", sub.id);
+    await appendRadarEvent(admin, sub.id, "confirmation_declined", { reason: "pending_expired" });
+    return {
+      ok: false as const,
+      status: 410,
+      error: "El cupo pendiente expiró. El radar volvió a vigilar.",
+    };
+  }
+
   if (action === "keep_current") {
     await admin
       .from("radar_subscriptions")
@@ -359,7 +441,7 @@ export async function confirmRadarSlot(
         pending_asc_date: null,
         pending_asc_time: null,
         pending_expires_at: null,
-        updated_at: new Date().toISOString(),
+        updated_at: now.toISOString(),
       })
       .eq("id", sub.id);
     await appendRadarEvent(admin, sub.id, "confirmation_declined", {});

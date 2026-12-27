@@ -13,6 +13,7 @@ type RadarState = {
   subscription: RadarSafeSubscription | null;
   events: RadarTimelineEvent[];
   mandateActive: boolean;
+  hasWhatsAppPhone?: boolean;
 };
 
 const EVENT_LABELS: Record<string, string> = {
@@ -56,6 +57,7 @@ export function RadarApp() {
   const [targetMaxDate, setTargetMaxDate] = useState("");
   const [needsAsc, setNeedsAsc] = useState(true);
   const [mode, setMode] = useState<"alert_only" | "auto_confirm">("alert_only");
+  const [whatsappPhone, setWhatsappPhone] = useState("");
 
   function applyState(payload: RadarState) {
     setState(payload);
@@ -141,6 +143,7 @@ export function RadarApp() {
         targetMaxDate,
         needsAsc,
         mode,
+        whatsappPhone,
       }),
     });
     const payload = (await response.json()) as { error?: string };
@@ -358,6 +361,22 @@ export function RadarApp() {
                 />
               </label>
             </div>
+            <label style={{ display: "block", marginTop: 16 }}>
+              <span className="radar-label">WhatsApp (opcional)</span>
+              <input
+                className="radar-input"
+                type="tel"
+                inputMode="tel"
+                placeholder="+57 300 123 4567"
+                value={whatsappPhone}
+                onChange={(event) => setWhatsappPhone(event.target.value)}
+                autoComplete="tel"
+              />
+            </label>
+            <p className="radar-note">
+              Si lo guardas, lo ciframos y lo usamos solo para avisarte de un cupo. Formato Colombia:
+              +57 y 10 dígitos.
+            </p>
             <label className="radar-check" style={{ marginTop: 16 }}>
               <input
                 type="checkbox"
@@ -379,10 +398,31 @@ export function RadarApp() {
               Puedes pausar la vigilancia o revocar el mandato. Revocar borra el correo, la contraseña y
               la cookie de sesión de AIS.
             </p>
+            <label style={{ display: "block", marginBottom: 16 }}>
+              <span className="radar-label">WhatsApp (opcional)</span>
+              <input
+                className="radar-input"
+                type="tel"
+                inputMode="tel"
+                placeholder="+57 300 123 4567"
+                value={whatsappPhone}
+                onChange={(event) => setWhatsappPhone(event.target.value)}
+                autoComplete="tel"
+              />
+            </label>
+            <p className="radar-note">
+              {state.hasWhatsAppPhone
+                ? "Ya hay un número cifrado en tu cuenta. Escribe uno nuevo solo si quieres reemplazarlo."
+                : "Guarda un celular colombiano para recibir el aviso del cupo por WhatsApp."}
+            </p>
             <div className="radar-actions">
               {state.subscription.status === "paused" ? (
                 <button type="button" className="radar-btn" disabled={busy} onClick={() => void patch({ action: "resume" })}>
                   Reanudar
+                </button>
+              ) : state.subscription.status === "error" ? (
+                <button type="button" className="radar-btn" disabled={busy} onClick={() => void patch({ action: "retry" })}>
+                  Reintentar
                 </button>
               ) : (
                 <button type="button" className="radar-btn-secondary" disabled={busy} onClick={() => void patch({ action: "pause" })}>
@@ -393,7 +433,7 @@ export function RadarApp() {
                 type="button"
                 className="radar-btn-secondary"
                 disabled={busy}
-                onClick={() => void patch({ targetMinDate, targetMaxDate, mode, needsAsc })}
+                onClick={() => void patch({ targetMinDate, targetMaxDate, mode, needsAsc, whatsappPhone })}
               >
                 Guardar rango
               </button>

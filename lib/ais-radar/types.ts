@@ -119,6 +119,34 @@ export class AisParserError extends Error {
   }
 }
 
+export class AisAuthError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "AisAuthError";
+  }
+}
+
+export class AisSessionExpiredError extends AisAuthError {
+  constructor(message: string) {
+    super(message);
+    this.name = "AisSessionExpiredError";
+  }
+}
+
+export class AisRateLimitError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "AisRateLimitError";
+  }
+}
+
+export class AisTransientError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "AisTransientError";
+  }
+}
+
 export function isRadarStatus(value: unknown): value is RadarStatus {
   return typeof value === "string" && (RADAR_STATUSES as readonly string[]).includes(value);
 }

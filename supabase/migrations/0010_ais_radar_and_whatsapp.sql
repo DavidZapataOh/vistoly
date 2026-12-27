@@ -1,6 +1,13 @@
 -- Phase 3 Block 1: AIS radar subscriptions, append-only radar events,
 -- WhatsApp inbound idempotency, and one-time COP 100,000 radar billing.
 -- Do not edit migrations 0001 through 0009.
+
+alter table public.profiles
+  add column if not exists phone_hash text;
+
+create unique index if not exists profiles_phone_hash_uidx
+  on public.profiles (phone_hash)
+  where phone_hash is not null;
 -- Existing 0001 already created orders_one_radar_paid_per_group_idx and
 -- travel_groups.radar_paid_at; this migration adds the named unique index
 -- requested for Phase 3, the atomic order helper, and radar_paid_at on pay.
@@ -158,6 +165,12 @@ language plpgsql
 set search_path = public
 as $$
 begin
+  -- Allow ON DELETE CASCADE from radar_subscriptions / travel_groups / profiles.
+  -- Direct UPDATE or DELETE by clients remains blocked; authenticated has no
+  -- UPDATE/DELETE grant, and service_role cascade runs at trigger depth > 1.
+  if tg_op = 'DELETE' and pg_trigger_depth() > 1 then
+    return old;
+  end if;
   raise exception 'radar_events is append-only'
     using errcode = 'integrity_constraint_violation';
 end;
@@ -354,10 +367,12 @@ begin
   values (p_order_id, p_provider_tx_id, 'APPROVED', p_amount_in_cents, p_raw_event_id, 'bold')
   on conflict (provider_tx_id, status) do nothing;
 
-  update public.applications
-  set status = 'pagado'
-  where group_id = current_group
-    and status in ('escaner', 'expediente', 'ds160_listo');
+  if current_kind = 'ds160' then
+    update public.applications
+    set status = 'pagado'
+    where group_id = current_group
+      and status in ('escaner', 'expediente', 'ds160_listo');
+  end if;
 
   if current_kind = 'radar' then
     update public.travel_groups

@@ -3,11 +3,13 @@ import type { Database } from "@/lib/db/types";
 import { appendRadarEvent } from "@/lib/ais-radar/events";
 import { readCurrentAppointmentDate, submitPendingReschedule } from "@/lib/ais-radar/engine";
 import { createAisTransport, type AisTransport } from "@/lib/ais-radar/transport";
-import { sendWhatsAppInteractiveButtons, readOwnerPhone } from "@/lib/messaging/whatsapp";
+import { sendWhatsAppInteractiveButtons } from "@/lib/messaging/whatsapp";
+import { decryptOwnerPhone } from "@/lib/ais-radar/vault";
 import { RADAR_GROUP_COP } from "@/lib/payments/types";
 import {
   assertBoldRuntimeConfig,
   BoldConfigError,
+  boldSimulationEnabled,
   createPaymentLink,
 } from "@/lib/payments/bold";
 
@@ -36,6 +38,17 @@ type RadarOrderRpc = {
 
 function newRadarReference(): string {
   return `radar_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function checkoutUrlForExistingLink(orderId: string, reference: string, paymentLink: string): string {
+  if (boldSimulationEnabled() || paymentLink.startsWith("LNK_SANDBOX_")) {
+    const base = (process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3100").replace(/\/$/, "");
+    const url = new URL("/checkout/sandbox", `${base}/`);
+    url.searchParams.set("order", orderId);
+    url.searchParams.set("ref", reference);
+    return url.toString();
+  }
+  return `https://checkout.bold.co/${paymentLink}`;
 }
 
 async function peopleCountForGroup(admin: AdminClient, groupId: string): Promise<number> {
@@ -71,7 +84,6 @@ export async function verifyAndChargeRadarReschedule(input: {
   admin: AdminClient;
   subscriptionId: string;
   transport?: AisTransport;
-  skipReschedule?: boolean;
 }): Promise<RadarChargeResult> {
   const transport = input.transport ?? createAisTransport();
   const { data: sub } = await input.admin
@@ -86,12 +98,10 @@ export async function verifyAndChargeRadarReschedule(input: {
   const pendingDate = sub.pending_slot_date;
 
   try {
-    if (!input.skipReschedule) {
-      if (!pendingDate || !sub.pending_slot_time) {
-        return resumeRadar(input.admin, sub.id, previousDate, "slot_vanished");
-      }
-      await submitPendingReschedule(input.admin, sub, transport);
+    if (!pendingDate || !sub.pending_slot_time) {
+      return resumeRadar(input.admin, sub.id, previousDate, "slot_vanished");
     }
+    await submitPendingReschedule(input.admin, sub, transport);
   } catch {
     return resumeRadar(input.admin, sub.id, previousDate, "slot_vanished");
   }
@@ -103,8 +113,8 @@ export async function verifyAndChargeRadarReschedule(input: {
     return resumeRadar(input.admin, sub.id, previousDate, "slot_vanished");
   }
 
-  if (!verifiedDate || verifiedDate >= previousDate) {
-    const reason = !verifiedDate || (pendingDate && verifiedDate !== pendingDate) ? "slot_vanished" : "not_earlier";
+  if (!verifiedDate || !pendingDate || verifiedDate !== pendingDate || verifiedDate >= previousDate) {
+    const reason = !verifiedDate || verifiedDate !== pendingDate ? "slot_vanished" : "not_earlier";
     return resumeRadar(input.admin, sub.id, verifiedDate || previousDate, reason);
   }
 
@@ -156,17 +166,31 @@ export async function verifyAndChargeRadarReschedule(input: {
     throw error;
   }
 
-  const link = await createPaymentLink({
-    amountCop: RADAR_GROUP_COP,
-    reference,
-    people,
-    orderId,
-  });
-
-  await input.admin
+  const { data: existingOrder } = await input.admin
     .from("orders")
-    .update({ payment_link: link.paymentLink, provider: "bold" })
-    .eq("id", orderId);
+    .select("id, payment_link, reference")
+    .eq("id", orderId)
+    .maybeSingle();
+
+  const reusedLink = typeof existingOrder?.payment_link === "string" ? existingOrder.payment_link.trim() : "";
+  const link = reusedLink
+    ? {
+        paymentLink: reusedLink,
+        url: checkoutUrlForExistingLink(orderId, existingOrder?.reference ?? reference, reusedLink),
+      }
+    : await createPaymentLink({
+        amountCop: RADAR_GROUP_COP,
+        reference,
+        people,
+        orderId,
+      });
+
+  if (!reusedLink) {
+    await input.admin
+      .from("orders")
+      .update({ payment_link: link.paymentLink, provider: "bold" })
+      .eq("id", orderId);
+  }
 
   await input.admin
     .from("radar_subscriptions")
@@ -199,7 +223,7 @@ export async function verifyAndChargeRadarReschedule(input: {
     admin: input.admin,
     userId: sub.owner_id,
     email: profile?.email ?? null,
-    phone: readOwnerPhone(profile?.phone_enc),
+    phone: await decryptOwnerPhone(input.admin, sub.owner_id, profile?.phone_enc),
     templateKey: "radar_charge_link",
     subject: "Cita reprogramada: cobro único del radar",
     text: [

@@ -26,3 +26,17 @@ export function decryptRadarSecret(ciphertext: string | null | undefined, dek: B
   if (!ciphertext) return null;
   return decryptWithDek(parseCipher(ciphertext), dek);
 }
+
+export async function decryptOwnerPhone(
+  admin: AdminClient,
+  ownerId: string,
+  phoneEnc: string | null | undefined,
+): Promise<string | null> {
+  if (!phoneEnc) return null;
+  try {
+    const dek = await ownerDek(admin, ownerId);
+    return decryptRadarSecret(phoneEnc, dek);
+  } catch {
+    return null;
+  }
+}

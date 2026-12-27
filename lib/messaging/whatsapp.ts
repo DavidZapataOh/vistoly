@@ -20,12 +20,30 @@ export const WHATSAPP_BUTTONS: Array<{ id: WhatsAppButtonId; title: string }> = 
   { id: "pause_radar", title: "Pausar radar" },
 ];
 
+export function normalizePhoneE164(phone: string): string | null {
+  const trimmed = phone.trim();
+  if (!trimmed) return null;
+  let digits = trimmed.replace(/\D/g, "");
+  if (digits.startsWith("00")) digits = digits.slice(2);
+  if (digits.length === 10 && digits.startsWith("3")) {
+    digits = `57${digits}`;
+  }
+  if (digits.startsWith("57") && digits.length === 12 && digits[2] === "3") {
+    return `+${digits}`;
+  }
+  if (trimmed.startsWith("+") && digits.length >= 10 && digits.length <= 15) {
+    return `+${digits}`;
+  }
+  return null;
+}
+
 export function hashPhone(phone: string): string {
-  return createHash("sha256").update(normalizePhone(phone)).digest("hex");
+  const normalized = normalizePhoneE164(phone) ?? normalizePhone(phone);
+  return createHash("sha256").update(normalized).digest("hex");
 }
 
 export function normalizePhone(phone: string): string {
-  return phone.replace(/[^\d+]/g, "").replace(/^00/, "+");
+  return normalizePhoneE164(phone) ?? phone.replace(/[^\d+]/g, "").replace(/^00/, "+");
 }
 
 export function whatsappConfigured(): boolean {
@@ -265,9 +283,5 @@ async function dispatchOutbound(
 
 export function readOwnerPhone(phoneEnc: string | null | undefined): string | null {
   if (!phoneEnc) return null;
-  const trimmed = phoneEnc.trim();
-  if (/^\+?\d{10,15}$/.test(trimmed.replace(/[^\d+]/g, ""))) {
-    return normalizePhone(trimmed);
-  }
-  return null;
+  return normalizePhoneE164(phoneEnc);
 }

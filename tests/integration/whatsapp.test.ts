@@ -1,6 +1,7 @@
 import { createHmac, randomBytes } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { asAdminClient, createMemoryAdmin } from "../helpers/memory-admin";
+import { hashPhone } from "@/lib/messaging/whatsapp";
 
 vi.mock("server-only", () => ({}));
 
@@ -39,7 +40,14 @@ describe("WhatsApp webhook", () => {
     delete process.env.WHATSAPP_ACCESS_TOKEN;
     delete process.env.WHATSAPP_PHONE_NUMBER_ID;
     memoryRef.current = createMemoryAdmin({
-      profiles: [{ id: USER, email: "ana@example.com", phone_enc: "573001112233" }],
+      profiles: [
+        {
+          id: USER,
+          email: "ana@example.com",
+          phone_enc: "encrypted-not-plaintext",
+          phone_hash: hashPhone("+573001112233"),
+        },
+      ],
     });
     memoryRef.current.tables.travel_groups.push({
       id: GROUP,
@@ -63,6 +71,7 @@ describe("WhatsApp webhook", () => {
       target_max_date: "2026-07-01",
       pending_slot_date: "2026-05-10",
       pending_slot_time: "08:00",
+      pending_expires_at: new Date(Date.now() + 30 * 60_000).toISOString(),
     });
   });
 
@@ -147,6 +156,48 @@ describe("WhatsApp webhook", () => {
       true,
     );
     expect(memoryRef.current!.tables.radar_subscriptions[0]?.status).toBe("paused");
+  });
+
+  it("matches inbound WhatsApp only by exact normalized E.164 hash", async () => {
+    const other = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+    memoryRef.current!.tables.profiles.push({
+      id: other,
+      email: "otra@example.com",
+      phone_enc: "encrypted-other",
+      phone_hash: hashPhone("+573001112200"),
+    });
+    const { POST } = await import("@/app/api/whatsapp/webhook/route");
+    const raw = inbound({
+      id: "wamid.suffix",
+      from: "573001112233",
+      type: "interactive",
+      interactive: { button_reply: { id: "keep_current", title: "Mantener actual" } },
+    });
+    const response = await POST(
+      new Request("http://localhost/api/whatsapp/webhook", {
+        method: "POST",
+        headers: { "X-Hub-Signature-256": sign(raw) },
+        body: raw,
+      }),
+    );
+    expect(response.status).toBe(200);
+    expect(memoryRef.current!.tables.radar_subscriptions[0]?.status).toBe("active");
+
+    memoryRef.current!.tables.radar_subscriptions[0]!.status = "awaiting_confirmation";
+    const mismatch = inbound({
+      id: "wamid.other",
+      from: "573001112200",
+      type: "interactive",
+      interactive: { button_reply: { id: "pause_radar", title: "Pausar radar" } },
+    });
+    await POST(
+      new Request("http://localhost/api/whatsapp/webhook", {
+        method: "POST",
+        headers: { "X-Hub-Signature-256": sign(mismatch) },
+        body: mismatch,
+      }),
+    );
+    expect(memoryRef.current!.tables.radar_subscriptions[0]?.status).toBe("awaiting_confirmation");
   });
 
   it("falls back to Resend email when WhatsApp env is unset", async () => {

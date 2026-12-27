@@ -52,4 +52,29 @@ describe("AIS radar parser", () => {
     );
     expect(() => parseCsrfToken("<html><body>no token</body></html>")).toThrow(AisParserError);
   });
+
+  it("reads a confirmed date only from explicit AIS appointment markers", () => {
+    expect(
+      parseConfirmedAppointment(
+        `<html><body><p class="consular-appt">14 May, 2026, 08:00</p></body></html>`,
+      ).date,
+    ).toBe("2026-05-14");
+    expect(
+      parseConfirmedAppointment(`<html><body>Consular Appointment: 2026-06-02 09:15</body></html>`).date,
+    ).toBe("2026-06-02");
+    expect(parseConfirmedAppointment(`<html><body>Cita Consular: 3 julio 2026</body></html>`).date).toBe(
+      "2026-07-03",
+    );
+  });
+
+  it("fails closed instead of charging from an arbitrary date on the page", () => {
+    expect(() =>
+      parseConfirmedAppointment(
+        `<html><body><p>Visa fee paid on 2026-01-15</p><p>consular section 2026-04-01</p></body></html>`,
+      ),
+    ).toThrow(AisParserError);
+    expect(() => parseConfirmedAppointment(`<html><body>Appointment 2026-05-10</body></html>`)).toThrow(
+      AisParserError,
+    );
+  });
 });

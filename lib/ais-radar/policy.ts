@@ -63,3 +63,19 @@ export function shouldResetDailyCounters(lastCheckedAt: string | null, now: Date
   if (!lastCheckedAt) return false;
   return now.getTime() - new Date(lastCheckedAt).getTime() >= 24 * 60 * 60 * 1000;
 }
+
+export function transientBackoffMinutes(consecutiveFailures: number): number {
+  const exponent = Math.max(0, Math.min(5, consecutiveFailures));
+  return Math.min(120, 5 * 2 ** exponent);
+}
+
+export function nextPollingWindowStart(now: Date): Date {
+  const { hour, minute } = bogotaHourMinute(now);
+  const minutes = hour * 60 + minute;
+  const windowStart = 5 * 60;
+  if (minutes < windowStart) {
+    return new Date(now.getTime() + (windowStart - minutes) * 60_000);
+  }
+  const minutesUntilNext = 24 * 60 - minutes + windowStart;
+  return new Date(now.getTime() + minutesUntilNext * 60_000);
+}

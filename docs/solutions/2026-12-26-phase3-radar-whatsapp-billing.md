@@ -6,6 +6,8 @@ The radar lives at `/radar`. Activation requires an explicit unchecked `radar_ma
 
 WhatsApp Cloud API webhooks verify `X-Hub-Signature-256` against the raw body, dedupe on `whatsapp_inbound_events`, and honor `STOP`/`BAJA`. Outbound WhatsApp and email go through Ley 2300 `canContact` and `message_log`. Missing WhatsApp credentials fall back to Resend.
 
-The radar fee is COP 100,000 per group, charged once, and only after an AIS re-read proves `newDate < previousDate`. `create_or_get_radar_order` is the atomic Bold order helper. A vanished slot resumes the radar and creates no order.
+The radar fee is COP 100,000 per group, charged once, and only after an AIS re-read proves `newDate < previousDate` and `newDate === pending_slot_date`. `parseConfirmedAppointment` accepts only explicit AIS markers (`data-appointment-date`, `.consular-appt`, `Consular Appointment:`, `Cita Consular:`). `create_or_get_radar_order` is the atomic Bold order helper. A vanished or mismatched slot resumes the radar and creates no order. Paying a radar order does not unlock DS-160.
+
+WhatsApp numbers are normalized to Colombia E.164, encrypted in `profiles.phone_enc`, and matched inbound by `profiles.phone_hash`. Expired AIS cookies are cleared and renewed within the 2-login budget; transient AIS failures cool down with backoff. Hard credential failures stay in `error` until the owner taps Reintentar.
 
 Migrations `0001`–`0009` stay unchanged. Apply `0010_ais_radar_and_whatsapp.sql` for the new tables, RLS, and payment helpers.

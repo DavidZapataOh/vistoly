@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { confirmRadarSlot } from "@/lib/ais-radar/service";
 import { recordMarketingUnsubscribe } from "@/lib/messaging/consent";
-import { hashPhone, verifyWhatsAppSignature } from "@/lib/messaging/whatsapp";
+import { hashPhone, normalizePhoneE164, verifyWhatsAppSignature } from "@/lib/messaging/whatsapp";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export async function GET(request: Request) {
@@ -56,13 +56,11 @@ function actionFromMessage(message: InboundMessage): { payloadType: string; acti
 }
 
 async function ownerIdForPhone(admin: ReturnType<typeof createAdminClient>, phone: string): Promise<string | null> {
-  const normalized = phone.replace(/[^\d+]/g, "");
-  const { data } = await admin.from("profiles").select("id, phone_enc");
-  const match = (data ?? []).find((row) => {
-    const stored = row.phone_enc?.replace(/[^\d+]/g, "") ?? "";
-    return stored && (stored === normalized || stored.endsWith(normalized) || normalized.endsWith(stored));
-  });
-  return match?.id ?? null;
+  const withPlus = phone.trim().startsWith("+") ? phone : `+${phone.replace(/\D/g, "")}`;
+  const normalized = normalizePhoneE164(withPlus) ?? normalizePhoneE164(phone);
+  if (!normalized) return null;
+  const { data } = await admin.from("profiles").select("id").eq("phone_hash", hashPhone(normalized)).maybeSingle();
+  return data?.id ?? null;
 }
 
 export async function POST(request: Request) {

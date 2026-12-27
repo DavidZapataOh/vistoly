@@ -20,7 +20,12 @@ function assertNotBlocked(raw: string, context: string): void {
   if (CLOUDFLARE_MARKERS.some((marker) => lowered.includes(marker))) {
     throw new AisParserError(`${context}: Cloudflare interstitial`);
   }
-  if (/<html[\s>]/i.test(raw) && !/"available_times"|"business_day"|csrf-token|authenticity_token/i.test(raw)) {
+  if (
+    /<html[\s>]/i.test(raw) &&
+    !/"available_times"|"business_day"|csrf-token|authenticity_token|data-appointment-date|consular-appt|Consular Appointment|Cita Consular/i.test(
+      raw,
+    )
+  ) {
     throw new AisParserError(`${context}: unexpected HTML`);
   }
 }
@@ -129,20 +134,68 @@ export function parseAppointmentForm(html: string): AppointmentFormTokens {
   };
 }
 
+const MONTHS: Record<string, string> = {
+  january: "01",
+  february: "02",
+  march: "03",
+  april: "04",
+  may: "05",
+  june: "06",
+  july: "07",
+  august: "08",
+  september: "09",
+  october: "10",
+  november: "11",
+  december: "12",
+  enero: "01",
+  febrero: "02",
+  marzo: "03",
+  abril: "04",
+  mayo: "05",
+  junio: "06",
+  julio: "07",
+  agosto: "08",
+  septiembre: "09",
+  setiembre: "09",
+  octubre: "10",
+  noviembre: "11",
+  diciembre: "12",
+};
+
+function extractDateFromAppointmentBlock(block: string): string | null {
+  const iso = block.match(/\b(\d{4}-\d{2}-\d{2})\b/);
+  if (iso?.[1] && isIsoDate(iso[1])) return iso[1];
+  const named = block.match(/\b(\d{1,2})\s+([A-Za-zÁÉÍÓÚáéíóúñÑ]+),?\s+(\d{4})\b/);
+  if (!named) return null;
+  const day = named[1]!.padStart(2, "0");
+  const month = MONTHS[named[2]!.toLowerCase()];
+  const year = named[3]!;
+  if (!month) return null;
+  const value = `${year}-${month}-${day}`;
+  return isIsoDate(value) ? value : null;
+}
+
 export function parseConfirmedAppointment(html: string): ConfirmedAppointment {
   assertNotBlocked(html, "confirmed-appointment");
-  const dateMatch =
-    html.match(/data-appointment-date=["'](\d{4}-\d{2}-\d{2})["']/i)
-    ?? html.match(/consular[^<]{0,80}?(\d{1,2}\s+\w+,?\s+\d{4}|\d{4}-\d{2}-\d{2})/i)
-    ?? html.match(/(\d{4}-\d{2}-\d{2})/);
-  const rawDate = dateMatch?.[1];
-  if (!rawDate) {
-    throw new AisParserError("confirmed-appointment: date is missing");
-  }
-  const date = normalizeAppointmentDate(rawDate);
+
+  const dataDate = html.match(/data-appointment-date=["'](\d{4}-\d{2}-\d{2})["']/i)?.[1] ?? null;
+  const consularBlock =
+    html.match(/<p[^>]*class=["'][^"']*consular-appt[^"']*["'][^>]*>([\s\S]*?)<\/p>/i)?.[1]
+    ?? html.match(/<(?:div|section)[^>]*class=["'][^"']*consular-appt[^"']*["'][^>]*>([\s\S]*?)<\/(?:div|section)>/i)?.[1]
+    ?? null;
+  const labeled =
+    html.match(/(?:Consular Appointment|Cita Consular)\s*:\s*([^<\n]+)/i)?.[1]
+    ?? null;
+
+  const date =
+    (dataDate && isIsoDate(dataDate) ? dataDate : null)
+    ?? (consularBlock ? extractDateFromAppointmentBlock(consularBlock) : null)
+    ?? (labeled ? extractDateFromAppointmentBlock(labeled) : null);
+
   if (!date) {
-    throw new AisParserError("confirmed-appointment: date is invalid");
+    throw new AisParserError("confirmed-appointment: explicit confirmed date marker is missing");
   }
+
   const timeMatch = html.match(/data-appointment-time=["'](\d{2}:\d{2})["']/i);
   const ascDateMatch = html.match(/data-asc-date=["'](\d{4}-\d{2}-\d{2})["']/i);
   const ascTimeMatch = html.match(/data-asc-time=["'](\d{2}:\d{2})["']/i);
@@ -152,13 +205,6 @@ export function parseConfirmedAppointment(html: string): ConfirmedAppointment {
     ascDate: ascDateMatch?.[1] ?? null,
     ascTime: ascTimeMatch?.[1] ?? null,
   };
-}
-
-function normalizeAppointmentDate(value: string): string | null {
-  if (isIsoDate(value)) return value;
-  const parsed = Date.parse(value);
-  if (!Number.isFinite(parsed)) return null;
-  return new Date(parsed).toISOString().slice(0, 10);
 }
 
 export function datesInRange(days: AisDay[], minDate: string, maxDate: string): string[] {
