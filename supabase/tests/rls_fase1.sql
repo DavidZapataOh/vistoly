@@ -15,7 +15,8 @@ values
 insert into public.profiles (id, email) values
   ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'a@example.test'),
   ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'b@example.test'),
-  ('cccccccc-cccc-cccc-cccc-cccccccccccc', 'c@example.test');
+  ('cccccccc-cccc-cccc-cccc-cccccccccccc', 'c@example.test')
+on conflict (id) do nothing;
 
 insert into public.visa_schemas (id, version, destination, origin_packs, cards_json, rules_json)
 values ('us-b1b2', '2026.12.1', 'US', array['co'], '[]'::jsonb, '[]'::jsonb);
@@ -119,14 +120,14 @@ insert into public.consent_logs (subject_id, purpose, channel, text_version, gra
 values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'datos_personales', 'web', 'v1', true, 'genesis', 'hash-1');
 
 select throws_ok(
-  $$update public.consent_logs set granted = false where hash = 'hash-1'$$,
+  $$update public.consent_logs set granted = false where subject_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'$$,
   '23000',
   null,
   'UPDATE sobre consent_logs es rechazado'
 );
 
 select throws_ok(
-  $$delete from public.consent_logs where hash = 'hash-1'$$,
+  $$delete from public.consent_logs where subject_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'$$,
   '23000',
   null,
   'DELETE sobre consent_logs es rechazado'
