@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { capturedRouteError, captureHandledServerError } from "@/lib/observability/route-error";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
@@ -55,6 +56,7 @@ export async function POST(request: Request) {
         typeof claimsData?.claims?.email === "string" ? claimsData.claims.email : null;
       const { error: profileError } = await admin.from("profiles").insert({ id: userId, email });
       if (profileError) {
+        await captureHandledServerError(profileError, { route: "consent" });
         return NextResponse.json({ error: "No se pudo registrar la autorización" }, { status: 500 });
       }
     }
@@ -73,6 +75,7 @@ export async function POST(request: Request) {
         .eq("id", travelerId)
         .maybeSingle();
       if (travelerError) {
+        await captureHandledServerError(travelerError, { route: "consent" });
         return NextResponse.json({ error: "No se pudo registrar la autorización" }, { status: 500 });
       }
       if (!traveler) {
@@ -104,6 +107,7 @@ export async function POST(request: Request) {
       .single();
 
     if (insertError || !inserted) {
+      await captureHandledServerError(insertError ?? new Error("consent insert failed"), { route: "consent" });
       return NextResponse.json({ error: "No se pudo registrar la autorización" }, { status: 500 });
     }
 
@@ -114,11 +118,7 @@ export async function POST(request: Request) {
       granted: inserted.granted,
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "";
-    if (message.includes("Faltan NEXT_PUBLIC_SUPABASE") || message.includes("SERVICE_ROLE")) {
-      return NextResponse.json({ error: "Supabase no está configurado" }, { status: 503 });
-    }
-    return NextResponse.json({ error: "No se pudo registrar la autorización" }, { status: 500 });
+    return capturedRouteError(error, "No se pudo registrar la autorización", { route: "consent" });
   }
 }
 
@@ -139,6 +139,7 @@ export async function GET() {
       .order("id", { ascending: false });
 
     if (error) {
+      await captureHandledServerError(error, { route: "consent-get" });
       return NextResponse.json({ error: "No se pudo leer la autorización" }, { status: 500 });
     }
 
@@ -161,10 +162,6 @@ export async function GET() {
         sensitive?.granted === true && sensitive.textVersion === SENSITIVE_DATA_TEXT_VERSION,
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "";
-    if (message.includes("Faltan NEXT_PUBLIC_SUPABASE")) {
-      return NextResponse.json({ error: "Supabase no está configurado" }, { status: 503 });
-    }
-    return NextResponse.json({ error: "No se pudo leer la autorización" }, { status: 500 });
+    return capturedRouteError(error, "No se pudo leer la autorización", { route: "consent-get" });
   }
 }

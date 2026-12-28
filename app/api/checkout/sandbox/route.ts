@@ -1,7 +1,8 @@
+import { capturedRouteError, captureHandledServerError } from "@/lib/observability/route-error";
 import { NextResponse } from "next/server";
 import { isLocalSimulationEnabled } from "@/lib/payments/bold";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { requireUserId, unconfiguredResponse } from "@/lib/vault/session";
+import { requireUserId } from "@/lib/vault/session";
 
 export async function POST(request: Request) {
   // Missing keys must never invent a paid order. Simulation is forbidden on Vercel.
@@ -52,6 +53,7 @@ export async function POST(request: Request) {
       p_raw_event_id: `sandbox_${order.id}`,
     });
     if (error) {
+      await captureHandledServerError(error, { route: "checkout/sandbox" });
       return NextResponse.json({ error: "No se pudo simular el pago" }, { status: 500 });
     }
 
@@ -62,6 +64,6 @@ export async function POST(request: Request) {
       redirectTo: "/ds160",
     });
   } catch (error) {
-    return unconfiguredResponse(error) ?? NextResponse.json({ error: "No se pudo simular el pago" }, { status: 500 });
+    return capturedRouteError(error, "No se pudo simular el pago", { route: "checkout/sandbox" });
   }
 }

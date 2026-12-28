@@ -1,7 +1,8 @@
+import { capturedRouteError } from "@/lib/observability/route-error";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { acceptGroupInvite, loadInvitePreview } from "@/lib/groups/invites";
-import { requireUserId, unconfiguredResponse } from "@/lib/vault/session";
+import { requireUserId } from "@/lib/vault/session";
 
 export async function GET(request: Request) {
   try {
@@ -12,7 +13,7 @@ export async function GET(request: Request) {
     if (!preview.ok) return NextResponse.json({ error: preview.error }, { status: preview.status });
     return NextResponse.json(preview);
   } catch (error) {
-    return unconfiguredResponse(error) ?? NextResponse.json({ error: "No se pudo leer la invitación" }, { status: 500 });
+    return capturedRouteError(error, "No se pudo leer la invitación", { route: "groups/invites/accept" });
   }
 }
 
@@ -35,6 +36,6 @@ export async function POST(request: Request) {
     if (!accepted.ok) return NextResponse.json({ error: accepted.error }, { status: accepted.status });
     return NextResponse.json(accepted);
   } catch (error) {
-    return unconfiguredResponse(error) ?? NextResponse.json({ error: "No se pudo aceptar la invitación" }, { status: 500 });
+    return capturedRouteError(error, "No se pudo aceptar la invitación", { route: "groups/invites/accept" });
   }
 }

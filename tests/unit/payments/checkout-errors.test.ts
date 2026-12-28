@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   CHECKOUT_LOAD_FAILED_COPY,
   CHECKOUT_PAY_FAILED_COPY,
+  CHECKOUT_RATE_LIMIT_COPY,
   CHECKOUT_SANDBOX_WAITING_FOR_SESSION_COPY,
   CHECKOUT_SESSION_REQUIRED_COPY,
+  CHECKOUT_TURNSTILE_FAILED_COPY,
   checkoutLoadFailureMessage,
   checkoutPayFailureMessage,
   readCheckoutServerError,
@@ -36,4 +38,13 @@ describe("checkout error handling", () => {
     );
     expect(checkoutPayFailureMessage(409, "dossier_not_ready")).toBe(CHECKOUT_SANDBOX_WAITING_FOR_SESSION_COPY);
   });
+
+  it("surfaces Turnstile and rate-limit failures instead of the sandbox session copy", () => {
+    expect(checkoutPayFailureMessage(403, "No se pudo verificar el desafío antiabuso")).toBe(
+      "No se pudo verificar el desafío antiabuso",
+    );
+    expect(checkoutPayFailureMessage(403, null)).toBe(CHECKOUT_TURNSTILE_FAILED_COPY);
+    expect(checkoutPayFailureMessage(429, null)).toBe(CHECKOUT_RATE_LIMIT_COPY);
+  });
 });
+

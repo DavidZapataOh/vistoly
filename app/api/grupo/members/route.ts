@@ -1,6 +1,7 @@
+import { capturedRouteError } from "@/lib/observability/route-error";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { requireUserId, unconfiguredResponse } from "@/lib/vault/session";
+import { requireUserId } from "@/lib/vault/session";
 import { parseAddMemberPayload } from "@/lib/expediente/payload";
 import { addGroupMember } from "@/lib/expediente/service";
 
@@ -28,6 +29,6 @@ export async function POST(request: Request) {
     }
     return NextResponse.json({ travelerId: added.travelerId, ...added.group });
   } catch (error) {
-    return unconfiguredResponse(error) ?? NextResponse.json({ error: "No se pudo agregar a la persona" }, { status: 500 });
+    return capturedRouteError(error, "No se pudo agregar a la persona", { route: "grupo/members" });
   }
 }

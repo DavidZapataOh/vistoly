@@ -1,7 +1,8 @@
+import { capturedRouteError } from "@/lib/observability/route-error";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isUuid } from "@/lib/vault/consent";
-import { requireUserId, unconfiguredResponse } from "@/lib/vault/session";
+import { requireUserId } from "@/lib/vault/session";
 import { parseAnswersPayload } from "@/lib/expediente/payload";
 import { saveTravelerAnswers } from "@/lib/expediente/service";
 import type { Ds160Answers } from "@/lib/visa-engine/ds160/types";
@@ -43,6 +44,6 @@ export async function PUT(
       status: saved.status,
     });
   } catch (error) {
-    return unconfiguredResponse(error) ?? NextResponse.json({ error: "No se pudo guardar" }, { status: 500 });
+    return capturedRouteError(error, "No se pudo guardar", { route: "expediente/travelerId/answers" });
   }
 }

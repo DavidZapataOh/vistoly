@@ -1,6 +1,7 @@
+import { capturedRouteError, captureHandledServerError } from "@/lib/observability/route-error";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { requireUserId, unconfiguredResponse } from "@/lib/vault/session";
+import { requireUserId } from "@/lib/vault/session";
 import { resolveOwnedTraveler } from "@/lib/vault/travelers";
 
 export async function PATCH(request: Request) {
@@ -32,11 +33,12 @@ export async function PATCH(request: Request) {
       .eq("id", traveler.id)
       .eq("owner_id", session.userId);
     if (error) {
+      await captureHandledServerError(error, { route: "vault/preferences" });
       return NextResponse.json({ error: "No se pudo guardar la preferencia" }, { status: 500 });
     }
 
     return NextResponse.json({ keepVault: body.keepVault, travelerId: traveler.id });
   } catch (error) {
-    return unconfiguredResponse(error) ?? NextResponse.json({ error: "No se pudo guardar la preferencia" }, { status: 500 });
+    return capturedRouteError(error, "No se pudo guardar la preferencia", { route: "vault/preferences" });
   }
 }

@@ -7,6 +7,11 @@ export const CHECKOUT_LOAD_FAILED_COPY = "No se pudo leer el checkout. Inténtal
 
 export const CHECKOUT_PAY_FAILED_COPY = "No se pudo crear el pago. Inténtalo de nuevo.";
 
+export const CHECKOUT_TURNSTILE_FAILED_COPY =
+  "No se pudo verificar el desafío antiabuso. Complétalo de nuevo.";
+
+export const CHECKOUT_RATE_LIMIT_COPY = "Demasiados intentos. Espera un minuto.";
+
 export function readCheckoutServerError(payload: unknown): string | null {
   if (!payload || typeof payload !== "object") return null;
   const error = (payload as { error?: unknown }).error;
@@ -23,6 +28,8 @@ export function checkoutLoadFailureMessage(status: number, serverError?: string 
 
 export function checkoutPayFailureMessage(status: number, serverError?: string | null): string {
   if (status === 401) return CHECKOUT_SESSION_REQUIRED_COPY;
+  if (status === 403) return serverError?.trim() || CHECKOUT_TURNSTILE_FAILED_COPY;
+  if (status === 429) return serverError?.trim() || CHECKOUT_RATE_LIMIT_COPY;
   if (status === 500) return serverError?.trim() || CHECKOUT_PAY_FAILED_COPY;
   return CHECKOUT_SANDBOX_WAITING_FOR_SESSION_COPY;
 }

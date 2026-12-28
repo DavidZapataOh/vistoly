@@ -1,7 +1,8 @@
+import { capturedRouteError } from "@/lib/observability/route-error";
 import { NextResponse } from "next/server";
 import { recordMarketingUnsubscribe } from "@/lib/messaging/consent";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { requireUserId, unconfiguredResponse } from "@/lib/vault/session";
+import { requireUserId } from "@/lib/vault/session";
 
 export async function POST() {
   try {
@@ -19,6 +20,6 @@ export async function POST() {
     });
     return NextResponse.json({ unsubscribed: true });
   } catch (error) {
-    return unconfiguredResponse(error) ?? NextResponse.json({ error: "No se pudo registrar la baja" }, { status: 500 });
+    return capturedRouteError(error, "No se pudo registrar la baja", { route: "messaging/unsubscribe" });
   }
 }

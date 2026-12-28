@@ -91,6 +91,33 @@ describe("KMS key provider", () => {
     expect(providerFor("kms").id).toBe("kms");
   });
 
+  it("times out a slow KMS request and aborts the underlying call", async () => {
+    let aborted = false;
+    const provider = createKmsKeyProvider({
+      keyId: "alias/vistoly",
+      timeoutMs: 20,
+      client: {
+        async send(_command, options) {
+          await new Promise<void>((resolve, reject) => {
+            const timer = setTimeout(resolve, 200);
+            options?.abortSignal?.addEventListener(
+              "abort",
+              () => {
+                aborted = true;
+                clearTimeout(timer);
+                reject(Object.assign(new Error("Aborted"), { name: "AbortError" }));
+              },
+              { once: true },
+            );
+          });
+          return { CiphertextBlob: Buffer.from("late") };
+        },
+      },
+    });
+    await expect(provider.wrapDek(randomBytes(32), { travelerId })).rejects.toThrow(/timed out/);
+    expect(aborted).toBe(true);
+  });
+
   it("does not fall back to the env provider when KMS is requested and misconfigured", () => {
     process.env.VAULT_MASTER_KEY_ENV = randomBytes(32).toString("base64");
     delete process.env.KMS_KEY_ID;

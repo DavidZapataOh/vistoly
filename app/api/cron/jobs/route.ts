@@ -10,6 +10,8 @@ import { enqueueRadarWorkers } from "@/lib/ais-radar/fanout";
 import { claimJobs, completeJob } from "@/lib/jobs/queue";
 import { fulfillUnfulfilledPaidOrders } from "@/lib/payments/fulfill";
 import { loadtestNow } from "@/lib/loadtest-clock";
+import { runScheduledKmsMaintenance } from "@/lib/vault/kms-maintenance";
+import { reportRewrapFailure } from "@/lib/vault/rewrap";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -135,6 +137,32 @@ async function handle(request: Request) {
     }
 
     const fanout = await enqueueRadarWorkers(admin);
+
+    let kmsMaintenance: Awaited<ReturnType<typeof runScheduledKmsMaintenance>> | { status: "deferred" } = {
+      status: "deferred",
+    };
+    if (Date.now() < deadlineMs - 4_000) {
+      try {
+        kmsMaintenance = await runScheduledKmsMaintenance({
+          admin,
+          deadlineMs: deadlineMs - 2_000,
+        });
+      } catch {
+        await reportRewrapFailure("maintenance", { route: "jobs" });
+        kmsMaintenance = {
+          kms: { status: "failed" },
+          rewrap: {
+            status: "failed",
+            examined: 0,
+            rewrapped: 0,
+            skipped: 0,
+            failed: 0,
+            remaining: true,
+          },
+        };
+      }
+    }
+
     return NextResponse.json({
       status: "ok",
       elapsedMs: Date.now() - started,
@@ -145,6 +173,8 @@ async function handle(request: Request) {
       jobs: results,
       dueRemaining: fanout.dueRemaining,
       workersEnqueued: fanout.workersEnqueued,
+      kms: "kms" in kmsMaintenance ? kmsMaintenance.kms : kmsMaintenance,
+      rewrap: "rewrap" in kmsMaintenance ? kmsMaintenance.rewrap : { status: "deferred" },
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "";

@@ -1,7 +1,8 @@
+import { capturedRouteError } from "@/lib/observability/route-error";
 import { NextResponse } from "next/server";
 import { requestWithdrawal } from "@/lib/payments/checkout-state";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { requireUserId, unconfiguredResponse } from "@/lib/vault/session";
+import { requireUserId } from "@/lib/vault/session";
 
 export async function POST() {
   try {
@@ -18,6 +19,6 @@ export async function POST() {
     }
     return NextResponse.json({ status: result.status, orderId: result.orderId });
   } catch (error) {
-    return unconfiguredResponse(error) ?? NextResponse.json({ error: "No se pudo registrar el retracto" }, { status: 500 });
+    return capturedRouteError(error, "No se pudo registrar el retracto", { route: "checkout/withdrawal" });
   }
 }

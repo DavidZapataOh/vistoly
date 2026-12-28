@@ -9,6 +9,7 @@ import { answersToPayload, validateScanPayload } from "@/lib/visa-engine/parse-a
 import { SCAN_QUESTIONS, US_B1B2_CO_SCHEMA } from "@/lib/visa-engine/questions";
 import type { Json } from "@/lib/db/types";
 import { attributeGroupFromRequest } from "@/lib/agencies/attribution";
+import { captureHandledServerError } from "@/lib/observability/route-error";
 
 async function latestPersonalConsent(admin: ReturnType<typeof createAdminClient>, userId: string) {
   const { data } = await admin
@@ -64,6 +65,7 @@ export async function POST(request: Request) {
       rules_json: [] as unknown as Json,
     });
     if (schemaError) {
+      await captureHandledServerError(schemaError, { route: "scan-answers" });
       return NextResponse.json({ error: "No se pudo guardar" }, { status: 500 });
     }
 
@@ -80,6 +82,7 @@ export async function POST(request: Request) {
       group = created.data;
     }
     if (!group) {
+      await captureHandledServerError(new Error("scan answers group missing"), { route: "scan-answers" });
       return NextResponse.json({ error: "No se pudo guardar" }, { status: 500 });
     }
     await attributeGroupFromRequest(admin, group.id);
@@ -128,6 +131,7 @@ export async function POST(request: Request) {
     }
 
     if (!traveler) {
+      await captureHandledServerError(new Error("scan answers traveler missing"), { route: "scan-answers" });
       return NextResponse.json({ error: "No se pudo guardar" }, { status: 500 });
     }
 
@@ -137,6 +141,7 @@ export async function POST(request: Request) {
       role: "titular",
     });
     if (memberError) {
+      await captureHandledServerError(memberError, { route: "scan-answers" });
       return NextResponse.json({ error: "No se pudo guardar" }, { status: 500 });
     }
 
@@ -159,6 +164,7 @@ export async function POST(request: Request) {
         .update({ answers_enc: serializeCipher(cipher), axis_words: axisWords })
         .eq("id", existing.id);
       if (updateError) {
+        await captureHandledServerError(updateError, { route: "scan-answers" });
         return NextResponse.json({ error: "No se pudo guardar" }, { status: 500 });
       }
     } else {
@@ -171,6 +177,7 @@ export async function POST(request: Request) {
         axis_words: axisWords,
       });
       if (insertError) {
+        await captureHandledServerError(insertError, { route: "scan-answers" });
         return NextResponse.json({ error: "No se pudo guardar" }, { status: 500 });
       }
     }
@@ -186,6 +193,7 @@ export async function POST(request: Request) {
     ) {
       return NextResponse.json({ persisted: false, reason: "unconfigured" }, { status: 200 });
     }
+    await captureHandledServerError(error, { route: "scan-answers" });
     return NextResponse.json({ error: "No se pudo guardar" }, { status: 500 });
   }
 }

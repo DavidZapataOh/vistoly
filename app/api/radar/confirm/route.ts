@@ -1,7 +1,8 @@
+import { capturedRouteError } from "@/lib/observability/route-error";
 import { NextResponse } from "next/server";
 import { confirmRadarSlot } from "@/lib/ais-radar/service";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { requireUserId, unconfiguredResponse } from "@/lib/vault/session";
+import { requireUserId } from "@/lib/vault/session";
 import { consumeRateLimit } from "@/lib/security/rate-limit";
 
 export const runtime = "nodejs";
@@ -40,6 +41,6 @@ export async function POST(request: Request) {
     }
     return NextResponse.json(result.result);
   } catch (error) {
-    return unconfiguredResponse(error) ?? NextResponse.json({ error: "No se pudo confirmar el cupo" }, { status: 500 });
+    return capturedRouteError(error, "No se pudo confirmar el cupo", { route: "radar/confirm" });
   }
 }

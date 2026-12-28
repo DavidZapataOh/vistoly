@@ -1,9 +1,10 @@
+import { capturedRouteError } from "@/lib/observability/route-error";
 import { NextResponse } from "next/server";
 import { parseCeacMeta } from "@/lib/ds160/ceac-meta";
 import { saveCeacMeta } from "@/lib/ds160/service";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isUuid } from "@/lib/vault/consent";
-import { requireUserId, unconfiguredResponse } from "@/lib/vault/session";
+import { requireUserId } from "@/lib/vault/session";
 
 export async function PUT(
   request: Request,
@@ -41,6 +42,6 @@ export async function PUT(
       securityAnswerMasked: saved.securityAnswerMasked,
     });
   } catch (error) {
-    return unconfiguredResponse(error) ?? NextResponse.json({ error: "No se pudo guardar" }, { status: 500 });
+    return capturedRouteError(error, "No se pudo guardar", { route: "ds160/travelerId/ceac-meta" });
   }
 }

@@ -1,7 +1,8 @@
+import { capturedRouteError } from "@/lib/observability/route-error";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isUuid } from "@/lib/vault/consent";
-import { requireUserId, unconfiguredResponse } from "@/lib/vault/session";
+import { requireUserId } from "@/lib/vault/session";
 import { reviewTravelerExpediente } from "@/lib/expediente/service";
 
 export async function POST(
@@ -31,6 +32,6 @@ export async function POST(
       blockers: reviewed.blockers,
     });
   } catch (error) {
-    return unconfiguredResponse(error) ?? NextResponse.json({ error: "No se pudo revisar el expediente" }, { status: 500 });
+    return capturedRouteError(error, "No se pudo revisar el expediente", { route: "expediente/travelerId/review" });
   }
 }

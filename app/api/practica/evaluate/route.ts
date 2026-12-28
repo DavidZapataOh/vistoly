@@ -1,7 +1,8 @@
+import { capturedRouteError } from "@/lib/observability/route-error";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isUuid } from "@/lib/vault/consent";
-import { requireUserId, unconfiguredResponse } from "@/lib/vault/session";
+import { requireUserId } from "@/lib/vault/session";
 import { evaluateTravelerPractice } from "@/lib/practice/service";
 
 export async function POST(request: Request) {
@@ -41,6 +42,6 @@ export async function POST(request: Request) {
       tipEs: result.tipEs,
     });
   } catch (error) {
-    return unconfiguredResponse(error) ?? NextResponse.json({ error: "No se pudo evaluar" }, { status: 500 });
+    return capturedRouteError(error, "No se pudo evaluar", { route: "practica/evaluate" });
   }
 }
