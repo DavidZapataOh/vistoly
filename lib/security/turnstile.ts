@@ -62,8 +62,10 @@ export function expectedTurnstileHostnames(): Set<string> {
     process.env.VERCEL_ENV === "production" ||
     (process.env.NODE_ENV === "production" && process.env.VERCEL_ENV !== "preview" && process.env.VERCEL_ENV !== "development");
   if (production) {
+    // Keep this list aligned with the Cloudflare Turnstile widget domains.
     hosts.add("vistoly.com");
     hosts.add("www.vistoly.com");
+    hosts.add("vistoly.vercel.app");
   }
 
   // Production verification must never accept local widget hosts.

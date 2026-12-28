@@ -129,4 +129,18 @@ describe("Turnstile verification", () => {
     expect(hosts.has("localhost")).toBe(false);
     expect(hosts.has("127.0.0.1")).toBe(false);
   });
+
+  it("allows the production Vercel hostname that serves checkout", async () => {
+    configureTurnstile();
+    process.env.TURNSTILE_HOSTNAMES = "vistoly.com,www.vistoly.com";
+    const hosts = expectedTurnstileHostnames();
+    expect(hosts.has("vistoly.vercel.app")).toBe(true);
+
+    const fetchImpl = vi.fn(async () =>
+      Response.json({ success: true, action: "checkout", hostname: "vistoly.vercel.app" }),
+    );
+    await expect(
+      verifyTurnstileToken({ token: "valid-token", fetchImpl: fetchImpl as unknown as typeof fetch }),
+    ).resolves.toEqual({ ok: true });
+  });
 });
