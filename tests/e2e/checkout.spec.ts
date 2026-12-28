@@ -25,10 +25,14 @@ test("checkout shows the price breakdown without console errors", async ({ page 
   });
 
   await page.goto("/checkout");
-  await expect(page.getByRole("heading", { name: "Tu pago a Vistoly" })).toBeVisible();
-  await expect(page.getByText("Total a Vistoly")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Pagas hoy" })).toBeVisible();
+  await expect(page.getByText("Hoy pagas")).toBeVisible();
   await expect(page.getByText(/derecho de retracto dentro de los 5 días hábiles/)).toBeVisible();
   await expect(page.getByText(/USD 185/)).toBeVisible();
+  await expect(page.getByText(/plataforma tecnológica de autoservicio/)).toHaveCount(0);
+  await expect(page.getByText(/SaaS excluida de IVA/)).toHaveCount(0);
+  await expect(page.getByText(/Adelantar cita/)).toHaveCount(0);
+  await expect(page.getByText(/PDF final de verificación/)).toHaveCount(0);
   await expect(page.getByRole("checkbox", { name: /Autorizo a Vistoly/ })).not.toBeChecked();
   await waitForPayButtonReady(page);
   expect(checkoutCalls).toEqual([]);
@@ -80,7 +84,7 @@ test("checkout requires Ley 1581 consent before creating an order", async ({ pag
 
   await page.getByRole("checkbox", { name: /Autorizo a Vistoly/ }).check();
   await payButton.click();
-  await expect(page.getByText("El checkout queda listo cuando el servidor genera el link de Bold.")).toBeVisible();
+  await expect(page.getByText("No pudimos abrir el pago. Inténtalo de nuevo.")).toBeVisible();
   expect(order).toEqual(["/api/consent", "/api/scan/answers", "/api/checkout"]);
 
   const draft = await page.evaluate(() => window.localStorage.getItem("vistoly.scan.v1"));
@@ -108,4 +112,80 @@ test("checkout skips the consent checkbox after personal consent is granted", as
   });
   await page.goto("/checkout");
   await expect(page.getByRole("checkbox", { name: /Autorizo a Vistoly/ })).toHaveCount(0);
+});
+
+test("checkout shows a group total and hides pay after the order is paid", async ({ page }) => {
+  await page.route("**/api/checkout", async (route) => {
+    if (route.request().method() !== "GET") {
+      await route.continue();
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        ready: true,
+        paid: false,
+        quote: {
+          groupId: "g3",
+          people: 3,
+          firstPersonCop: 199000,
+          extraPeopleCop: 298000,
+          serviceTotalCop: 497000,
+          consularFeeUsd: 555,
+          secondAttempt: false,
+          radarFeeCop: 100000,
+          radarTotalCop: 0,
+          lines: [
+            { key: "titular", label: "DS-160 y preparación · titular", amountCop: 199000 },
+            { key: "acompanante", label: "Acompañante", amountCop: 149000 },
+            { key: "acompanante", label: "Acompañante", amountCop: 149000 },
+            { key: "tasa_consular", label: "Tasa consular · USD 185 × 3", amountUsd: 555 },
+          ],
+        },
+      }),
+    });
+  });
+
+  await page.goto("/checkout");
+  await expect(page.getByText("Preparación del DS-160, titular")).toBeVisible();
+  await expect(page.getByText("Hoy pagas")).toBeVisible();
+  await expect(page.getByText(/497\.000|497,000/)).toBeVisible();
+  await expect(page.getByText(/USD 555/)).toBeVisible();
+  await expect(page.getByText(/USD 185 × 3/)).toBeVisible();
+
+  await page.unroute("**/api/checkout");
+  await page.route("**/api/checkout", async (route) => {
+    if (route.request().method() !== "GET") {
+      await route.continue();
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        ready: true,
+        paid: true,
+        withdrawalEligible: true,
+        quote: {
+          groupId: "g1",
+          people: 1,
+          firstPersonCop: 199000,
+          extraPeopleCop: 0,
+          serviceTotalCop: 199000,
+          consularFeeUsd: 185,
+          secondAttempt: false,
+          radarFeeCop: 100000,
+          radarTotalCop: 0,
+          lines: [{ key: "titular", label: "DS-160 y preparación · titular", amountCop: 199000 }],
+        },
+      }),
+    });
+  });
+
+  await page.goto("/checkout");
+  await expect(page.getByRole("heading", { name: "Ya pagaste" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Pagar con Bold" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Continuar al DS-160" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Solicitar retracto" })).toBeVisible();
 });

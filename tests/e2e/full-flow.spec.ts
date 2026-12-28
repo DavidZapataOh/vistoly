@@ -176,7 +176,7 @@ test("sensitive consent, passport, expediente, ds160, and Bold sandbox checkout 
   });
 
   await page.goto("/checkout");
-  await expect(page.getByRole("heading", { name: "Tu pago a Vistoly" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Pagas hoy" })).toBeVisible();
   await page.getByRole("button", { name: "Pagar con Bold" }).click();
   await expect(page).toHaveURL(/\/checkout\/sandbox/);
   await expect(page.getByRole("heading", { name: "Pago sandbox de Bold" })).toBeVisible();
