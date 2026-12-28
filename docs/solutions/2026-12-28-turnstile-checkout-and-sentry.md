@@ -20,7 +20,9 @@ Sentry's production project contained only the setup activation event. Most rout
 - Handle expiry, timeout, load failure, and retry in Spanish. Retry reloads `api.js` when the script never became ready.
 - Keep the pay button disabled until a token exists when a site key is configured.
 - Keep Siteverify fail-closed. Require `success`, action `checkout`, and an allowlisted hostname.
+- Keep the production hostname allowlist aligned with the Cloudflare widget domains: `vistoly.com`, `www.vistoly.com`, and `vistoly.vercel.app`.
 - Report handled route failures and unhandled Next.js request errors to Sentry after PII scrubbing, including stack frames.
+- After payment-critical work, the authenticated `/api/cron/jobs` schedule runs a KMS wrap/unwrap self-check and rewraps remaining `dek_provider='env'` traveler keys in batches of 10. Compare-and-swap updates skip concurrent writers. `VAULT_MASTER_KEY_ENV` stays in place so any remaining env-wrapped keys remain readable. The jobs response reports only `kms.status` and rewrap counts.
 
 ## UI references
 
