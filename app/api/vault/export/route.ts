@@ -1,7 +1,8 @@
+import { capturedRouteError } from "@/lib/observability/route-error";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { exportSubjectData } from "@/lib/vault/export-data";
-import { requireUserId, unconfiguredResponse } from "@/lib/vault/session";
+import { requireUserId } from "@/lib/vault/session";
 
 export async function GET() {
   try {
@@ -19,6 +20,6 @@ export async function GET() {
       },
     });
   } catch (error) {
-    return unconfiguredResponse(error) ?? NextResponse.json({ error: "No se pudieron exportar los datos" }, { status: 500 });
+    return capturedRouteError(error, "No se pudieron exportar los datos", { route: "vault/export" });
   }
 }

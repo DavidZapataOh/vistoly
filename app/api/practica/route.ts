@@ -1,7 +1,8 @@
+import { capturedRouteError } from "@/lib/observability/route-error";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isUuid } from "@/lib/vault/consent";
-import { requireUserId, unconfiguredResponse } from "@/lib/vault/session";
+import { requireUserId } from "@/lib/vault/session";
 import { loadPracticeSession } from "@/lib/practice/service";
 
 export async function GET(request: Request) {
@@ -22,6 +23,6 @@ export async function GET(request: Request) {
     }
     return NextResponse.json(payload);
   } catch (error) {
-    return unconfiguredResponse(error) ?? NextResponse.json({ error: "No se pudo leer la práctica" }, { status: 500 });
+    return capturedRouteError(error, "No se pudo leer la práctica", { route: "practica" });
   }
 }

@@ -1,7 +1,8 @@
+import { capturedRouteError } from "@/lib/observability/route-error";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { hasCurrentSensitiveConsent } from "@/lib/vault/sensitive-consent";
-import { requireUserId, unconfiguredResponse } from "@/lib/vault/session";
+import { requireUserId } from "@/lib/vault/session";
 
 export async function GET() {
   try {
@@ -38,6 +39,6 @@ export async function GET() {
       documents,
     });
   } catch (error) {
-    return unconfiguredResponse(error) ?? NextResponse.json({ error: "No se pudo leer el estado de la bóveda" }, { status: 500 });
+    return capturedRouteError(error, "No se pudo leer el estado de la bóveda", { route: "vault/status" });
   }
 }

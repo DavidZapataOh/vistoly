@@ -1,8 +1,9 @@
+import { capturedRouteError } from "@/lib/observability/route-error";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { parseTd3 } from "@/lib/mrz/parse";
 import { hasCurrentSensitiveConsent } from "@/lib/vault/sensitive-consent";
-import { requireUserId, unconfiguredResponse } from "@/lib/vault/session";
+import { requireUserId } from "@/lib/vault/session";
 
 function visionAvailable(): boolean {
   return Boolean(process.env.AI_GATEWAY_API_KEY?.trim());
@@ -96,6 +97,6 @@ export async function POST(request: Request) {
       errors: parsed.errors,
     });
   } catch (error) {
-    return unconfiguredResponse(error) ?? NextResponse.json({ error: "No se pudo leer el pasaporte" }, { status: 500 });
+    return capturedRouteError(error, "No se pudo leer el pasaporte", { route: "vault/passport/vision" });
   }
 }

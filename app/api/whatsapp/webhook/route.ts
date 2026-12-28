@@ -9,6 +9,7 @@ import {
   type WhatsAppButtonId,
 } from "@/lib/messaging/whatsapp";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { capturedRouteError } from "@/lib/observability/route-error";
 
 export const runtime = "nodejs";
 
@@ -155,10 +156,6 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ ok: true, processed });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "";
-    if (message.includes("Faltan NEXT_PUBLIC_SUPABASE") || message.includes("SERVICE_ROLE")) {
-      return NextResponse.json({ error: "Supabase no está configurado" }, { status: 503 });
-    }
-    return NextResponse.json({ error: "No se pudo procesar el webhook" }, { status: 500 });
+    return capturedRouteError(error, "No se pudo procesar el webhook", { route: "whatsapp-webhook" });
   }
 }

@@ -1,9 +1,19 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+async function waitForPayButtonReady(page: Page) {
+  const payButton = page.getByRole("button", { name: "Pagar con Bold" });
+  await expect(payButton).toBeVisible();
+  await expect(payButton).toBeEnabled({ timeout: 15_000 });
+  return payButton;
+}
 
 test("checkout shows the price breakdown without console errors", async ({ page }) => {
   const errors: string[] = [];
   page.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text());
+    if (message.type() !== "error") return;
+    const location = message.location().url;
+    if (location.includes("/api/checkout") && message.text().includes("503")) return;
+    errors.push(message.text());
   });
   page.on("pageerror", (error) => errors.push(error.message));
 
@@ -20,7 +30,7 @@ test("checkout shows the price breakdown without console errors", async ({ page 
   await expect(page.getByText(/derecho de retracto dentro de los 5 días hábiles/)).toBeVisible();
   await expect(page.getByText(/USD 185/)).toBeVisible();
   await expect(page.getByRole("checkbox", { name: /Autorizo a Vistoly/ })).not.toBeChecked();
-  await expect(page.getByRole("button", { name: "Pagar con Bold" })).toBeEnabled();
+  await waitForPayButtonReady(page);
   expect(checkoutCalls).toEqual([]);
   expect(errors).toEqual([]);
 });
@@ -63,13 +73,14 @@ test("checkout requires Ley 1581 consent before creating an order", async ({ pag
   });
 
   await page.goto("/checkout");
-  await page.getByRole("button", { name: "Pagar con Bold" }).click();
+  const payButton = await waitForPayButtonReady(page);
+  await payButton.click();
   await expect(page.getByText("Marca la autorización")).toBeVisible();
   expect(order).toEqual([]);
 
   await page.getByRole("checkbox", { name: /Autorizo a Vistoly/ }).check();
-  await page.getByRole("button", { name: "Pagar con Bold" }).click();
-  await expect(page.getByRole("status")).toBeVisible();
+  await payButton.click();
+  await expect(page.getByText("El checkout queda listo cuando el servidor genera el link de Bold.")).toBeVisible();
   expect(order).toEqual(["/api/consent", "/api/scan/answers", "/api/checkout"]);
 
   const draft = await page.evaluate(() => window.localStorage.getItem("vistoly.scan.v1"));

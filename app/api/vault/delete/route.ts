@@ -1,9 +1,10 @@
+import { capturedRouteError } from "@/lib/observability/route-error";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { cryptoShredAccount } from "@/lib/vault/delete-account";
 import { DELETE_CONFIRMATION_PHRASE } from "@/lib/vault/passport-payload";
-import { requireUserId, unconfiguredResponse } from "@/lib/vault/session";
+import { requireUserId } from "@/lib/vault/session";
 
 export async function POST(request: Request) {
   try {
@@ -36,6 +37,6 @@ export async function POST(request: Request) {
 
     return NextResponse.json(result);
   } catch (error) {
-    return unconfiguredResponse(error) ?? NextResponse.json({ error: "No se pudo eliminar la cuenta" }, { status: 500 });
+    return capturedRouteError(error, "No se pudo eliminar la cuenta", { route: "vault/delete" });
   }
 }

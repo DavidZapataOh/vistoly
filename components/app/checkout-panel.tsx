@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { PersonalConsentField } from "@/components/app/personal-consent-field";
+import { TurnstileWidget } from "@/components/app/turnstile-widget";
 import {
   checkoutLoadFailureMessage,
   checkoutPayFailureMessage,
@@ -60,14 +61,9 @@ export function CheckoutPanel() {
   const [withdrawalEligible, setWithdrawalEligible] = useState(false);
   const [withdrawalNote, setWithdrawalNote] = useState<string | null>(null);
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
-  const turnstileSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
-
-  useEffect(() => {
-    if (!turnstileSiteKey) return;
-    (window as Window & { vistolyTurnstile?: (token: string) => void }).vistolyTurnstile = (token: string) => {
-      setTurnstileToken(token);
-    };
-  }, [turnstileSiteKey]);
+  const [turnstileReset, setTurnstileReset] = useState(0);
+  const turnstileSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() || "";
+  const turnstileRequired = Boolean(turnstileSiteKey);
 
   useEffect(() => {
     let cancelled = false;
@@ -143,6 +139,11 @@ export function CheckoutPanel() {
       return;
     }
 
+    if (turnstileRequired && !turnstileToken) {
+      setStatus("Completa la verificación de seguridad para continuar.");
+      return;
+    }
+
     setPaying(true);
     setConsentError(null);
     try {
@@ -171,6 +172,7 @@ export function CheckoutPanel() {
           return;
         }
         setStatus(checkoutPayFailureMessage(response.status, readCheckoutServerError(payload)));
+        if (turnstileRequired) setTurnstileReset((value) => value + 1);
         return;
       }
       const payload = (await response.json()) as CheckoutResponse;
@@ -180,11 +182,13 @@ export function CheckoutPanel() {
       }
       if (!payload.checkoutUrl) {
         setStatus("El checkout queda listo cuando el servidor genera el link de Bold. El monto siempre lo calcula el servidor.");
+        if (turnstileRequired) setTurnstileReset((value) => value + 1);
         return;
       }
       window.location.assign(payload.checkoutUrl);
     } catch {
       setStatus("Puedes revisar el desglose. El pago en línea no está disponible en este entorno.");
+      if (turnstileRequired) setTurnstileReset((value) => value + 1);
     } finally {
       setPaying(false);
     }
@@ -296,26 +300,19 @@ export function CheckoutPanel() {
         </div>
       ) : null}
 
-      {turnstileSiteKey && !dossierBlocked ? (
-        <div className="mt-6">
-          <div
-            className="cf-turnstile"
-            data-sitekey={turnstileSiteKey}
-            data-callback="vistolyTurnstile"
-          />
-          <script
-            src="https://challenges.cloudflare.com/turnstile/v0/api.js"
-            async
-            defer
-          />
-        </div>
+      {turnstileRequired && !dossierBlocked ? (
+        <TurnstileWidget
+          siteKey={turnstileSiteKey}
+          resetNonce={turnstileReset}
+          onTokenChange={setTurnstileToken}
+        />
       ) : null}
 
       {dossierBlocked ? null : (
         <button
           type="button"
           onClick={() => void payWithBold()}
-          disabled={paying}
+          disabled={paying || (turnstileRequired && !turnstileToken)}
           className="mt-6 inline-flex min-h-[52px] w-full items-center justify-center rounded-[12px] bg-petroleo px-5 text-[16px] font-semibold text-papel disabled:opacity-50"
         >
           {paying

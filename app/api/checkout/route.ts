@@ -13,11 +13,11 @@ import {
 import { loadCheckoutState } from "@/lib/payments/checkout-state";
 import { quoteMembersForGroup } from "@/lib/payments/group-members";
 import { amountDueNowCop, buildGroupQuote } from "@/lib/payments/orders";
-import { requireUserId, unconfiguredResponse } from "@/lib/vault/session";
+import { requireUserId } from "@/lib/vault/session";
 import { attributeGroupFromRequest } from "@/lib/agencies/attribution";
 import { consumeRateLimit, clientIp } from "@/lib/security/rate-limit";
-import { verifyTurnstileToken } from "@/lib/security/turnstile";
-import { captureServerException } from "@/lib/observability/sentry";
+import { TURNSTILE_CHECKOUT_ACTION, verifyTurnstileToken } from "@/lib/security/turnstile";
+import { capturedRouteError, captureHandledServerError } from "@/lib/observability/route-error";
 
 function newReference(): string {
   return `vis_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
@@ -34,7 +34,7 @@ export async function GET() {
     }
     return NextResponse.json(state);
   } catch (error) {
-    return unconfiguredResponse(error) ?? NextResponse.json({ error: "No se pudo leer el checkout" }, { status: 500 });
+    return capturedRouteError(error, "No se pudo leer el checkout", { route: "checkout-get" });
   }
 }
 
@@ -59,7 +59,11 @@ export async function POST(request: Request) {
     if (!allowed) {
       return NextResponse.json({ error: "Demasiados intentos. Espera un minuto." }, { status: 429 });
     }
-    const turnstile = await verifyTurnstileToken({ token: body.turnstileToken, ip: clientIp(request) });
+    const turnstile = await verifyTurnstileToken({
+      token: body.turnstileToken,
+      ip: clientIp(request),
+      expectedAction: TURNSTILE_CHECKOUT_ACTION,
+    });
     if (!turnstile.ok) {
       return NextResponse.json({ error: "No se pudo verificar el desafío antiabuso" }, { status: 403 });
     }
@@ -178,11 +182,15 @@ export async function POST(request: Request) {
         .single();
       order = inserted.data;
       if (inserted.error || !order) {
+        await captureHandledServerError(inserted.error ?? new Error("checkout order insert failed"), {
+          route: "checkout",
+        });
         return NextResponse.json({ error: "No se pudo crear el pedido" }, { status: 500 });
       }
     }
 
     if (!order) {
+      await captureHandledServerError(new Error("checkout order missing"), { route: "checkout" });
       return NextResponse.json({ error: "No se pudo crear el pedido" }, { status: 500 });
     }
 
@@ -196,6 +204,7 @@ export async function POST(request: Request) {
         p_raw_event_id: `free_second_attempt_${order.id}`,
       });
       if (paidError) {
+        await captureHandledServerError(paidError, { route: "checkout" });
         return NextResponse.json({ error: "No se pudo activar el segundo intento" }, { status: 500 });
       }
       return NextResponse.json({
@@ -235,6 +244,7 @@ export async function POST(request: Request) {
           .update({ payment_link: link.paymentLink, provider: "bold" })
           .eq("id", order.id);
     if (linkError) {
+      await captureHandledServerError(linkError, { route: "checkout" });
       return NextResponse.json({ error: "No se pudo guardar el link de pago" }, { status: 500 });
     }
 
@@ -258,7 +268,6 @@ export async function POST(request: Request) {
     if (error instanceof BoldConfigError) {
       return NextResponse.json({ error: "Bold no está configurado" }, { status: 503 });
     }
-    await captureServerException(error, { route: "checkout" });
-    return NextResponse.json({ error: "No se pudo crear el pago" }, { status: 500 });
+    return capturedRouteError(error, "No se pudo crear el pago", { route: "checkout" });
   }
 }

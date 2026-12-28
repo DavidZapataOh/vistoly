@@ -1,6 +1,7 @@
+import { capturedRouteError } from "@/lib/observability/route-error";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { requireUserId, unconfiguredResponse } from "@/lib/vault/session";
+import { requireUserId } from "@/lib/vault/session";
 import { loadExpedienteHub } from "@/lib/expediente/service";
 import { isUuid } from "@/lib/vault/consent";
 
@@ -19,6 +20,6 @@ export async function GET(request: Request) {
     const hub = await loadExpedienteHub(admin, session.userId, session.email, travelerId);
     return NextResponse.json(hub);
   } catch (error) {
-    return unconfiguredResponse(error) ?? NextResponse.json({ error: "No se pudo leer el expediente" }, { status: 500 });
+    return capturedRouteError(error, "No se pudo leer el expediente", { route: "expediente" });
   }
 }

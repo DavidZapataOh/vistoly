@@ -1,7 +1,8 @@
+import { capturedRouteError } from "@/lib/observability/route-error";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isUuid } from "@/lib/vault/consent";
-import { requireUserId, unconfiguredResponse } from "@/lib/vault/session";
+import { requireUserId } from "@/lib/vault/session";
 import { reportInterviewOutcome } from "@/lib/outcome/service";
 
 export async function POST(
@@ -37,6 +38,6 @@ export async function POST(
     }
     return NextResponse.json({ status: result.status, travelerId: result.travelerId });
   } catch (error) {
-    return unconfiguredResponse(error) ?? NextResponse.json({ error: "No se pudo registrar el resultado" }, { status: 500 });
+    return capturedRouteError(error, "No se pudo registrar el resultado", { route: "expediente/travelerId/outcome" });
   }
 }

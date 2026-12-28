@@ -1,8 +1,9 @@
+import { capturedRouteError } from "@/lib/observability/route-error";
 import { NextResponse } from "next/server";
 import { signDs160Application } from "@/lib/ds160/service";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isUuid } from "@/lib/vault/consent";
-import { requireUserId, unconfiguredResponse } from "@/lib/vault/session";
+import { requireUserId } from "@/lib/vault/session";
 
 export async function POST(
   _request: Request,
@@ -32,6 +33,6 @@ export async function POST(
     }
     return NextResponse.json({ status: signed.status });
   } catch (error) {
-    return unconfiguredResponse(error) ?? NextResponse.json({ error: "No se pudo marcar como firmado" }, { status: 500 });
+    return capturedRouteError(error, "No se pudo marcar como firmado", { route: "ds160/travelerId/sign" });
   }
 }

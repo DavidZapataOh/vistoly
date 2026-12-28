@@ -1,9 +1,9 @@
+import { capturedRouteError } from "@/lib/observability/route-error";
 import { NextResponse } from "next/server";
 import { activateRadar, loadRadarState, patchRadar, revokeRadar } from "@/lib/ais-radar/service";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { requireUserId, unconfiguredResponse } from "@/lib/vault/session";
+import { requireUserId } from "@/lib/vault/session";
 import { consumeRateLimit } from "@/lib/security/rate-limit";
-import { captureServerException } from "@/lib/observability/sentry";
 
 export const runtime = "nodejs";
 
@@ -32,7 +32,7 @@ export async function GET() {
     const state = await loadRadarState(admin, session.userId);
     return NextResponse.json(stripSecrets(state as unknown as Record<string, unknown>));
   } catch (error) {
-    return unconfiguredResponse(error) ?? NextResponse.json({ error: "No se pudo leer el radar" }, { status: 500 });
+    return capturedRouteError(error, "No se pudo leer el radar", { route: "radar" });
   }
 }
 
@@ -64,8 +64,7 @@ export async function POST(request: Request) {
     }
     return NextResponse.json({ subscription: result.subscription });
   } catch (error) {
-    await captureServerException(error, { route: "radar-activate" });
-    return unconfiguredResponse(error) ?? NextResponse.json({ error: "No se pudo activar el radar" }, { status: 500 });
+    return capturedRouteError(error, "No se pudo activar el radar", { route: "radar" });
   }
 }
 
@@ -86,7 +85,7 @@ export async function PATCH(request: Request) {
     }
     return NextResponse.json({ subscription: result.subscription });
   } catch (error) {
-    return unconfiguredResponse(error) ?? NextResponse.json({ error: "No se pudo actualizar el radar" }, { status: 500 });
+    return capturedRouteError(error, "No se pudo actualizar el radar", { route: "radar" });
   }
 }
 
@@ -101,6 +100,6 @@ export async function DELETE(request: Request) {
     }
     return NextResponse.json({ revoked: true });
   } catch (error) {
-    return unconfiguredResponse(error) ?? NextResponse.json({ error: "No se pudo revocar el radar" }, { status: 500 });
+    return capturedRouteError(error, "No se pudo revocar el radar", { route: "radar" });
   }
 }

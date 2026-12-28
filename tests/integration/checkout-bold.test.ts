@@ -156,4 +156,34 @@ describe("checkout Bold gate", () => {
     expect(memoryRef.current?.tables.orders).toHaveLength(0);
     expect(memoryRef.current?.tables.orders.some((row) => row.status === "pagado")).toBe(false);
   });
+
+  it("rejects checkout with 403 when Turnstile is configured and the token is missing", async () => {
+    const originalSecret = process.env.TURNSTILE_SECRET_KEY;
+    const originalSite = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
+    const originalHosts = process.env.TURNSTILE_HOSTNAMES;
+    process.env.TURNSTILE_SECRET_KEY = "turnstile-secret";
+    process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY = "turnstile-site";
+    process.env.TURNSTILE_HOSTNAMES = "localhost";
+    try {
+      await readyTraveler();
+      const checkout = await import("@/app/api/checkout/route");
+      const blocked = await checkout.POST(
+        new Request("http://localhost/api/checkout", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ kind: "ds160" }),
+        }),
+      );
+      expect(blocked.status).toBe(403);
+      expect(((await blocked.json()) as { error: string }).error).toBe("No se pudo verificar el desafío antiabuso");
+      expect(memoryRef.current?.tables.orders).toHaveLength(0);
+    } finally {
+      if (originalSecret === undefined) delete process.env.TURNSTILE_SECRET_KEY;
+      else process.env.TURNSTILE_SECRET_KEY = originalSecret;
+      if (originalSite === undefined) delete process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
+      else process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY = originalSite;
+      if (originalHosts === undefined) delete process.env.TURNSTILE_HOSTNAMES;
+      else process.env.TURNSTILE_HOSTNAMES = originalHosts;
+    }
+  });
 });

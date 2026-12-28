@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { buildGroupQuote } from "@/lib/payments/orders";
 import { PricingError } from "@/lib/payments/pricing";
+import { captureHandledServerError } from "@/lib/observability/route-error";
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -41,6 +42,7 @@ export async function POST(request: Request) {
       .maybeSingle();
 
     if (groupError) {
+      await captureHandledServerError(groupError, { route: "checkout-quote" });
       return NextResponse.json({ error: "No se pudo cotizar" }, { status: 500 });
     }
     if (!group || group.owner_id !== userId) {
@@ -53,6 +55,7 @@ export async function POST(request: Request) {
       .eq("group_id", groupId);
 
     if (membersError) {
+      await captureHandledServerError(membersError, { route: "checkout-quote" });
       return NextResponse.json({ error: "No se pudo cotizar" }, { status: 500 });
     }
     if (!members || members.length === 0) {
@@ -68,6 +71,7 @@ export async function POST(request: Request) {
       .order("id", { ascending: false });
 
     if (applicationsError) {
+      await captureHandledServerError(applicationsError, { route: "checkout-quote" });
       return NextResponse.json({ error: "No se pudo cotizar" }, { status: 500 });
     }
 
@@ -90,6 +94,7 @@ export async function POST(request: Request) {
         .in("id", previousIds);
 
       if (previousError) {
+        await captureHandledServerError(previousError, { route: "checkout-quote" });
         return NextResponse.json({ error: "No se pudo cotizar" }, { status: 500 });
       }
 
@@ -136,6 +141,7 @@ export async function POST(request: Request) {
     if (message.includes("Faltan NEXT_PUBLIC_SUPABASE")) {
       return NextResponse.json({ error: "Supabase no está configurado" }, { status: 503 });
     }
+    await captureHandledServerError(error, { route: "checkout-quote" });
     return NextResponse.json({ error: "No se pudo cotizar" }, { status: 500 });
   }
 }

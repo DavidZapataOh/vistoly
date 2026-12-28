@@ -1,6 +1,7 @@
+import { capturedRouteError } from "@/lib/observability/route-error";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { requireUserId, unconfiguredResponse } from "@/lib/vault/session";
+import { requireUserId } from "@/lib/vault/session";
 import { loadOutcomeCards } from "@/lib/outcome/service";
 
 export async function GET() {
@@ -11,6 +12,6 @@ export async function GET() {
     const payload = await loadOutcomeCards(admin, session.userId);
     return NextResponse.json(payload);
   } catch (error) {
-    return unconfiguredResponse(error) ?? NextResponse.json({ error: "No se pudo leer el resultado" }, { status: 500 });
+    return capturedRouteError(error, "No se pudo leer el resultado", { route: "expediente/outcome" });
   }
 }

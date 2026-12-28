@@ -1,8 +1,9 @@
+import { capturedRouteError } from "@/lib/observability/route-error";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { DEFAULT_AGENCY_COMMISSION_RATE_BPS } from "@/lib/agencies/commission";
 import { loadAgencyPortal, onboardAgency, updateAgencyProfile } from "@/lib/agencies/portal";
-import { requireUserId, unconfiguredResponse } from "@/lib/vault/session";
+import { requireUserId } from "@/lib/vault/session";
 
 function requestOrigin(request: Request): string {
   const url = new URL(request.url);
@@ -18,7 +19,7 @@ export async function GET(request: Request) {
     if (!portal.ok) return NextResponse.json({ error: portal.error }, { status: portal.status });
     return NextResponse.json(withDefaultCommission(portal));
   } catch (error) {
-    return unconfiguredResponse(error) ?? NextResponse.json({ error: "No se pudo leer el portal" }, { status: 500 });
+    return capturedRouteError(error, "No se pudo leer el portal", { route: "agency" });
   }
 }
 
@@ -60,7 +61,7 @@ export async function POST(request: Request) {
     if (!portal.ok) return NextResponse.json({ error: portal.error }, { status: portal.status });
     return NextResponse.json(withDefaultCommission(portal));
   } catch (error) {
-    return unconfiguredResponse(error) ?? NextResponse.json({ error: "No se pudo registrar la agencia" }, { status: 500 });
+    return capturedRouteError(error, "No se pudo registrar la agencia", { route: "agency" });
   }
 }
 
@@ -88,6 +89,6 @@ export async function PATCH(request: Request) {
     if (!portal.ok) return NextResponse.json({ error: portal.error }, { status: portal.status });
     return NextResponse.json(withDefaultCommission(portal));
   } catch (error) {
-    return unconfiguredResponse(error) ?? NextResponse.json({ error: "No se pudo actualizar la agencia" }, { status: 500 });
+    return capturedRouteError(error, "No se pudo actualizar la agencia", { route: "agency" });
   }
 }

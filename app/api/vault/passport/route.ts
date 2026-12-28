@@ -1,9 +1,10 @@
+import { capturedRouteError } from "@/lib/observability/route-error";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { parsePassportVaultPayload } from "@/lib/vault/passport-payload";
 import { savePassportToVault } from "@/lib/vault/save-passport";
 import { hasCurrentSensitiveConsent } from "@/lib/vault/sensitive-consent";
-import { requireUserId, unconfiguredResponse } from "@/lib/vault/session";
+import { requireUserId } from "@/lib/vault/session";
 
 const SENSITIVE_CONSENT_REQUIRED =
   "Necesitas autorizar el tratamiento de los datos sensibles del pasaporte para continuar. Si prefieres, puedes escribir los datos a mano.";
@@ -42,6 +43,6 @@ export async function POST(request: Request) {
       documentIds: saved.documentIds,
     });
   } catch (error) {
-    return unconfiguredResponse(error) ?? NextResponse.json({ error: "No se pudo procesar el pasaporte" }, { status: 500 });
+    return capturedRouteError(error, "No se pudo procesar el pasaporte", { route: "vault/passport" });
   }
 }

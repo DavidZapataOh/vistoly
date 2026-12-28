@@ -1,7 +1,8 @@
+import { capturedRouteError } from "@/lib/observability/route-error";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isUuid } from "@/lib/vault/consent";
-import { requireUserId, unconfiguredResponse } from "@/lib/vault/session";
+import { requireUserId } from "@/lib/vault/session";
 import { startSecondAttempt } from "@/lib/outcome/service";
 
 export async function POST(
@@ -28,6 +29,6 @@ export async function POST(
       alreadyStarted: result.alreadyStarted,
     });
   } catch (error) {
-    return unconfiguredResponse(error) ?? NextResponse.json({ error: "No se pudo iniciar el segundo intento" }, { status: 500 });
+    return capturedRouteError(error, "No se pudo iniciar el segundo intento", { route: "expediente/travelerId/second-attempt" });
   }
 }

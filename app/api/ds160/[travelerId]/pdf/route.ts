@@ -1,9 +1,10 @@
+import { capturedRouteError } from "@/lib/observability/route-error";
 import { NextResponse } from "next/server";
 import { buildDs160VerificationPdf } from "@/lib/ds160/pdf";
 import { generateDs160Pdf, recordDs160FinalGenerated } from "@/lib/ds160/service";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isUuid } from "@/lib/vault/consent";
-import { requireUserId, unconfiguredResponse } from "@/lib/vault/session";
+import { requireUserId } from "@/lib/vault/session";
 
 export const runtime = "nodejs";
 
@@ -37,6 +38,6 @@ export async function GET(
       },
     });
   } catch (error) {
-    return unconfiguredResponse(error) ?? NextResponse.json({ error: "No se pudo generar el PDF" }, { status: 500 });
+    return capturedRouteError(error, "No se pudo generar el PDF", { route: "ds160/travelerId/pdf" });
   }
 }
