@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/db/types";
 import { latestMarketingConsent } from "@/lib/messaging/consent";
 import { sendResendEmail } from "@/lib/messaging/resend";
+import { waitForResendRequest, waitForWhatsAppSlot } from "@/lib/messaging/provider-limits";
 import {
   canContact,
   nextSendSlot,
@@ -180,18 +181,31 @@ async function logMessage(
   });
 }
 
-async function postWhatsApp(payload: Record<string, unknown>, fetchImpl: typeof fetch): Promise<boolean> {
+async function postWhatsApp(
+  admin: AdminClient,
+  payload: Record<string, unknown>,
+  fetchImpl: typeof fetch,
+  recipient: string,
+): Promise<boolean> {
   const token = process.env.WHATSAPP_ACCESS_TOKEN?.trim();
   const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID?.trim();
   if (!token || !phoneNumberId) return false;
-  const response = await fetchImpl(`https://graph.facebook.com/v21.0/${phoneNumberId}/messages`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
+  const slot = await waitForWhatsAppSlot(admin, recipient);
+  if (!slot) return false;
+  const { fetchWithTimeout } = await import("@/lib/http/timeout");
+  const response = await fetchWithTimeout(
+    `https://graph.facebook.com/v21.0/${phoneNumberId}/messages`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
     },
-    body: JSON.stringify(payload),
-  });
+    15_000,
+    fetchImpl,
+  );
   return response.ok;
 }
 
@@ -323,7 +337,12 @@ async function dispatchOutbound(
           },
         };
     try {
-      const ok = await postWhatsApp(payload, fetchImpl);
+      const ok = await postWhatsApp(
+        input.admin,
+        payload,
+        fetchImpl,
+        normalizePhone(input.phone).replace(/^\+/, ""),
+      );
       await logMessage(input.admin, {
         userId: input.userId,
         channel: "whatsapp",
@@ -378,12 +397,15 @@ async function dispatchOutbound(
     return { channel: "email", status: "queued" };
   }
 
-  const emailed = await sendResendEmail({
-    to: input.email,
-    subject: input.subject,
-    text: input.text,
-    fetchImpl,
-  });
+  const emailSlot = await waitForResendRequest(input.admin);
+  const emailed = emailSlot
+    ? await sendResendEmail({
+        to: input.email,
+        subject: input.subject,
+        text: input.text,
+        fetchImpl,
+      })
+    : { sent: false as const, reason: "send_failed" as const };
   await logMessage(input.admin, {
     userId: input.userId,
     channel: "email",

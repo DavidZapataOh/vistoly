@@ -411,6 +411,8 @@ export interface Database {
           status: "queued" | "sent" | "skipped" | "failed" | "unsubscribed";
           scheduled_for: string | null;
           sent_at: string | null;
+          claimed_until: string | null;
+          claimed_by: string | null;
           created_at: string;
         };
         Insert: {
@@ -422,12 +424,16 @@ export interface Database {
           status: "queued" | "sent" | "skipped" | "failed" | "unsubscribed";
           scheduled_for?: string | null;
           sent_at?: string | null;
+          claimed_until?: string | null;
+          claimed_by?: string | null;
           created_at?: string;
         };
         Update: {
           status?: "queued" | "sent" | "skipped" | "failed" | "unsubscribed";
           scheduled_for?: string | null;
           sent_at?: string | null;
+          claimed_until?: string | null;
+          claimed_by?: string | null;
         };
         Relationships: [];
       };
@@ -510,6 +516,8 @@ export interface Database {
           pending_asc_time: string | null;
           pending_expires_at: string | null;
           mandate_consent_id: string | null;
+          claimed_until: string | null;
+          claimed_by: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -725,6 +733,63 @@ export interface Database {
         Update: never;
         Relationships: [];
       };
+      background_jobs: {
+        Row: {
+          id: string;
+          kind: string;
+          payload: Json;
+          status: "queued" | "running" | "succeeded" | "failed" | "dead";
+          attempts: number;
+          max_attempts: number;
+          run_after: string;
+          locked_until: string | null;
+          locked_by: string | null;
+          last_error: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          kind: string;
+          payload?: Json;
+          status?: "queued" | "running" | "succeeded" | "failed" | "dead";
+          attempts?: number;
+          max_attempts?: number;
+          run_after?: string;
+          locked_until?: string | null;
+          locked_by?: string | null;
+          last_error?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          status?: "queued" | "running" | "succeeded" | "failed" | "dead";
+          attempts?: number;
+          run_after?: string;
+          locked_until?: string | null;
+          locked_by?: string | null;
+          last_error?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      rate_limit_buckets: {
+        Row: {
+          bucket_key: string;
+          window_start: string;
+          hit_count: number;
+        };
+        Insert: {
+          bucket_key: string;
+          window_start: string;
+          hit_count?: number;
+        };
+        Update: {
+          window_start?: string;
+          hit_count?: number;
+        };
+        Relationships: [];
+      };
       ais_proxy_probes: {
         Row: {
           deployment_id: string;
@@ -840,6 +905,56 @@ export interface Database {
       create_or_get_radar_order: {
         Args: { p_group_id: string; p_people_count: number; p_reference: string };
         Returns: Json;
+      };
+      create_or_get_ds160_order: {
+        Args: { p_group_id: string; p_people_count: number; p_amount_cop: number; p_reference: string };
+        Returns: Json;
+      };
+      claim_due_radar_subscriptions: {
+        Args: { p_limit: number; p_worker: string; p_lease_seconds: number; p_now?: string };
+        Returns: Database["public"]["Tables"]["radar_subscriptions"]["Row"][];
+      };
+      release_radar_claim: {
+        Args: { p_subscription_id: string; p_worker: string };
+        Returns: undefined;
+      };
+      expire_pending_radar_slots: {
+        Args: { p_now?: string };
+        Returns: number;
+      };
+      radar_fleet_counts: {
+        Args: Record<string, never>;
+        Returns: Json;
+      };
+      count_due_radar_subscriptions: {
+        Args: { p_now?: string };
+        Returns: number;
+      };
+      claim_due_messages: {
+        Args: {
+          p_limit: number;
+          p_worker: string;
+          p_lease_seconds: number;
+          p_now?: string;
+          p_priority_only?: boolean;
+        };
+        Returns: Database["public"]["Tables"]["message_log"]["Row"][];
+      };
+      claim_background_jobs: {
+        Args: { p_limit: number; p_worker: string; p_lease_seconds: number; p_now?: string };
+        Returns: Database["public"]["Tables"]["background_jobs"]["Row"][];
+      };
+      consume_rate_limit: {
+        Args: { p_key: string; p_limit: number; p_window_seconds: number; p_now?: string };
+        Returns: boolean;
+      };
+      try_acquire_drain_lease: {
+        Args: { p_worker: string; p_lease_seconds: number; p_now?: string };
+        Returns: boolean;
+      };
+      release_drain_lease: {
+        Args: { p_worker: string };
+        Returns: undefined;
       };
       transition_application_status: {
         Args: { p_application_id: string; p_from: string; p_to: string };

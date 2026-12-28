@@ -28,7 +28,7 @@ describe("GET /api/cron/ais-radar", () => {
     createAdminClient.mockReset();
     maybeRunAisProxyProbe.mockResolvedValue({ ran: false, reason: "not_production" });
     createAdminClient.mockReturnValue({ from: vi.fn() });
-    runDueRadarTicks.mockResolvedValue({ processed: 0, results: [] });
+    runDueRadarTicks.mockResolvedValue({ processed: 0, expired: 0, results: [] });
   });
 
   afterEach(() => {
@@ -52,7 +52,7 @@ describe("GET /api/cron/ais-radar", () => {
     });
     runDueRadarTicks.mockImplementation(async () => {
       order.push("radar");
-      return { processed: 0, results: [] };
+      return { processed: 0, expired: 0, results: [] };
     });
 
     const { GET } = await import("@/app/api/cron/ais-radar/route");
@@ -63,7 +63,13 @@ describe("GET /api/cron/ais-radar", () => {
     );
 
     expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual({ status: "ok", processed: 0, results: [] });
+    await expect(response.json()).resolves.toEqual({
+      status: "ok",
+      processed: 0,
+      expired: 0,
+      dueRemaining: 0,
+      workersEnqueued: 0,
+    });
     expect(order).toEqual(["probe", "radar"]);
   });
 

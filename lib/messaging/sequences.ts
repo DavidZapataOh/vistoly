@@ -1,9 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/lib/db/types";
 import { fiscalYearInBogota, canContact, nextSendSlot, type MessageCategory, type RecentMessage } from "./schedule";
-import { latestMarketingConsent } from "./consent";
-import { sendResendEmail } from "./resend";
+import { drainQueuedMessages } from "./drain";
 import { summarizeYearlyRevenue } from "@/lib/payments/revenue";
+import { fetchAllPages } from "@/lib/db/pagination";
 
 type AdminClient = SupabaseClient<Database>;
 
@@ -67,79 +67,151 @@ const SEQUENCES: SequenceDef[] = [
   },
 ];
 
-async function alreadySent(admin: AdminClient, userId: string, templateKey: string): Promise<boolean> {
-  const { data } = await admin
-    .from("message_log")
-    .select("id, status, template_key")
-    .eq("user_id", userId)
-    .eq("template_key", templateKey);
-  return (data ?? []).some((row) => row.status === "sent" || row.status === "queued");
+const BATCH_SIZE = 200;
+
+function chunk<T>(items: T[], size: number): T[][] {
+  const batches: T[][] = [];
+  for (let index = 0; index < items.length; index += size) {
+    batches.push(items.slice(index, index + size));
+  }
+  return batches;
 }
 
-async function recentMessages(admin: AdminClient, userId: string): Promise<RecentMessage[]> {
-  const { data } = await admin
-    .from("message_log")
-    .select("category, channel, sent_at, status")
-    .eq("user_id", userId);
-  return (data ?? [])
-    .filter((row) => row.status === "sent" && row.sent_at)
-    .map((row) => ({
-      category: row.category as RecentMessage["category"],
-      channel: row.channel as RecentMessage["channel"],
-      sentAt: String(row.sent_at),
-    }));
-}
-
-async function logMessage(
-  admin: AdminClient,
-  row: {
-    userId: string;
-    channel: "email";
-    category: MessageCategory;
-    templateKey: string;
-    status: "queued" | "sent" | "skipped" | "failed" | "unsubscribed";
-    scheduledFor?: string | null;
-    sentAt?: string | null;
-  },
-) {
-  await admin.from("message_log").insert({
-    user_id: row.userId,
-    channel: row.channel,
-    category: row.category,
-    template_key: row.templateKey,
-    status: row.status,
-    scheduled_for: row.scheduledFor ?? null,
-    sent_at: row.sentAt ?? null,
-  });
-}
-
-async function latestStatusForOwner(admin: AdminClient, userId: string): Promise<string | null> {
-  const { data: travelers } = await admin.from("travelers").select("id").eq("owner_id", userId).is("deleted_at", null);
-  const ids = (travelers ?? []).map((row) => row.id);
-  if (ids.length === 0) return null;
-  const { data: applications } = await admin
-    .from("applications")
-    .select("status, created_at, traveler_id")
-    .in("traveler_id", ids)
-    .order("created_at", { ascending: false });
-  return applications?.[0]?.status ?? null;
+async function loadInBatches<T>(
+  ids: string[],
+  load: (batch: string[], from: number, to: number) => Promise<T[]>,
+): Promise<T[]> {
+  const rows: T[] = [];
+  for (const batch of chunk(ids, BATCH_SIZE)) {
+    if (batch.length === 0) continue;
+    rows.push(...(await fetchAllPages<T>(async (from, to) => ({ data: await load(batch, from, to), error: null }))));
+  }
+  return rows;
 }
 
 export async function runFollowUpSequences(admin: AdminClient, now: Date = new Date()) {
-  const { data: profiles } = await admin.from("profiles").select("id, email");
+  const drained = await drainQueuedMessages(admin, now, { deadlineMs: Date.now() + 60_000 });
+  const profiles = await fetchAllPages<{ id: string; email: string | null }>((from, to) =>
+    admin.from("profiles").select("id, email").order("id", { ascending: true }).range(from, to),
+  );
+  const profileIds = profiles.map((row) => row.id);
+
+  const travelers = await loadInBatches(profileIds, async (batch, from, to) => {
+    const { data, error } = await admin
+      .from("travelers")
+      .select("id, owner_id")
+      .in("owner_id", batch)
+      .is("deleted_at", null)
+      .range(from, to);
+    if (error) throw new Error(error.message);
+    return data ?? [];
+  });
+  const travelerIds = travelers.map((row) => row.id);
+  const travelersByOwner = new Map<string, string[]>();
+  for (const traveler of travelers) {
+    const list = travelersByOwner.get(traveler.owner_id) ?? [];
+    list.push(traveler.id);
+    travelersByOwner.set(traveler.owner_id, list);
+  }
+
+  const applications = await loadInBatches(travelerIds, async (batch, from, to) => {
+    const { data, error } = await admin
+      .from("applications")
+      .select("status, created_at, traveler_id")
+      .in("traveler_id", batch)
+      .order("created_at", { ascending: false })
+      .range(from, to);
+    if (error) throw new Error(error.message);
+    return data ?? [];
+  });
+  const latestStatusByTraveler = new Map<string, { status: string; createdAt: string }>();
+  for (const application of applications) {
+    const current = latestStatusByTraveler.get(application.traveler_id);
+    if (!current || application.created_at > current.createdAt) {
+      latestStatusByTraveler.set(application.traveler_id, {
+        status: application.status,
+        createdAt: application.created_at,
+      });
+    }
+  }
+
+  const consents = await loadInBatches(profileIds, async (batch, from, to) => {
+    const { data, error } = await admin
+      .from("consent_logs")
+      .select("subject_id, granted, created_at, id")
+      .eq("purpose", "marketing")
+      .in("subject_id", batch)
+      .order("created_at", { ascending: false })
+      .range(from, to);
+    if (error) throw new Error(error.message);
+    return data ?? [];
+  });
+  const consentByUser = new Map<string, { hasMarketingConsent: boolean; isUnsubscribed: boolean }>();
+  for (const consent of consents) {
+    if (consentByUser.has(consent.subject_id)) continue;
+    consentByUser.set(consent.subject_id, {
+      hasMarketingConsent: consent.granted === true,
+      isUnsubscribed: consent.granted === false,
+    });
+  }
+
+  const messages = await loadInBatches(profileIds, async (batch, from, to) => {
+    const { data, error } = await admin
+      .from("message_log")
+      .select("user_id, template_key, status, category, channel, sent_at")
+      .in("user_id", batch)
+      .range(from, to);
+    if (error) throw new Error(error.message);
+    return data ?? [];
+  });
+  const messagesByUser = new Map<string, typeof messages>();
+  for (const message of messages) {
+    const list = messagesByUser.get(message.user_id) ?? [];
+    list.push(message);
+    messagesByUser.set(message.user_id, list);
+  }
+
   let evaluated = 0;
   let sent = 0;
   let skipped = 0;
+  const inserts: Array<{
+    user_id: string;
+    channel: "email";
+    category: MessageCategory;
+    template_key: string;
+    status: "queued" | "sent" | "skipped" | "failed" | "unsubscribed";
+    scheduled_for: string | null;
+    sent_at: string | null;
+  }> = [];
 
-  for (const profile of profiles ?? []) {
-    const status = await latestStatusForOwner(admin, profile.id);
-    if (!status) continue;
-    const consent = await latestMarketingConsent(admin, profile.id);
-    const recent = await recentMessages(admin, profile.id);
+  for (const profile of profiles) {
+    const ownedTravelers = travelersByOwner.get(profile.id) ?? [];
+    let latest: { status: string; createdAt: string } | null = null;
+    for (const travelerId of ownedTravelers) {
+      const status = latestStatusByTraveler.get(travelerId);
+      if (!status) continue;
+      if (!latest || status.createdAt > latest.createdAt) latest = status;
+    }
+    if (!latest) continue;
+
+    const consent = consentByUser.get(profile.id) ?? { hasMarketingConsent: false, isUnsubscribed: false };
+    const userMessages = messagesByUser.get(profile.id) ?? [];
+    const recent: RecentMessage[] = userMessages
+      .filter((row) => row.status === "sent" && row.sent_at)
+      .map((row) => ({
+        category: row.category as RecentMessage["category"],
+        channel: row.channel as RecentMessage["channel"],
+        sentAt: String(row.sent_at),
+      }));
+    const seenTemplates = new Set(
+      userMessages
+        .filter((row) => row.status === "sent" || row.status === "queued" || row.status === "failed")
+        .map((row) => row.template_key),
+    );
 
     for (const sequence of SEQUENCES) {
-      if (!sequence.statuses.includes(status)) continue;
-      if (await alreadySent(admin, profile.id, sequence.templateKey)) continue;
+      if (!sequence.statuses.includes(latest.status)) continue;
+      if (seenTemplates.has(sequence.templateKey)) continue;
       evaluated += 1;
 
       const decision = canContact({
@@ -156,63 +228,71 @@ export async function runFollowUpSequences(admin: AdminClient, now: Date = new D
           decision.reason === "outside_ley_2300_window"
             ? decision.nextSlot.toISOString()
             : nextSendSlot(now, sequence.category).toISOString();
-        await logMessage(admin, {
-          userId: profile.id,
+        inserts.push({
+          user_id: profile.id,
           channel: "email",
           category: sequence.category,
-          templateKey: sequence.templateKey,
+          template_key: sequence.templateKey,
           status: decision.reason === "unsubscribed" ? "unsubscribed" : "queued",
-          scheduledFor: scheduled,
+          scheduled_for: scheduled,
+          sent_at: null,
         });
+        seenTemplates.add(sequence.templateKey);
         skipped += 1;
         continue;
       }
 
       if (!profile.email) {
-        await logMessage(admin, {
-          userId: profile.id,
+        inserts.push({
+          user_id: profile.id,
           channel: "email",
           category: sequence.category,
-          templateKey: sequence.templateKey,
+          template_key: sequence.templateKey,
           status: "skipped",
+          scheduled_for: null,
+          sent_at: null,
         });
         skipped += 1;
         continue;
       }
 
-      const result = await sendResendEmail({
-        to: profile.email,
-        subject: sequence.subject,
-        text: sequence.text,
-      });
-      if (!result.sent) {
-        await logMessage(admin, {
-          userId: profile.id,
-          channel: "email",
-          category: sequence.category,
-          templateKey: sequence.templateKey,
-          status: result.reason === "provider_not_configured" ? "skipped" : "failed",
-        });
-        skipped += 1;
-        continue;
-      }
-
-      const sentAt = now.toISOString();
-      await logMessage(admin, {
-        userId: profile.id,
+      inserts.push({
+        user_id: profile.id,
         channel: "email",
         category: sequence.category,
-        templateKey: sequence.templateKey,
-        status: "sent",
-        sentAt,
+        template_key: sequence.templateKey,
+        status: "queued",
+        scheduled_for: now.toISOString(),
+        sent_at: null,
       });
-      recent.push({ category: sequence.category, channel: "email", sentAt });
-      sent += 1;
+      seenTemplates.add(sequence.templateKey);
     }
   }
 
+  for (const batch of chunk(inserts, BATCH_SIZE)) {
+    if (batch.length === 0) continue;
+    const { error } = await admin.from("message_log").insert(batch);
+    if (error) throw new Error(error.message);
+  }
+
+  const drainedAfter = await drainQueuedMessages(admin, now, { deadlineMs: Date.now() + 60_000 });
+  sent += drainedAfter.sent;
+  skipped += drainedAfter.skipped;
+
   const alert = await maybeEmitVatAlert(admin, now);
-  return { evaluated, sent, skipped, vatAlert: alert };
+  return {
+    evaluated,
+    sent,
+    skipped,
+    drained: {
+      examined: drained.examined + drainedAfter.examined,
+      sent: drained.sent + drainedAfter.sent,
+      skipped: drained.skipped + drainedAfter.skipped,
+      deferred: drained.deferred + drainedAfter.deferred,
+      batches: drained.batches + drainedAfter.batches,
+    },
+    vatAlert: alert,
+  };
 }
 
 async function maybeEmitVatAlert(admin: AdminClient, now: Date) {

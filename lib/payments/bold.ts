@@ -83,11 +83,26 @@ export function boldSimulationEnabled(): boolean {
   return isLocalSimulationEnabled();
 }
 
+// Local-only Bold origin for isolated reconcile tests. Ignored on Vercel so a
+// deployed app cannot be pointed at a fake payment-status service.
+export function localBoldApiBase(): string | null {
+  if (isVercelRuntime()) return null;
+  const override = process.env.BOLD_API_URL?.trim();
+  return override ? override.replace(/\/$/, "") : null;
+}
+
 export function boldWebhookSecret(): string | undefined {
   const configured = process.env.BOLD_WEBHOOK_SECRET;
   if (isBoldProduction()) {
     const secret = configured?.trim();
     return secret ? secret : undefined;
+  }
+
+  // Local simulation can verify signed webhooks without calling Bold.
+  // This path is disabled on Vercel and never invents a fallback secret.
+  if (isLocalSimulationEnabled()) {
+    const localSecret = configured?.trim();
+    return localSecret ? localSecret : undefined;
   }
 
   // Bold sandbox webhooks are signed with an empty secret. Allow that only when
@@ -251,7 +266,8 @@ export async function createPaymentLink(input: {
     return { paymentLink, url: url.toString() };
   }
 
-  const response = await fetch(`${BOLD_API_BASE}/online/link/v1`, {
+  const { fetchWithTimeout } = await import("@/lib/http/timeout");
+  const response = await fetchWithTimeout(`${BOLD_API_BASE}/online/link/v1`, {
     method: "POST",
     headers: authHeaders(),
     body: JSON.stringify(payload),
@@ -266,16 +282,30 @@ export async function createPaymentLink(input: {
 export async function getPaymentLinkStatus(paymentLink: string): Promise<BoldLinkDetails> {
   assertBoldRuntimeConfig();
   if (boldSimulationEnabled()) {
-    return {
-      id: paymentLink,
-      status: "ACTIVE",
-      total: 0,
-      reference: null,
-      transactionId: null,
-      paymentMethod: null,
-    };
+    const localBase = localBoldApiBase();
+    if (!localBase) {
+      // Missing keys must never invent a paid order.
+      return {
+        id: paymentLink,
+        status: "ACTIVE",
+        total: 0,
+        reference: null,
+        transactionId: null,
+        paymentMethod: null,
+      };
+    }
+    const { fetchWithTimeout } = await import("@/lib/http/timeout");
+    const response = await fetchWithTimeout(`${localBase}/online/link/v1/${encodeURIComponent(paymentLink)}`, {
+      headers: { Accept: "application/json" },
+    });
+    const body = (await response.json()) as unknown;
+    if (!response.ok) {
+      throw new Error("Bold payment link status could not be read");
+    }
+    return parseLinkDetails(body);
   }
-  const response = await fetch(`${BOLD_API_BASE}/online/link/v1/${encodeURIComponent(paymentLink)}`, {
+  const { fetchWithTimeout } = await import("@/lib/http/timeout");
+  const response = await fetchWithTimeout(`${BOLD_API_BASE}/online/link/v1/${encodeURIComponent(paymentLink)}`, {
     headers: authHeaders(),
   });
   const body = (await response.json()) as unknown;

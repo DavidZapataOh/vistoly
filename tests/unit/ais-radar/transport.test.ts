@@ -496,7 +496,12 @@ describe("AIS live HTTP transport proxy and headers", () => {
 
   it("returns HttpAisTransport when AIS_TRANSPORT_MODE=live and MockAisTransport otherwise", () => {
     process.env.AIS_TRANSPORT_MODE = "live";
+    process.env.AIS_PROXY_URL = PROXY_URL;
     expect(createAisTransport()).toBeInstanceOf(HttpAisTransport);
+    delete process.env.AIS_PROXY_URL;
+    expect(() => createAisTransport()).toThrow(/proxy is required/);
+    process.env.AIS_TRANSPORT_MODE = "live";
+    process.env.AIS_PROXY_URL = PROXY_URL;
 
     process.env.AIS_TRANSPORT_MODE = "mock";
     expect(createAisTransport()).toBeInstanceOf(MockAisTransport);

@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { activateRadar, loadRadarState, patchRadar, revokeRadar } from "@/lib/ais-radar/service";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireUserId, unconfiguredResponse } from "@/lib/vault/session";
+import { consumeRateLimit } from "@/lib/security/rate-limit";
+import { captureServerException } from "@/lib/observability/sentry";
 
 export const runtime = "nodejs";
 
@@ -47,6 +49,10 @@ export async function POST(request: Request) {
     }
 
     const admin = createAdminClient();
+    const allowed = await consumeRateLimit(admin, `radar-activate:${session.userId}`, 10, 60);
+    if (!allowed) {
+      return NextResponse.json({ error: "Demasiados intentos. Espera un minuto." }, { status: 429 });
+    }
     const result = await activateRadar(
       admin,
       session.userId,
@@ -58,6 +64,7 @@ export async function POST(request: Request) {
     }
     return NextResponse.json({ subscription: result.subscription });
   } catch (error) {
+    await captureServerException(error, { route: "radar-activate" });
     return unconfiguredResponse(error) ?? NextResponse.json({ error: "No se pudo activar el radar" }, { status: 500 });
   }
 }

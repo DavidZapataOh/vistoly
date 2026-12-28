@@ -47,8 +47,19 @@ export type RadarTickResult = {
 type SubscriptionRow = Database["public"]["Tables"]["radar_subscriptions"]["Row"];
 
 async function fleetCounts(admin: AdminClient): Promise<{ activeCount: number; cooldownCount: number }> {
-  const { data } = await admin.from("radar_subscriptions").select("status");
-  const rows = data ?? [];
+  const { data, error } = await admin.rpc("radar_fleet_counts");
+  if (!error && data && typeof data === "object" && !Array.isArray(data)) {
+    const counts = data as { active_count?: number; cooldown_count?: number };
+    return {
+      activeCount: Number(counts.active_count) || 0,
+      cooldownCount: Number(counts.cooldown_count) || 0,
+    };
+  }
+
+  const { fetchAllPages } = await import("@/lib/db/pagination");
+  const rows = await fetchAllPages<{ status: string }>((from, to) =>
+    admin.from("radar_subscriptions").select("status").range(from, to),
+  );
   return {
     activeCount: rows.filter((row) => row.status === "active" || row.status === "awaiting_confirmation").length,
     cooldownCount: rows.filter((row) => row.status === "cooldown").length,
@@ -428,24 +439,119 @@ export async function runRadarTick(
   }
 }
 
+const RADAR_BATCH_SIZE = 20;
+const RADAR_CONCURRENCY = Math.max(1, Math.min(12, Number(process.env.AIS_RADAR_CONCURRENCY ?? 4) || 4));
+const RADAR_LEASE_SECONDS = 180;
+const RADAR_TIME_BUDGET_MS = 240_000;
+
+async function mapPool<T, R>(items: T[], concurrency: number, worker: (item: T) => Promise<R>): Promise<R[]> {
+  const results: R[] = new Array(items.length);
+  let next = 0;
+  async function run() {
+    while (next < items.length) {
+      const index = next;
+      next += 1;
+      results[index] = await worker(items[index]!);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, () => run()));
+  return results;
+}
+
+async function expirePendingSlots(admin: AdminClient, now: Date): Promise<number> {
+  const { data, error } = await admin.rpc("expire_pending_radar_slots", { p_now: now.toISOString() });
+  if (!error && typeof data === "number") return data;
+
+  const { fetchAllPages } = await import("@/lib/db/pagination");
+  const pending = await fetchAllPages<{ id: string; pending_expires_at: string | null }>((from, to) =>
+    admin
+      .from("radar_subscriptions")
+      .select("id, pending_expires_at")
+      .eq("status", "awaiting_confirmation")
+      .range(from, to),
+  );
+  let expired = 0;
+  for (const row of pending) {
+    if (!row.pending_expires_at || new Date(row.pending_expires_at) > now) continue;
+    await admin
+      .from("radar_subscriptions")
+      .update({
+        status: "active",
+        pending_slot_date: null,
+        pending_slot_time: null,
+        pending_asc_date: null,
+        pending_asc_time: null,
+        pending_expires_at: null,
+        next_check_at: now.toISOString(),
+        updated_at: now.toISOString(),
+      })
+      .eq("id", row.id);
+    await appendRadarEvent(admin, row.id, "confirmation_declined", { reason: "pending_expired" });
+    expired += 1;
+  }
+  return expired;
+}
+
+async function claimDueRadarIds(admin: AdminClient, worker: string, now: Date): Promise<string[]> {
+  const { data, error } = await admin.rpc("claim_due_radar_subscriptions", {
+    p_limit: RADAR_BATCH_SIZE,
+    p_worker: worker,
+    p_lease_seconds: RADAR_LEASE_SECONDS,
+    p_now: now.toISOString(),
+  });
+  if (!error && Array.isArray(data)) {
+    return data.map((row) => row.id);
+  }
+
+  const { fetchAllPages } = await import("@/lib/db/pagination");
+  const rows = await fetchAllPages<{
+    id: string;
+    status: string;
+    next_check_at: string | null;
+    cooldown_until: string | null;
+  }>((from, to) =>
+    admin.from("radar_subscriptions").select("id, status, next_check_at, cooldown_until").range(from, to),
+  );
+  return rows
+    .filter((row) => {
+      if (row.status !== "active" && row.status !== "cooldown") return false;
+      if (row.status === "cooldown" && row.cooldown_until && new Date(row.cooldown_until) > now) return false;
+      if (row.next_check_at && new Date(row.next_check_at) > now) return false;
+      return true;
+    })
+    .slice(0, RADAR_BATCH_SIZE)
+    .map((row) => row.id);
+}
+
+async function releaseClaim(admin: AdminClient, subscriptionId: string, worker: string): Promise<void> {
+  await admin.rpc("release_radar_claim", { p_subscription_id: subscriptionId, p_worker: worker });
+}
+
 export async function runDueRadarTicks(
   admin: AdminClient,
-  options: { now?: Date; transport?: AisTransport; rng?: () => number } = {},
-): Promise<{ processed: number; results: RadarTickResult[] }> {
+  options: { now?: Date; transport?: AisTransport; rng?: () => number; deadlineMs?: number } = {},
+): Promise<{ processed: number; expired: number; results: RadarTickResult[] }> {
   const now = options.now ?? new Date();
-  const { data } = await admin.from("radar_subscriptions").select("id, status, next_check_at, cooldown_until");
-  const due = (data ?? []).filter((row) => {
-    if (row.status !== "active" && row.status !== "cooldown") return false;
-    if (row.status === "cooldown" && row.cooldown_until && new Date(row.cooldown_until) > now) return false;
-    if (row.next_check_at && new Date(row.next_check_at) > now) return false;
-    return true;
-  });
-
+  const expired = await expirePendingSlots(admin, now);
+  const worker = `radar-${now.getTime()}-${Math.random().toString(36).slice(2, 8)}`;
+  const deadline = Math.min(Date.now() + RADAR_TIME_BUDGET_MS, options.deadlineMs ?? Number.POSITIVE_INFINITY);
   const results: RadarTickResult[] = [];
-  for (const row of due) {
-    results.push(await runRadarTick(admin, row.id, options));
+
+  while (Date.now() < deadline) {
+    const claimed = await claimDueRadarIds(admin, worker, options.now ?? new Date());
+    if (claimed.length === 0) break;
+    const batch = await mapPool(claimed, RADAR_CONCURRENCY, async (subscriptionId) => {
+      try {
+        return await runRadarTick(admin, subscriptionId, options);
+      } finally {
+        await releaseClaim(admin, subscriptionId, worker);
+      }
+    });
+    results.push(...batch);
+    if (claimed.length < RADAR_BATCH_SIZE) break;
   }
-  return { processed: results.length, results };
+
+  return { processed: results.length, expired, results };
 }
 
 export async function readCurrentAppointmentDate(

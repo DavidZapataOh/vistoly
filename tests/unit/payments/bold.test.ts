@@ -171,6 +171,17 @@ describe("Bold runtime configuration", () => {
     expect(boldWebhookSecret()).toBe("");
   });
 
+  it("accepts a local-simulation webhook secret without a Bold identity key", () => {
+    delete process.env.VERCEL;
+    delete process.env.VERCEL_ENV;
+    delete process.env.BOLD_IDENTITY_KEY;
+    process.env.BOLD_ENV = "sandbox";
+    process.env.BOLD_ALLOW_LOCAL_SIMULATION = "true";
+    vi.stubEnv("NODE_ENV", "development");
+    process.env.BOLD_WEBHOOK_SECRET = "loadtest-bold-secret";
+    expect(boldWebhookSecret()).toBe("loadtest-bold-secret");
+  });
+
   it("rejects a missing or empty production webhook secret", () => {
     process.env.BOLD_ENV = "production";
     process.env.BOLD_IDENTITY_KEY = "prod_identity_key";

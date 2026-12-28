@@ -34,7 +34,7 @@ import {
   unwrapOwnedDek,
   type ApplicationRecord,
 } from "./workspace";
-import { loadGroupMemberProgress, listGroupInvites, MAX_GROUP_MEMBERS } from "@/lib/groups/invites";
+import { loadGroupMemberProgress, MAX_GROUP_MEMBERS, publicInvite } from "@/lib/groups/invites";
 
 type AdminClient = SupabaseClient<Database>;
 
@@ -441,26 +441,150 @@ export async function reviewTravelerExpediente(
 }
 
 export async function loadGroupState(admin: AdminClient, userId: string, email: string | null) {
-  const hub = await loadExpedienteHub(admin, userId, email);
-  const progress = await loadGroupMemberProgress(admin, hub.groupId);
-  const invites = await listGroupInvites(admin, userId);
+  const workspace = await resolveWorkspaceForUser(admin, userId, email);
+  const members = await loadMembers(admin, workspace.groupId);
+  const travelerIds = members.map((member) => member.traveler_id);
+
+  const [{ data: applications }, { data: travelers }, { data: inviteRows }, progress] = await Promise.all([
+    travelerIds.length
+      ? admin
+          .from("applications")
+          .select("id, traveler_id, status, ds160_enc, ds160_progress, created_at")
+          .eq("group_id", workspace.groupId)
+          .in("traveler_id", travelerIds)
+          .order("created_at", { ascending: false })
+      : Promise.resolve({ data: [] as Array<{
+          id: string;
+          traveler_id: string;
+          status: ApplicationRecord["status"];
+          ds160_enc: string | null;
+          ds160_progress: Json;
+          created_at: string;
+        }> }),
+    travelerIds.length
+      ? admin
+          .from("travelers")
+          .select("id, owner_id, dek_wrapped, dek_provider, dek_version, keep_vault, deleted_at")
+          .in("id", travelerIds)
+      : Promise.resolve({ data: [] as Array<{
+          id: string;
+          owner_id: string;
+          dek_wrapped: string | null;
+          dek_provider: "env" | "kms";
+          dek_version: number;
+          keep_vault: boolean;
+          deleted_at: string | null;
+        }> }),
+    admin
+      .from("group_invites")
+      .select(
+        "id, group_id, invited_by, token_hash, role, invited_label, accepted_by, accepted_traveler_id, expires_at, revoked_at, created_at",
+      )
+      .eq("group_id", workspace.groupId)
+      .order("created_at", { ascending: false }),
+    loadGroupMemberProgress(admin, workspace.groupId),
+  ]);
+
+  const latestByTraveler = new Map<
+    string,
+    {
+      id: string;
+      traveler_id: string;
+      status: ApplicationRecord["status"];
+      ds160_enc: string | null;
+      ds160_progress: Json;
+    }
+  >();
+  for (const application of applications ?? []) {
+    if (!latestByTraveler.has(application.traveler_id)) latestByTraveler.set(application.traveler_id, application);
+  }
+  const travelerById = new Map((travelers ?? []).map((row) => [row.id, row]));
   const progressByTraveler = new Map(progress.map((row) => [row.travelerId, row]));
-  return {
-    groupId: hub.groupId,
-    members: hub.travelers.map((member) => {
-      const isolated = progressByTraveler.get(member.travelerId);
+
+  const people = await Promise.all(
+    members.map(async (member) => {
+      let application = latestByTraveler.get(member.traveler_id) ?? null;
+      if (!application) {
+        const created = await ensureApplication(admin, member.traveler_id, workspace.groupId);
+        application = created;
+      }
+      const traveler = travelerById.get(member.traveler_id) ?? null;
+      const readable = canReadTravelerAnswers(member, {
+        travelerOwnerId: traveler?.owner_id ?? null,
+        userId,
+      });
+      let givenNames: string | null = null;
+      let surnames: string | null = null;
+      if (readable && traveler && !traveler.deleted_at && application.ds160_enc) {
+        try {
+          const { dek } = await unwrapOwnedDek(admin, traveler);
+          const answers = decryptDs160Answers(application.ds160_enc, dek);
+          givenNames = typeof answers.givenNames === "string" ? answers.givenNames : null;
+          surnames = typeof answers.surnames === "string" ? answers.surnames : null;
+        } catch {
+          givenNames = null;
+          surnames = null;
+        }
+      }
+      const isolated = progressByTraveler.get(member.traveler_id);
+      const chaptersDone = Number((application.ds160_progress as { chapters_done?: number } | null)?.chapters_done ?? 0);
+      const chaptersTotal = Number((application.ds160_progress as { chapters_total?: number } | null)?.chapters_total ?? 10);
+      const names = displayNameForMember({
+        role: member.role,
+        isMinor: member.is_minor,
+        givenNames,
+        surnames,
+        canReadAnswers: readable,
+      });
       return {
-        ...member,
-        name: member.canReadAnswers ? member.name : isolated?.displayName ?? member.name,
+        travelerId: member.traveler_id,
+        role: member.role,
+        roleLabel: roleLabel(member.role, member.is_minor),
+        isMinor: member.is_minor,
+        canReadAnswers: readable,
+        status: application.status,
+        progress: { chapters_done: chaptersDone, chapters_total: chaptersTotal },
+        name: readable ? names.name : isolated?.displayName ?? names.name,
+        short: names.short,
+        initials: names.initials,
         completionPercent:
-          isolated?.completionPercent ??
-          Math.round((member.progress.chapters_done / Math.max(member.progress.chapters_total, 1)) * 100),
-        applicationStatus: isolated?.applicationStatus ?? member.status,
+          isolated?.completionPercent ?? Math.round((chaptersDone / Math.max(chaptersTotal, 1)) * 100),
+        applicationStatus: isolated?.applicationStatus ?? application.status,
       };
     }),
-    pricing: hub.pricing,
-    capacity: { used: hub.travelers.length, max: MAX_GROUP_MEMBERS },
-    invites: invites.ok ? invites.invites : [],
+  );
+
+  const quote = quoteFromPeopleCount({
+    groupId: workspace.groupId,
+    people: Math.max(1, people.length),
+  });
+
+  return {
+    groupId: workspace.groupId,
+    members: people.map((member) => ({
+      travelerId: member.travelerId,
+      role: member.role,
+      roleLabel: member.roleLabel,
+      isMinor: member.isMinor,
+      canReadAnswers: member.canReadAnswers,
+      status: member.status,
+      progress: member.progress,
+      name: member.name,
+      short: member.short,
+      initials: member.initials,
+      completionPercent: member.completionPercent,
+      applicationStatus: member.applicationStatus,
+    })),
+    pricing: {
+      people: quote.people,
+      firstPersonCop: quote.firstPersonCop,
+      extraPeopleCop: quote.extraPeopleCop,
+      serviceTotalCop: quote.serviceTotalCop,
+      consularFeeUsd: quote.consularFeeUsd,
+      consularFeeLabel: `USD 185 × ${quote.people}`,
+    },
+    capacity: { used: people.length, max: MAX_GROUP_MEMBERS },
+    invites: ((inviteRows ?? []) as Parameters<typeof publicInvite>[0][]).map(publicInvite),
   };
 }
 

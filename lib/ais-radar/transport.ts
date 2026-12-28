@@ -107,10 +107,17 @@ function appointmentHtml(state: MockAisState): string {
   ].join("");
 }
 
+async function mockAisLatency(): Promise<void> {
+  const latencyMs = Number(process.env.AIS_MOCK_LATENCY_MS ?? 0);
+  if (!Number.isFinite(latencyMs) || latencyMs <= 0) return;
+  await new Promise((resolve) => setTimeout(resolve, latencyMs));
+}
+
 export class MockAisTransport implements AisTransport {
   constructor(public state: MockAisState) {}
 
   async login(input: { email: string; password: string }): Promise<AisLoginResult> {
+    await mockAisLatency();
     if (input.email !== this.state.email || input.password !== this.state.password) {
       throw new AisAuthError("AIS login failed");
     }
@@ -121,12 +128,14 @@ export class MockAisTransport implements AisTransport {
   }
 
   async getDays(input: AisSessionRequest & { facilityId: number }): Promise<string> {
+    await mockAisLatency();
     this.assertSession(input.sessionCookie);
     const days = input.facilityId === 26 ? this.state.ascDays : this.state.consulateDays;
     return JSON.stringify(days);
   }
 
   async getTimes(input: AisSessionRequest & { facilityId: number; date: string }): Promise<string> {
+    await mockAisLatency();
     this.assertSession(input.sessionCookie);
     const table = input.facilityId === 26 ? this.state.ascTimes : this.state.consulateTimes;
     const times = table[input.date] ?? { available_times: [], business_times: [] };
@@ -134,6 +143,7 @@ export class MockAisTransport implements AisTransport {
   }
 
   async getAppointmentPage(input: AisSessionRequest): Promise<string> {
+    await mockAisLatency();
     this.assertSession(input.sessionCookie);
     return appointmentHtml(this.state);
   }
@@ -146,6 +156,7 @@ export class MockAisTransport implements AisTransport {
       ascTime?: string | null;
     },
   ): Promise<string> {
+    await mockAisLatency();
     this.assertSession(input.sessionCookie);
     if (this.state.failReschedule) {
       throw new Error("AIS reschedule failed");
@@ -161,6 +172,7 @@ export class MockAisTransport implements AisTransport {
   }
 
   async readConfirmedAppointment(input: AisSessionRequest): Promise<string> {
+    await mockAisLatency();
     this.assertSession(input.sessionCookie);
     return appointmentHtml(this.state);
   }
@@ -324,9 +336,17 @@ export class HttpAisTransport implements AisTransport {
   }
 
   private async send(url: string, init: RequestInit): Promise<Response> {
+    if (process.env.AIS_TRANSPORT_MODE === "live" && !this.dispatcher) {
+      throw new AisTransientError("AIS proxy is required for live requests");
+    }
     const headers = new Headers(init.headers);
     applyBrowserHeaders(headers);
-    const requestInit: AisFetchInit = { ...init, headers, redirect: "manual" };
+    const requestInit: AisFetchInit = {
+      ...init,
+      headers,
+      redirect: "manual",
+      signal: init.signal ?? AbortSignal.timeout(15_000),
+    };
     if (this.dispatcher) {
       requestInit.dispatcher = this.dispatcher;
     }
@@ -614,7 +634,11 @@ export function setMockAisTransport(transport: MockAisTransport | null): void {
 
 export function createAisTransport(): AisTransport {
   if (process.env.AIS_TRANSPORT_MODE === "live") {
-    return new HttpAisTransport();
+    const proxyUrl = process.env.AIS_PROXY_URL?.trim();
+    if (!proxyUrl) {
+      throw new AisTransientError("AIS proxy is required for live requests");
+    }
+    return new HttpAisTransport(undefined, proxyUrl);
   }
   return getMockAisTransport();
 }

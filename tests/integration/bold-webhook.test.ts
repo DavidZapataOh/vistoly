@@ -176,6 +176,32 @@ describe("Bold webhook", () => {
     expect(memory.captures).toEqual(["payment_succeeded"]);
   });
 
+  it("fulfills a paid order when a duplicate webhook arrives after a lost first attempt", async () => {
+    const memory = memoryStore(pendingOrder);
+    const event = signedEvent({
+      id: "evt-lost",
+      type: "SALE_APPROVED",
+      paymentId: "pay-lost",
+      amountTotal: 199000,
+      reference: "vis_abc",
+    });
+    await memory.store.insertEvent({
+      providerTxId: "pay-lost",
+      status: "SALE_APPROVED",
+      checksum: "evt-lost",
+    });
+
+    const result = await processBoldEvent({
+      rawBody: event.rawBody,
+      signatureHeader: event.signature,
+      webhookSecret: SECRET,
+      store: memory.store,
+    });
+
+    expect(result.body.duplicate).toBe(true);
+    expect(memory.order.status).toBe("pagado");
+  });
+
   it("rejects an invalid signature with 401 and writes nothing", async () => {
     const memory = memoryStore(pendingOrder);
     const event = signedEvent({

@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isKmsConfigured } from "@/lib/vault/keys";
 import { createSupabaseRewrapStore, rewrapTravelerDeks } from "@/lib/vault/rewrap";
+import { captureServerException } from "@/lib/observability/sentry";
 
 function authorized(request: Request): boolean {
   const secret = process.env.CRON_SECRET;
@@ -33,6 +34,7 @@ export async function GET(request: Request) {
     if (message.includes("Faltan NEXT_PUBLIC_SUPABASE") || message.includes("SERVICE_ROLE")) {
       return NextResponse.json({ status: "skipped", reason: "supabase_unconfigured" });
     }
+    await captureServerException(error, { route: "rewrap-deks" });
     return NextResponse.json({ error: "No se pudieron reenvolver las llaves" }, { status: 500 });
   }
 }

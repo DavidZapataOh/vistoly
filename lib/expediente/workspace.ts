@@ -34,7 +34,20 @@ export type ApplicationRecord = {
 const APPLICATION_SELECT =
   "id, traveler_id, group_id, schema_id, schema_version, answers_enc, ds160_enc, ds160_progress, axis_words, status, ceac_app_id_enc, last_activity_at, is_second_attempt, previous_application_id, interview_reported_at";
 
+let visaSchemaReady = false;
+
 export async function ensureVisaSchema(admin: AdminClient) {
+  if (visaSchemaReady) return;
+  const { data } = await admin
+    .from("visa_schemas")
+    .select("id")
+    .eq("id", US_B1B2_CO_SCHEMA.visa)
+    .eq("version", US_B1B2_CO_SCHEMA.version)
+    .maybeSingle();
+  if (data) {
+    visaSchemaReady = true;
+    return;
+  }
   await admin.from("visa_schemas").upsert(
     {
       id: US_B1B2_CO_SCHEMA.visa,
@@ -46,6 +59,7 @@ export async function ensureVisaSchema(admin: AdminClient) {
     },
     { onConflict: "id,version" },
   );
+  visaSchemaReady = true;
 }
 
 export async function ensureOwnerGroup(admin: AdminClient, userId: string) {
@@ -98,6 +112,8 @@ export async function resolveWorkspaceForUser(
     .limit(1)
     .maybeSingle();
   if (ownedGroup) {
+    const existing = await loadExistingOwnerWorkspace(admin, userId, ownedGroup.id);
+    if (existing) return existing;
     return ensureOwnerWorkspace(admin, userId, email);
   }
 
@@ -123,6 +139,31 @@ export async function resolveWorkspaceForUser(
   }
 
   return ensureOwnerWorkspace(admin, userId, email);
+}
+
+async function loadExistingOwnerWorkspace(
+  admin: AdminClient,
+  userId: string,
+  groupId: string,
+): Promise<{ groupId: string; traveler: TravelerRecord } | null> {
+  const traveler = await resolveOwnedTraveler(admin, userId);
+  if (!traveler) return null;
+  const { data: membership } = await admin
+    .from("group_members")
+    .select("traveler_id")
+    .eq("group_id", groupId)
+    .eq("traveler_id", traveler.id)
+    .maybeSingle();
+  if (!membership) return null;
+  const { data: application } = await admin
+    .from("applications")
+    .select("id")
+    .eq("traveler_id", traveler.id)
+    .eq("group_id", groupId)
+    .limit(1)
+    .maybeSingle();
+  if (!application) return null;
+  return { groupId, traveler };
 }
 
 export async function ensureOwnerWorkspace(
