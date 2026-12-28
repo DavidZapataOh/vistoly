@@ -3,7 +3,7 @@
 
 begin;
 set search_path = public, extensions, auth;
-select plan(18);
+select plan(17);
 
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at, is_anonymous)
 values
@@ -16,7 +16,8 @@ insert into public.profiles (id, email) values
   ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'owner@example.test'),
   ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'adult@example.test'),
   ('cccccccc-cccc-cccc-cccc-cccccccccccc', 'agency-a@example.test'),
-  ('dddddddd-dddd-dddd-dddd-dddddddddddd', 'agency-b@example.test');
+  ('dddddddd-dddd-dddd-dddd-dddddddddddd', 'agency-b@example.test')
+on conflict (id) do nothing;
 
 insert into public.visa_schemas (id, version, destination, origin_packs, cards_json, rules_json)
 values ('us-b1b2', '2026.12.1', 'US', array['co'], '[]'::jsonb, '[]'::jsonb)
@@ -86,9 +87,10 @@ select is(
   'group owner cannot read the adult companion application'
 );
 
-select is(
-  (select count(*)::int from public.vault_documents where traveler_id = 'b1111111-1111-1111-1111-111111111111'),
-  0,
+select throws_ok(
+  $$select count(*) from public.vault_documents where traveler_id = 'b1111111-1111-1111-1111-111111111111'$$,
+  '42501',
+  null,
   'group owner cannot read the adult companion vault documents'
 );
 
@@ -144,7 +146,7 @@ insert into public.group_members (group_id, traveler_id, role, is_minor, guardia
 select throws_ok(
   $$insert into public.group_members (group_id, traveler_id, role, is_minor, guardian_traveler_id)
     values ('a2222222-2222-2222-2222-222222222222', '01111111-1111-1111-1111-111111111111', 'acompanante', true, 'a1111111-1111-1111-1111-111111111111')$$,
-  'check_violation',
+  '23514',
   'a group admits at most 6 members',
   'seventh group member is rejected at the database constraint level'
 );
