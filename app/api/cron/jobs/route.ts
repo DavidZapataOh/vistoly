@@ -146,14 +146,17 @@ async function handle(request: Request) {
           admin,
           deadlineMs: deadlineMs - 2_000,
         });
-        if (kmsMaintenance.kms.status === "failed") {
-          await captureServerException(new Error("KMS self-check failed"), { route: "jobs", check: "kms" });
-        }
-      } catch (error) {
-        await captureServerException(error, { route: "jobs", check: "kms" });
+      } catch {
         kmsMaintenance = {
           kms: { status: "failed" },
-          rewrap: { status: "skipped", reason: "kms_check_failed" },
+          rewrap: {
+            status: "failed",
+            examined: 0,
+            rewrapped: 0,
+            skipped: 0,
+            failed: 0,
+            remaining: true,
+          },
         };
       }
     }

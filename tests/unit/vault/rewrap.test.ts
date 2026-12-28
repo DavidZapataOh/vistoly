@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { decryptWithDek, encryptWithDek, generateDek } from "@/lib/vault/crypto";
 import { createEnvKeyProvider } from "@/lib/vault/keys/env-provider";
 import { createKmsKeyProvider, type KmsClientLike } from "@/lib/vault/keys/kms-provider";
@@ -92,7 +92,7 @@ describe("rewrapTravelerDeks", () => {
       targetProvider: kms,
     });
 
-    expect(result).toEqual({ examined: 1, rewrapped: 1, skipped: 0, remaining: false });
+    expect(result).toEqual({ examined: 1, rewrapped: 1, skipped: 0, failed: 0, remaining: false });
     expect(JSON.stringify(cipher)).toBe(ciphertextBefore);
     expect(rows[0].dek_provider).toBe("kms");
     expect(rows[0].dek_version).toBe(2);
@@ -124,13 +124,12 @@ describe("rewrapTravelerDeks", () => {
       },
     });
 
-    await expect(
-      rewrapTravelerDeks(memoryStore(rows), {
-        resolveProvider: () => env,
-        targetProvider: failingKms,
-      }),
-    ).rejects.toThrow(/KMS/);
+    const result = await rewrapTravelerDeks(memoryStore(rows), {
+      resolveProvider: () => env,
+      targetProvider: failingKms,
+    });
 
+    expect(result).toEqual({ examined: 1, rewrapped: 0, skipped: 0, failed: 1, remaining: true });
     expect(rows[0].dek_provider).toBe("env");
     expect(rows[0].dek_wrapped).toBe(wrapped.wrapped);
     expect(rows[0].dek_version).toBe(1);
@@ -161,7 +160,7 @@ describe("rewrapTravelerDeks", () => {
       limit: 2,
     });
 
-    expect(result).toEqual({ examined: 2, rewrapped: 2, skipped: 0, remaining: true });
+    expect(result).toEqual({ examined: 2, rewrapped: 2, skipped: 0, failed: 0, remaining: true });
     expect(rows.filter((row) => row.dek_provider === "kms")).toHaveLength(2);
     expect(rows.filter((row) => row.dek_provider === "env")).toHaveLength(1);
   });
@@ -186,7 +185,7 @@ describe("rewrapTravelerDeks", () => {
       targetProvider: kms,
     });
 
-    expect(result).toEqual({ examined: 1, rewrapped: 0, skipped: 1, remaining: false });
+    expect(result).toEqual({ examined: 1, rewrapped: 0, skipped: 1, failed: 0, remaining: true });
     expect(rows[0].dek_provider).toBe("env");
     expect(rows[0].dek_wrapped).toBe(wrapped.wrapped);
   });
@@ -212,8 +211,103 @@ describe("rewrapTravelerDeks", () => {
     await rewrapTravelerDeks(store, options);
     const second = await rewrapTravelerDeks(store, options);
 
-    expect(second).toEqual({ examined: 0, rewrapped: 0, skipped: 0, remaining: false });
+    expect(second).toEqual({ examined: 0, rewrapped: 0, skipped: 0, failed: 0, remaining: false });
     expect(rows[0].dek_provider).toBe("kms");
     expect(process.env.VAULT_MASTER_KEY_ENV).toBe(master.toString("base64"));
+  });
+
+  it("continues after a traveler failure and later rotates past a persistently failing row", async () => {
+    const master = randomBytes(32);
+    process.env.VAULT_MASTER_KEY_ENV = master.toString("base64");
+    process.env.KMS_KEY_ID = "alias/vistoly";
+
+    const env = createEnvKeyProvider(master);
+    const kms = createKmsKeyProvider({ keyId: "alias/vistoly", client: memoryKms() });
+    const failingId = "f1111111-1111-1111-1111-111111111111";
+    const healthyId = "f2222222-2222-2222-2222-222222222222";
+    const failingWrapped = await env.wrapDek(generateDek());
+    const healthyWrapped = await env.wrapDek(generateDek());
+    const rows: TravelerDekRow[] = [
+      { id: failingId, dek_wrapped: "not-valid-env-wrap", dek_provider: "env", dek_version: 1 },
+      { id: healthyId, dek_wrapped: healthyWrapped.wrapped, dek_provider: "env", dek_version: 1 },
+    ];
+    const options = {
+      resolveProvider: (provider: TravelerDekRow["dek_provider"]) => (provider === "env" ? env : kms),
+      targetProvider: kms,
+      limit: 1,
+    };
+
+    const first = await rewrapTravelerDeks(memoryStore(rows), { ...options, nowMs: 0 });
+    expect(first).toEqual({ examined: 1, rewrapped: 0, skipped: 0, failed: 1, remaining: true });
+    expect(rows[1].dek_provider).toBe("env");
+
+    const second = await rewrapTravelerDeks(memoryStore(rows), { ...options, nowMs: 60_000 });
+    expect(second.rewrapped).toBe(1);
+    expect(rows[0].dek_wrapped).toBe("not-valid-env-wrap");
+    expect(rows[1].dek_provider).toBe("kms");
+    expect(failingWrapped.wrapped).toBeTruthy();
+  });
+
+  it("makes no KMS calls when no env-wrapped keys remain", async () => {
+    process.env.KMS_KEY_ID = "alias/vistoly";
+    const wrapDek = vi.fn();
+    const unwrapDek = vi.fn();
+    const result = await rewrapTravelerDeks(memoryStore([]), {
+      targetProvider: { id: "kms", wrapDek, unwrapDek },
+      resolveProvider: () => ({ id: "env", wrapDek, unwrapDek }),
+    });
+    expect(result).toEqual({ examined: 0, rewrapped: 0, skipped: 0, failed: 0, remaining: false });
+    expect(wrapDek).not.toHaveBeenCalled();
+    expect(unwrapDek).not.toHaveBeenCalled();
+  });
+
+  it("logs only status and counts when a rewrap happens or fails", async () => {
+    const master = randomBytes(32);
+    process.env.VAULT_MASTER_KEY_ENV = master.toString("base64");
+    process.env.KMS_KEY_ID = "alias/vistoly";
+    const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    const env = createEnvKeyProvider(master);
+    const kms = createKmsKeyProvider({ keyId: "alias/vistoly", client: memoryKms() });
+    const wrapped = await env.wrapDek(generateDek());
+    const rows: TravelerDekRow[] = [
+      {
+        id: "a1111111-1111-1111-1111-111111111111",
+        dek_wrapped: wrapped.wrapped,
+        dek_provider: "env",
+        dek_version: 1,
+      },
+    ];
+
+    await rewrapTravelerDeks(memoryStore(rows), {
+      resolveProvider: (provider) => (provider === "env" ? env : kms),
+      targetProvider: kms,
+    });
+
+    expect(info).toHaveBeenCalledOnce();
+    const line = String(info.mock.calls[0]?.[0] ?? "");
+    expect(JSON.parse(line)).toEqual({
+      source: "vistoly-observability",
+      kind: "kms_rewrap",
+      status: "ok",
+      examined: 1,
+      rewrapped: 1,
+      skipped: 0,
+      failed: 0,
+      remaining: false,
+    });
+    expect(line).not.toMatch(/a1111111|dek_wrapped|VAULT_MASTER|PASAPORTE/i);
+
+    info.mockClear();
+    await rewrapTravelerDeks(memoryStore([]), {
+      targetProvider: kms,
+      resolveProvider: () => env,
+    });
+    expect(info).not.toHaveBeenCalled();
+    expect(error).not.toHaveBeenCalled();
+
+    info.mockRestore();
+    error.mockRestore();
   });
 });

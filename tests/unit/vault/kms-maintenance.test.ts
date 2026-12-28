@@ -27,38 +27,43 @@ describe("scheduled KMS maintenance", () => {
     });
   });
 
-  it("reports a successful self-check and bounded rewrap without key material", async () => {
+  it("rewraps remaining env keys without a synthetic KMS self-check", async () => {
     process.env.KMS_KEY_ID = "alias/vistoly";
-    const rewrap = vi.fn(async () => ({ examined: 3, rewrapped: 3, skipped: 0, remaining: false }));
+    const rewrap = vi.fn(async () => ({
+      examined: 3,
+      rewrapped: 3,
+      skipped: 0,
+      failed: 0,
+      remaining: false,
+    }));
 
-    const result = await runScheduledKmsMaintenance({
-      store,
-      verify: async () => ({ ok: true }),
-      rewrap,
-    });
+    const result = await runScheduledKmsMaintenance({ store, rewrap });
 
     expect(result).toEqual({
       kms: { status: "ok" },
-      rewrap: { status: "ok", examined: 3, rewrapped: 3, skipped: 0, remaining: false },
+      rewrap: { status: "ok", examined: 3, rewrapped: 3, skipped: 0, failed: 0, remaining: false },
     });
     expect(JSON.stringify(result)).not.toMatch(/dek_wrapped|VAULT_MASTER|plaintext|travelerId/i);
     expect(rewrap).toHaveBeenCalledOnce();
   });
 
-  it("does not rewrap when the KMS self-check fails", async () => {
+  it("does not call KMS when no env-wrapped keys remain", async () => {
     process.env.KMS_KEY_ID = "alias/vistoly";
-    const rewrap = vi.fn(async () => ({ examined: 1, rewrapped: 1, skipped: 0, remaining: false }));
+    const wrapDek = vi.fn();
+    const unwrapDek = vi.fn();
+    const { rewrapTravelerDeks } = await import("@/lib/vault/rewrap");
 
-    await expect(
-      runScheduledKmsMaintenance({
-        store,
-        verify: async () => ({ ok: false }),
-        rewrap,
-      }),
-    ).resolves.toEqual({
-      kms: { status: "failed" },
-      rewrap: { status: "skipped", reason: "kms_check_failed" },
+    const result = await runScheduledKmsMaintenance({
+      store,
+      rewrap: (nextStore) =>
+        rewrapTravelerDeks(nextStore, {
+          targetProvider: { id: "kms", wrapDek, unwrapDek },
+          resolveProvider: () => ({ id: "env", wrapDek, unwrapDek }),
+        }),
     });
-    expect(rewrap).not.toHaveBeenCalled();
+
+    expect(result.rewrap).toMatchObject({ examined: 0, rewrapped: 0, failed: 0, remaining: false });
+    expect(wrapDek).not.toHaveBeenCalled();
+    expect(unwrapDek).not.toHaveBeenCalled();
   });
 });

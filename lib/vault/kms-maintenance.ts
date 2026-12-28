@@ -1,9 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/db/types";
 import { isKmsConfigured } from "@/lib/vault/keys";
-import { verifyKmsRoundTrip } from "@/lib/vault/kms-self-check";
 import {
   createSupabaseRewrapStore,
+  logRewrapResult,
   rewrapTravelerDeks,
   type RewrapResult,
   type RewrapStore,
@@ -14,17 +14,22 @@ type AdminClient = SupabaseClient<Database>;
 export type KmsCheckStatus = "ok" | "failed" | "skipped";
 
 export interface KmsMaintenanceResult {
-  kms: { status: KmsCheckStatus; reason?: "kms_not_configured" };
+  kms: { status: KmsCheckStatus; reason?: "kms_not_configured" | "deadline" };
   rewrap:
-    | (RewrapResult & { status: "ok" })
-    | { status: "skipped"; reason: "kms_not_configured" | "kms_check_failed" | "deadline" };
+    | (RewrapResult & { status: "ok" | "partial" | "failed" })
+    | { status: "skipped"; reason: "kms_not_configured" | "deadline" };
+}
+
+function rewrapStatus(result: RewrapResult): "ok" | "partial" | "failed" {
+  if (result.failed > 0 && result.rewrapped === 0) return "failed";
+  if (result.failed > 0) return "partial";
+  return "ok";
 }
 
 export async function runScheduledKmsMaintenance(options: {
   admin?: AdminClient;
   store?: RewrapStore;
   deadlineMs?: number;
-  verify?: () => Promise<{ ok: boolean }>;
   rewrap?: (store: RewrapStore) => Promise<RewrapResult>;
 }): Promise<KmsMaintenanceResult> {
   if (!isKmsConfigured()) {
@@ -34,18 +39,9 @@ export async function runScheduledKmsMaintenance(options: {
     };
   }
 
-  const verify = options.verify ?? verifyKmsRoundTrip;
-  const check = await verify();
-  if (!check.ok) {
-    return {
-      kms: { status: "failed" },
-      rewrap: { status: "skipped", reason: "kms_check_failed" },
-    };
-  }
-
   if (options.deadlineMs !== undefined && Date.now() >= options.deadlineMs) {
     return {
-      kms: { status: "ok" },
+      kms: { status: "skipped", reason: "deadline" },
       rewrap: { status: "skipped", reason: "deadline" },
     };
   }
@@ -55,10 +51,26 @@ export async function runScheduledKmsMaintenance(options: {
     throw new Error("KMS rewrap requires a traveler store");
   }
 
-  const rewrap = options.rewrap ?? ((nextStore: RewrapStore) => rewrapTravelerDeks(nextStore));
-  const result = await rewrap(store);
-  return {
-    kms: { status: "ok" },
-    rewrap: { status: "ok", ...result },
-  };
+  try {
+    const rewrap = options.rewrap ?? ((nextStore: RewrapStore) => rewrapTravelerDeks(nextStore));
+    const result = await rewrap(store);
+    const status = rewrapStatus(result);
+    return {
+      kms: { status: status === "ok" ? "ok" : "failed" },
+      rewrap: { status, ...result },
+    };
+  } catch {
+    logRewrapResult({ status: "failed" });
+    return {
+      kms: { status: "failed" },
+      rewrap: {
+        status: "failed",
+        examined: 0,
+        rewrapped: 0,
+        skipped: 0,
+        failed: 0,
+        remaining: true,
+      },
+    };
+  }
 }

@@ -22,7 +22,7 @@ Sentry's production project contained only the setup activation event. Most rout
 - Keep Siteverify fail-closed. Require `success`, action `checkout`, and an allowlisted hostname.
 - Keep the production hostname allowlist aligned with the Cloudflare widget domains: `vistoly.com`, `www.vistoly.com`, and `vistoly.vercel.app`.
 - Report handled route failures and unhandled Next.js request errors to Sentry after PII scrubbing, including stack frames.
-- After payment-critical work, the authenticated `/api/cron/jobs` schedule runs a KMS wrap/unwrap self-check and rewraps remaining `dek_provider='env'` traveler keys in batches of 10. Compare-and-swap updates skip concurrent writers. `VAULT_MASTER_KEY_ENV` stays in place so any remaining env-wrapped keys remain readable. The jobs response reports only `kms.status` and rewrap counts.
+- After payment-critical work, the authenticated `/api/cron/jobs` schedule rewraps remaining active `dek_provider='env'` traveler keys in batches of 10. Each rewrap verifies a KMS round trip. There is no recurring synthetic KMS check, so maintenance makes no KMS calls once no env-wrapped keys remain. Failures stay isolated to one traveler, and the scan rotates every minute so a persistently failing row cannot starve later rows. Compare-and-swap updates skip concurrent writers and deleted travelers. `VAULT_MASTER_KEY_ENV` stays in place. When a rewrap happens or fails, the job writes a scrubbed log with only status and counts.
 
 ## UI references
 
