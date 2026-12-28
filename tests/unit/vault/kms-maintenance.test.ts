@@ -11,6 +11,9 @@ describe("scheduled KMS maintenance", () => {
   });
 
   const store: RewrapStore = {
+    async countTravelers() {
+      return 0;
+    },
     async listTravelers() {
       return [];
     },

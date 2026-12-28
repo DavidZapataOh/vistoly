@@ -11,6 +11,7 @@ import { claimJobs, completeJob } from "@/lib/jobs/queue";
 import { fulfillUnfulfilledPaidOrders } from "@/lib/payments/fulfill";
 import { loadtestNow } from "@/lib/loadtest-clock";
 import { runScheduledKmsMaintenance } from "@/lib/vault/kms-maintenance";
+import { reportRewrapFailure } from "@/lib/vault/rewrap";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -147,6 +148,7 @@ async function handle(request: Request) {
           deadlineMs: deadlineMs - 2_000,
         });
       } catch {
+        await reportRewrapFailure("maintenance", { route: "jobs" });
         kmsMaintenance = {
           kms: { status: "failed" },
           rewrap: {

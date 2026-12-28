@@ -2,6 +2,8 @@ export type DekProviderId = "env" | "kms";
 
 export interface KeyContext {
   travelerId: string;
+  timeoutMs?: number;
+  abortSignal?: AbortSignal;
 }
 
 export interface WrappedDek {

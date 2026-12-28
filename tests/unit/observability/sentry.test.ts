@@ -49,4 +49,12 @@ describe("Sentry reporter", () => {
     expect(serialized).toContain("app/api/checkout/route.ts");
     expect(serialized).toContain('"route":"checkout"');
   });
+
+  it("includes a stable fingerprint when one is provided", () => {
+    const event = buildSentryEvent(new Error("KMS rewrap traveler failed"), {
+      route: "jobs",
+      fingerprint: "kms-rewrap-traveler",
+    });
+    expect(event.fingerprint).toEqual(["kms-rewrap-traveler"]);
+  });
 });

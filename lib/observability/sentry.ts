@@ -90,6 +90,7 @@ export function buildSentryEvent(error: unknown, extra?: Record<string, unknown>
     tags: scrubObject({
       route: typeof extra?.route === "string" ? extra.route : undefined,
     }),
+    fingerprint: typeof extra?.fingerprint === "string" ? [extra.fingerprint] : undefined,
   };
 }
 

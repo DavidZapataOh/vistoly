@@ -3,7 +3,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { decryptWithDek, encryptWithDek, generateDek } from "@/lib/vault/crypto";
 import { createEnvKeyProvider } from "@/lib/vault/keys/env-provider";
 import { createKmsKeyProvider, type KmsClientLike } from "@/lib/vault/keys/kms-provider";
-import { rewrapTravelerDeks, type RewrapStore, type TravelerDekRow } from "@/lib/vault/rewrap";
+import {
+  rewrapTravelerDeks,
+  resetRewrapFailureReports,
+  type RewrapStore,
+  type TravelerDekRow,
+} from "@/lib/vault/rewrap";
 
 function memoryKms(): KmsClientLike {
   const store = new Map<string, { dek: Buffer; travelerId: string }>();
@@ -34,11 +39,14 @@ function memoryKms(): KmsClientLike {
 }
 
 function memoryStore(rows: TravelerDekRow[]): RewrapStore {
+  const pending = () => rows.filter((row) => row.dek_provider === "env" && row.dek_wrapped);
   return {
-    async listTravelers(limit = rows.length) {
-      return rows
-        .filter((row) => row.dek_provider === "env" && row.dek_wrapped)
-        .slice(0, limit)
+    async countTravelers() {
+      return pending().length;
+    },
+    async listTravelers(limit = rows.length, offset = 0) {
+      return pending()
+        .slice(offset, offset + limit)
         .map((row) => ({ ...row }));
     },
     async updateWrappedDek(input) {
@@ -63,6 +71,7 @@ describe("rewrapTravelerDeks", () => {
     else process.env.VAULT_MASTER_KEY_ENV = originalKey;
     if (originalKms === undefined) delete process.env.KMS_KEY_ID;
     else process.env.KMS_KEY_ID = originalKms;
+    resetRewrapFailureReports();
   });
 
   it("rewraps env DEKs to mocked KMS and keeps pre-migration ciphertext readable", async () => {
@@ -309,5 +318,158 @@ describe("rewrapTravelerDeks", () => {
 
     info.mockRestore();
     error.mockRestore();
+  });
+
+  it("advances the scan past the first 50 failing env rows", async () => {
+    const master = randomBytes(32);
+    process.env.VAULT_MASTER_KEY_ENV = master.toString("base64");
+    process.env.KMS_KEY_ID = "alias/vistoly";
+
+    const env = createEnvKeyProvider(master);
+    const kms = createKmsKeyProvider({ keyId: "alias/vistoly", client: memoryKms() });
+    const healthyWrapped = await env.wrapDek(generateDek());
+    const rows: TravelerDekRow[] = [];
+    for (let index = 0; index < 50; index += 1) {
+      rows.push({
+        id: `a${String(index).padStart(3, "0")}`,
+        dek_wrapped: "not-valid-env-wrap",
+        dek_provider: "env",
+        dek_version: 1,
+      });
+    }
+    rows.push({
+      id: "z-healthy",
+      dek_wrapped: healthyWrapped.wrapped,
+      dek_provider: "env",
+      dek_version: 1,
+    });
+
+    const first = await rewrapTravelerDeks(memoryStore(rows), {
+      resolveProvider: (provider) => (provider === "env" ? env : kms),
+      targetProvider: kms,
+      nowMs: 0,
+    });
+    expect(first.rewrapped).toBe(0);
+    expect(rows[50].dek_provider).toBe("env");
+
+    const later = await rewrapTravelerDeks(memoryStore(rows), {
+      resolveProvider: (provider) => (provider === "env" ? env : kms),
+      targetProvider: kms,
+      nowMs: 5 * 60_000,
+    });
+    expect(later.rewrapped).toBe(1);
+    expect(rows[50].dek_provider).toBe("kms");
+  });
+
+  it("stops between travelers when the maintenance deadline is reached", async () => {
+    const master = randomBytes(32);
+    process.env.VAULT_MASTER_KEY_ENV = master.toString("base64");
+    process.env.KMS_KEY_ID = "alias/vistoly";
+
+    const env = createEnvKeyProvider(master);
+    const kms = createKmsKeyProvider({ keyId: "alias/vistoly", client: memoryKms() });
+    const rows: TravelerDekRow[] = [];
+    for (const suffix of ["1", "2"]) {
+      const wrapped = await env.wrapDek(generateDek());
+      rows.push({
+        id: `d1111111-1111-1111-1111-11111111111${suffix}`,
+        dek_wrapped: wrapped.wrapped,
+        dek_provider: "env",
+        dek_version: 1,
+      });
+    }
+
+    const slowKms = {
+      id: "kms" as const,
+      async wrapDek(dek: Buffer, context?: { travelerId: string }) {
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        return kms.wrapDek(dek, context);
+      },
+      unwrapDek: kms.unwrapDek.bind(kms),
+    };
+
+    const result = await rewrapTravelerDeks(memoryStore(rows), {
+      resolveProvider: (provider) => (provider === "env" ? env : slowKms),
+      targetProvider: slowKms,
+      deadlineMs: Date.now() + 20,
+    });
+
+    expect(result.examined).toBeLessThan(2);
+    expect(result.remaining).toBe(true);
+    expect(rows.filter((row) => row.dek_provider === "kms").length).toBeLessThan(2);
+  });
+
+  it("stops after consecutive KMS outage errors", async () => {
+    const master = randomBytes(32);
+    process.env.VAULT_MASTER_KEY_ENV = master.toString("base64");
+    process.env.KMS_KEY_ID = "alias/vistoly";
+
+    const env = createEnvKeyProvider(master);
+    const failingKms = createKmsKeyProvider({
+      keyId: "alias/vistoly",
+      client: {
+        async send() {
+          throw new Error("KMS unavailable");
+        },
+      },
+    });
+    const rows: TravelerDekRow[] = [];
+    for (const suffix of ["1", "2", "3"]) {
+      const wrapped = await env.wrapDek(generateDek());
+      rows.push({
+        id: `e1111111-1111-1111-1111-11111111111${suffix}`,
+        dek_wrapped: wrapped.wrapped,
+        dek_provider: "env",
+        dek_version: 1,
+      });
+    }
+
+    const result = await rewrapTravelerDeks(memoryStore(rows), {
+      resolveProvider: () => env,
+      targetProvider: failingKms,
+    });
+
+    expect(result.examined).toBe(2);
+    expect(result.failed).toBe(2);
+    expect(result.remaining).toBe(true);
+    expect(rows.every((row) => row.dek_provider === "env")).toBe(true);
+  });
+
+  it("reports the first rewrap failure to Sentry and then at most hourly", async () => {
+    const master = randomBytes(32);
+    process.env.VAULT_MASTER_KEY_ENV = master.toString("base64");
+    process.env.KMS_KEY_ID = "alias/vistoly";
+    const sentry = await import("@/lib/observability/sentry");
+    const capture = vi.spyOn(sentry, "captureServerException").mockResolvedValue(undefined);
+
+    const travelerId = "b1111111-1111-1111-1111-111111111111";
+    const env = createEnvKeyProvider(master);
+    const wrapped = await env.wrapDek(generateDek());
+    const rows: TravelerDekRow[] = [
+      { id: travelerId, dek_wrapped: wrapped.wrapped, dek_provider: "env", dek_version: 1 },
+    ];
+    const failingKms = createKmsKeyProvider({
+      keyId: "alias/vistoly",
+      client: {
+        async send() {
+          throw new Error("KMS unavailable");
+        },
+      },
+    });
+
+    await rewrapTravelerDeks(memoryStore(rows), {
+      resolveProvider: () => env,
+      targetProvider: failingKms,
+    });
+    await rewrapTravelerDeks(memoryStore(rows), {
+      resolveProvider: () => env,
+      targetProvider: failingKms,
+    });
+
+    expect(capture).toHaveBeenCalledOnce();
+    const extra = capture.mock.calls[0]?.[1] as Record<string, unknown>;
+    expect(extra.fingerprint).toBe("kms-rewrap-traveler");
+    expect(JSON.stringify(extra)).not.toContain(travelerId);
+    capture.mockRestore();
   });
 });

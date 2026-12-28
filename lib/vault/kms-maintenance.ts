@@ -4,7 +4,9 @@ import { isKmsConfigured } from "@/lib/vault/keys";
 import {
   createSupabaseRewrapStore,
   logRewrapResult,
+  reportRewrapFailure,
   rewrapTravelerDeks,
+  REWRAP_MAINTENANCE_BUDGET_MS,
   type RewrapResult,
   type RewrapStore,
 } from "@/lib/vault/rewrap";
@@ -51,8 +53,15 @@ export async function runScheduledKmsMaintenance(options: {
     throw new Error("KMS rewrap requires a traveler store");
   }
 
+  const deadlineMs = Math.min(
+    options.deadlineMs ?? Number.POSITIVE_INFINITY,
+    Date.now() + REWRAP_MAINTENANCE_BUDGET_MS,
+  );
+
   try {
-    const rewrap = options.rewrap ?? ((nextStore: RewrapStore) => rewrapTravelerDeks(nextStore));
+    const rewrap =
+      options.rewrap ??
+      ((nextStore: RewrapStore) => rewrapTravelerDeks(nextStore, { deadlineMs, route: "jobs" }));
     const result = await rewrap(store);
     const status = rewrapStatus(result);
     return {
@@ -61,6 +70,7 @@ export async function runScheduledKmsMaintenance(options: {
     };
   } catch {
     logRewrapResult({ status: "failed" });
+    await reportRewrapFailure("maintenance", { route: "jobs" });
     return {
       kms: { status: "failed" },
       rewrap: {
