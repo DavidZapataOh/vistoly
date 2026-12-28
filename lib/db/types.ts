@@ -948,6 +948,14 @@ export interface Database {
         Args: { p_key: string; p_limit: number; p_window_seconds: number; p_now?: string };
         Returns: boolean;
       };
+      try_acquire_drain_lease: {
+        Args: { p_worker: string; p_lease_seconds: number; p_now?: string };
+        Returns: boolean;
+      };
+      release_drain_lease: {
+        Args: { p_worker: string };
+        Returns: undefined;
+      };
       transition_application_status: {
         Args: { p_application_id: string; p_from: string; p_to: string };
         Returns: {

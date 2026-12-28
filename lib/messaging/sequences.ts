@@ -1,7 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/lib/db/types";
 import { fiscalYearInBogota, canContact, nextSendSlot, type MessageCategory, type RecentMessage } from "./schedule";
-import { sendResendEmail } from "./resend";
 import { drainQueuedMessages } from "./drain";
 import { summarizeYearlyRevenue } from "@/lib/payments/revenue";
 import { fetchAllPages } from "@/lib/db/pagination";
@@ -257,38 +256,16 @@ export async function runFollowUpSequences(admin: AdminClient, now: Date = new D
         continue;
       }
 
-      const result = await sendResendEmail({
-        to: profile.email,
-        subject: sequence.subject,
-        text: sequence.text,
-      });
-      if (!result.sent) {
-        inserts.push({
-          user_id: profile.id,
-          channel: "email",
-          category: sequence.category,
-          template_key: sequence.templateKey,
-          status: result.reason === "provider_not_configured" ? "skipped" : "failed",
-          scheduled_for: null,
-          sent_at: null,
-        });
-        skipped += 1;
-        continue;
-      }
-
-      const sentAt = now.toISOString();
       inserts.push({
         user_id: profile.id,
         channel: "email",
         category: sequence.category,
         template_key: sequence.templateKey,
-        status: "sent",
-        scheduled_for: null,
-        sent_at: sentAt,
+        status: "queued",
+        scheduled_for: now.toISOString(),
+        sent_at: null,
       });
-      recent.push({ category: sequence.category, channel: "email", sentAt });
       seenTemplates.add(sequence.templateKey);
-      sent += 1;
     }
   }
 
@@ -298,8 +275,24 @@ export async function runFollowUpSequences(admin: AdminClient, now: Date = new D
     if (error) throw new Error(error.message);
   }
 
+  const drainedAfter = await drainQueuedMessages(admin, now, { deadlineMs: Date.now() + 60_000 });
+  sent += drainedAfter.sent;
+  skipped += drainedAfter.skipped;
+
   const alert = await maybeEmitVatAlert(admin, now);
-  return { evaluated, sent, skipped, drained, vatAlert: alert };
+  return {
+    evaluated,
+    sent,
+    skipped,
+    drained: {
+      examined: drained.examined + drainedAfter.examined,
+      sent: drained.sent + drainedAfter.sent,
+      skipped: drained.skipped + drainedAfter.skipped,
+      deferred: drained.deferred + drainedAfter.deferred,
+      batches: drained.batches + drainedAfter.batches,
+    },
+    vatAlert: alert,
+  };
 }
 
 async function maybeEmitVatAlert(admin: AdminClient, now: Date) {

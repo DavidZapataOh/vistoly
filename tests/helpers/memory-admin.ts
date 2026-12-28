@@ -518,6 +518,12 @@ export function createMemoryAdmin(seed?: {
     if (fn === "consume_rate_limit") {
       return { data: true, error: null };
     }
+    if (fn === "try_acquire_drain_lease") {
+      return { data: true, error: null };
+    }
+    if (fn === "release_drain_lease") {
+      return { data: null, error: null };
+    }
     if (fn === "radar_fleet_counts") {
       const rows = tables.radar_subscriptions ?? [];
       return {

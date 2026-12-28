@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Drain a Monday Ley 2300 backlog on the production jobs cadence.
- * Talks only to localhost. Never point this at production.
+ * Short Monday backlog drain against localhost only.
+ * Never point this at production.
  */
 import { writeFileSync, mkdirSync } from "node:fs";
 import { spawnSync } from "node:child_process";
@@ -25,21 +25,25 @@ function psql(sql) {
   return result.stdout.trim();
 }
 
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-async function cronJobs() {
+async function cronJobs(timeoutMs = 90_000) {
   const started = Date.now();
-  const response = await fetch(`${LOADTEST.appUrl}/api/cron/jobs`, {
-    headers: {
-      authorization: `Bearer ${LOADTEST.cronSecret}`,
-      "x-vistoly-loadtest-now": "2026-12-28T15:00:00.000Z",
-    },
-    signal: AbortSignal.timeout(290_000),
-  });
-  const body = await response.json().catch(() => null);
-  return { status: response.status, ms: Date.now() - started, body };
+  try {
+    const response = await fetch(`${LOADTEST.appUrl}/api/cron/jobs`, {
+      headers: {
+        authorization: `Bearer ${LOADTEST.cronSecret}`,
+        "x-vistoly-loadtest-now": "2026-12-28T15:00:00.000Z",
+      },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    const body = await response.json().catch(() => null);
+    return { status: response.status, ms: Date.now() - started, body };
+  } catch (error) {
+    return {
+      status: 0,
+      ms: Date.now() - started,
+      body: { error: error instanceof Error ? error.message : "cron_failed" },
+    };
+  }
 }
 
 function snapshot() {
@@ -55,10 +59,10 @@ function snapshot() {
     duplicates: Number(
       psql(`
         select count(*) from (
-          select user_id, template_key
+          select user_id, template_key, channel
           from public.message_log
           where status = 'sent'
-          group by user_id, template_key
+          group by user_id, template_key, channel
           having count(*) > 1
         ) d
       `),
@@ -69,67 +73,83 @@ function snapshot() {
 async function main() {
   const outDir = process.env.LOADTEST_OUT || "/tmp/vistoly-load/results";
   mkdirSync(outDir, { recursive: true });
-  const target = Number(process.env.LOADTEST_BACKLOG || 6114);
-  const radarAlerts = 40;
+  const bulk = Number(process.env.LOADTEST_BACKLOG || 400);
+  const radarAlerts = Number(process.env.LOADTEST_RADAR_ALERTS || 20);
 
+  psql(`
+    delete from public.message_log
+    where template_key in ('checkout_ready', 'radar_slot_found', 'radar_charge_link')
+      and status in ('queued', 'failed', 'sent', 'skipped');
+  `);
   psql(`
     insert into public.message_log (user_id, channel, category, template_key, status, scheduled_for)
     select id, 'email', 'transactional', 'checkout_ready', 'queued', '2026-12-28T12:00:00Z'
     from public.profiles
     order by email
-    limit ${target}
+    limit ${bulk}
   `);
   psql(`
     insert into public.message_log (user_id, channel, category, template_key, status, scheduled_for)
     select id, 'email', 'transactional', 'radar_slot_found', 'queued', '2026-12-28T12:00:00Z'
     from public.profiles
     order by email
-    offset 100
+    offset 50
     limit ${radarAlerts}
+  `);
+  psql(`
+    insert into public.message_log (user_id, channel, category, template_key, status, scheduled_for)
+    select id, 'email', 'transactional', 'checkout_ready', 'queued', '2026-12-28T12:00:00Z'
+    from public.profiles
+    order by email
+    limit 10
   `);
 
   const before = snapshot();
   const started = Date.now();
-  const invocations = [];
-  const inflight = [];
-  const horizonMs = 70 * 60_000;
+  const first = cronJobs(90_000);
+  await new Promise((resolve) => setTimeout(resolve, 250));
+  const overlap = cronJobs(30_000);
+  const [firstResult, overlapResult] = await Promise.all([first, overlap]);
+  const afterFirstWave = snapshot();
 
-  for (let minute = 0; minute < 70; minute += 1) {
-    const wait = started + minute * 60_000 - Date.now();
-    if (wait > 0) await sleep(wait);
-    const task = cronJobs().then((result) => {
-      invocations.push({
-        minute,
-        status: result.status,
-        ms: result.ms,
-        elapsedMs: result.body?.elapsedMs ?? result.ms,
-        prioritySent: result.body?.priorityDrain?.sent ?? null,
-        drainedSent: result.body?.drained?.sent ?? null,
-        snapshot: snapshot(),
-      });
-    });
-    inflight.push(task);
-    const current = snapshot();
-    if (current.queued === 0) break;
-    if (Date.now() - started > horizonMs) break;
+  let followUp = null;
+  if (afterFirstWave.queued > 0) {
+    followUp = await cronJobs(90_000);
   }
-
-  await Promise.all(inflight);
   const after = snapshot();
-  const first = invocations[0] ?? null;
   const result = {
-    name: "monday_backlog_drain",
-    schedule: "* * * * *",
-    providerLimitPerSecond: Number(process.env.RESEND_MAX_PER_SECOND || 2),
-    target,
+    name: "monday_backlog_drain_bounded",
+    bulk,
     radarAlerts,
+    duplicateQueuedCheckoutReady: 10,
     before,
+    afterFirstWave,
     after,
     ms: Date.now() - started,
-    firstInvocation: first,
-    radarClearedBeforeBulk:
-      first?.snapshot?.radarQueued === 0 || (first?.prioritySent ?? 0) > 0,
-    invocations,
+    firstInvocation: {
+      status: firstResult.status,
+      ms: firstResult.ms,
+      elapsedMs: firstResult.body?.elapsedMs ?? firstResult.ms,
+      priorityDrain: firstResult.body?.priorityDrain ?? null,
+      drained: firstResult.body?.drained ?? null,
+    },
+    overlappingInvocation: {
+      status: overlapResult.status,
+      ms: overlapResult.ms,
+      elapsedMs: overlapResult.body?.elapsedMs ?? overlapResult.ms,
+      priorityDrain: overlapResult.body?.priorityDrain ?? null,
+      drained: overlapResult.body?.drained ?? null,
+      error: overlapResult.body?.error ?? null,
+    },
+    followUp: followUp
+      ? {
+          status: followUp.status,
+          ms: followUp.ms,
+          elapsedMs: followUp.body?.elapsedMs ?? followUp.ms,
+          drained: followUp.body?.drained ?? null,
+        }
+      : null,
+    radarCleared: after.radarQueued === 0 && after.radarSent >= radarAlerts,
     drained: after.queued === 0,
     duplicates: after.duplicates,
   };

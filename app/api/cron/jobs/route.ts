@@ -113,9 +113,12 @@ async function handle(request: Request) {
       }
     }
 
-    const drained = await drainQueuedMessages(admin, now, {
-      deadlineMs: deadlineMs - 12_000,
-    });
+    const drained =
+      Date.now() < deadlineMs - 12_000
+        ? await drainQueuedMessages(admin, now, {
+            deadlineMs: deadlineMs - 12_000,
+          })
+        : { examined: 0, sent: 0, skipped: 0, deferred: 0, batches: 0, busy: true };
 
     const fulfilled =
       Date.now() < deadlineMs - 8_000

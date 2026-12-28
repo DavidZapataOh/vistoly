@@ -85,7 +85,8 @@ async function main() {
   const startedAt = new Date().toISOString();
   const before = snapshot();
   const fleetStarted = Date.now();
-  const horizonMs = 20 * 60_000;
+  const horizonMinutes = Number(process.env.LOADTEST_RADAR_HORIZON_MIN || 8);
+  const horizonMs = horizonMinutes * 60_000;
   const invocations = [];
   const inflight = [];
 
@@ -107,14 +108,14 @@ async function main() {
     inflight.push(task);
   };
 
-  for (let minute = 0; minute <= 20; minute += 1) {
+  for (let minute = 0; minute <= horizonMinutes; minute += 1) {
     const wait = fleetStarted + minute * 60_000 - Date.now();
     if (wait > 0) await sleep(wait);
     if (minute % 5 === 0) fire("/api/cron/ais-radar", minute);
     fire("/api/cron/jobs", minute);
     const current = snapshot();
     if (current.due === 0 && current.checked >= current.total) break;
-    if (Date.now() - fleetStarted >= horizonMs && minute >= 20) break;
+    if (Date.now() - fleetStarted >= horizonMs && minute >= horizonMinutes) break;
   }
 
   await Promise.all(inflight);
@@ -147,6 +148,8 @@ async function main() {
       invocations: invocations.length,
       after: afterFleet,
       allChecked: afterFleet.checked >= afterFleet.total && afterFleet.due === 0,
+      horizonMinutes,
+      withinHorizon: fleetMs <= horizonMs + 30_000 && afterFleet.checked >= afterFleet.total && afterFleet.due === 0,
       withinTwentyMinutes: fleetMs <= 20 * 60_000 + 30_000 && afterFleet.checked >= afterFleet.total && afterFleet.due === 0,
     },
     invocations,
