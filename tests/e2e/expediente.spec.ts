@@ -79,6 +79,38 @@ test("consul helper is a disclosure with a large tap target", async ({ page }) =
   await expect(page.locator("details.vk-disclosure[open] .vk-disclosure-panel")).toBeVisible();
 });
 
+test("continuar rejects a future birth date, a bad passport, and a bad email", async ({ page }) => {
+  await page.goto("/expediente/pasaporte-personal?pregunta=birthDate");
+  await expect(page.getByRole("heading", { name: "Fecha de nacimiento" })).toBeVisible();
+  await expect(page.locator("#birthDate")).toBeVisible();
+  await expect
+    .poll(async () => {
+      await page.locator("#birthDate").evaluate((element) => {
+        const input = element as HTMLInputElement;
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+        setter?.call(input, "2099-01-01");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      await page.getByRole("button", { name: "Continuar" }).click();
+      return page.locator("#birthDate-error").innerText().catch(() => "");
+    })
+    .toContain("futura");
+
+  await page.goto("/expediente/pasaporte-personal?pregunta=passportNumber");
+  await expect(page.getByLabel("Número de pasaporte")).toBeVisible();
+  await page.getByLabel("Número de pasaporte").fill("AB-12");
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await expect(page.locator("#passportNumber-error")).toContainText("pasaporte");
+
+  await page.goto("/expediente/direccion-contacto?pregunta=email");
+  await expect(page.getByLabel(/correo/i)).toBeVisible();
+  await expect(page.getByLabel(/correo/i)).toHaveAttribute("type", "email");
+  await page.getByLabel(/correo/i).fill("ana");
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await expect(page.locator("#email-error")).toContainText("correo");
+});
+
 test("continuar stays on an empty required field and does not mark progress complete", async ({ page }) => {
   await page.goto("/expediente/pasaporte-personal");
   await expect(page.getByRole("heading", { name: "Apellidos" })).toBeVisible();
@@ -198,9 +230,11 @@ test("grupo shows the three-person AE1 price with the consular fee apart", async
   await expect(page.locator(".ex-price-line.total .amt")).toHaveText("COP 497.000");
   await expect(page.getByText("USD 185 × 3")).toBeVisible();
   await expect(page.locator(".ex-price-line").filter({ hasText: "Titular" })).toContainText("COP 199.000");
-  await expect(page.getByText("Acompañante adicional")).toBeVisible();
-  await expect(page.locator(".ex-price-line").filter({ hasText: "Acompañante adicional" })).toContainText("COP 149.000");
   await expect(page.getByText("2 acompañantes")).toBeVisible();
+  await expect(page.getByText("COP 199.000 + 2 × COP 149.000")).toBeVisible();
+  await expect(page.locator(".ex-price-line").filter({ hasText: "2 acompañantes" })).toContainText("COP 298.000");
+  await expect(page.getByText("Radar de citas · opcional")).toBeVisible();
+  await expect(page.locator(".ex-price-line.total")).not.toContainText("100.000");
   await page.getByRole("button", { name: /Agregar menor a mi cargo/ }).click();
   await expect(page.getByRole("checkbox")).not.toBeChecked();
   await expect(page.locator(".ex-member").filter({ hasText: "Hijo menor" }).getByRole("link", { name: "Continuar" })).toHaveAttribute(
@@ -269,10 +303,8 @@ test("minor dossier links keep the selected traveler in the URL", async ({ page 
   );
   await page.goto("/expediente/pasaporte-personal?viajero=minor-1");
   await expect(page.getByRole("heading", { name: "Apellidos" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Guardar y salir" })).toHaveAttribute(
-    "href",
-    "/expediente?viajero=minor-1",
-  );
+  await page.getByRole("button", { name: "Guardar y salir" }).click();
+  await expect(page).toHaveURL(/\/cuenta/);
 });
 
 test("adult companion dossier stays read-only", async ({ page }) => {
@@ -410,7 +442,8 @@ test("revision blocks ds160_listo when required fields are missing", async ({ pa
   await page.goto("/expediente/revision");
   await expect(page.getByRole("heading", { name: "Revisa tu expediente antes de seguir" })).toBeVisible();
   await page.getByRole("button", { name: "Validar expediente" }).click();
-  await expect(page.locator(".ex-pay-block")).toContainText(/Faltan \d+ campos obligatorios/);
+  await expect(page.locator(".ex-pay-block")).toContainText(/Faltan \d+ datos/);
+  await expect(page.getByRole("link", { name: "Editar" }).first()).toHaveAttribute("href", /pregunta=/);
   await expect(page.getByText("ds160_listo")).toHaveCount(0);
   await expect(page.getByText("Expediente listo. Ya puedes pasar al pago.")).toHaveCount(0);
   await assertBannedCopyAbsent(page);

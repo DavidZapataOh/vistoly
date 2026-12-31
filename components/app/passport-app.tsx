@@ -213,8 +213,16 @@ export function PassportApp() {
 
   async function onGallery(file: File | undefined) {
     if (!file) return;
-    const canvas = await canvasFromFile(file);
-    await readCanvas(canvas);
+    if (!file.type.startsWith("image/")) {
+      setError("Ese archivo no es una foto. Sube una imagen JPG o PNG del pasaporte.");
+      return;
+    }
+    try {
+      const canvas = await canvasFromFile(file);
+      await readCanvas(canvas);
+    } catch {
+      setError("No pudimos abrir esa imagen. Prueba con una foto JPG o PNG.");
+    }
   }
 
   async function runVisionFallback() {
@@ -368,7 +376,9 @@ export function PassportApp() {
                   aria-label="Tomar foto del pasaporte"
                   onClick={() => void capturePhoto()}
                   disabled={busy}
-                />
+                >
+                  Tomar foto
+                </button>
                 <button type="button" className="pp-cam-side" onClick={() => setStep("manual")}>
                   Escribir a mano
                 </button>
@@ -425,10 +435,7 @@ export function PassportApp() {
                 <PassportExample kind="blur" />
               </div>
               <div className="pp-tips-foot">
-                <p>¿No tienes cámara o prefieres digitar?</p>
-                <button type="button" className="pp-link-btn" onClick={() => setStep("manual")}>
-                  Escribir los datos a mano
-                </button>
+                <p>¿No tienes cámara? Usa «Escribir a mano» junto a la cámara.</p>
               </div>
             </aside>
           </div>

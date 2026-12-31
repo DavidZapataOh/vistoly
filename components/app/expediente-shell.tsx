@@ -8,12 +8,14 @@ export function ExpedienteShell({
   progress,
   autosave,
   exitHref = "/expediente",
+  onExit,
   children,
 }: {
   badge: string;
   progress: number;
   autosave?: "idle" | "saving" | "saved" | null;
   exitHref?: string;
+  onExit?: () => void;
   children: React.ReactNode;
 }) {
   return (
@@ -32,9 +34,15 @@ export function ExpedienteShell({
                 {autosave === "saving" ? "Guardando…" : "Guardado automático"}
               </span>
             ) : null}
-            <Link href={exitHref} className="ex-exit">
-              Guardar y salir
-            </Link>
+            {onExit ? (
+              <button type="button" className="ex-exit" onClick={onExit}>
+                Guardar y salir
+              </button>
+            ) : (
+              <Link href={exitHref} className="ex-exit">
+                Guardar y salir
+              </Link>
+            )}
           </div>
         </div>
         <div className="ex-progress-rail" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>

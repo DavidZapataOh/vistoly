@@ -54,6 +54,8 @@ export interface Ds160Field {
   required: boolean;
   /** When true, the person may choose No aplica instead of leaving the field blank. */
   doesNotApply?: boolean;
+  /** When true, the person may choose No lo sé. Maps to DS-160 Do Not Know. */
+  doesNotKnow?: boolean;
   showIf?: Ds160ShowIf;
   mapsTo: {
     ds160: string;

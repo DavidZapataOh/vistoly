@@ -380,10 +380,6 @@ export function GrupoApp() {
                   <span>Titular · DS-160 y preparación</span>
                   <span className="amt">COP 199.000</span>
                 </div>
-                <div className="ex-price-line">
-                  <span>Acompañante adicional</span>
-                  <span className="amt">COP 149.000</span>
-                </div>
                 {extra > 0 ? (
                   <div className="ex-price-line">
                     <span>
@@ -392,14 +388,13 @@ export function GrupoApp() {
                     <span className="amt">{formatCop(extra * 149000)}</span>
                   </div>
                 ) : null}
-                <div className="ex-price-line">
-                  <span>Radar de citas · opcional, todo el grupo</span>
-                  <span className="amt">COP 100.000</span>
-                </div>
                 <div className="ex-price-line total">
                   <span>Total del servicio</span>
                   <span className="amt">{formatCop(pricing.serviceTotalCop)}</span>
                 </div>
+                <p className="ex-fee-note">
+                  Radar de citas · opcional · COP 100.000. Se cobra después, aparte de este total.
+                </p>
                 {pricing.people === 3 ? (
                   <p className="ex-fee-note">
                     COP 199.000 + 2 × COP 149.000 = <strong>COP 497.000</strong>

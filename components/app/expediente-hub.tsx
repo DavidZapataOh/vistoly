@@ -118,7 +118,7 @@ export function ExpedienteHub() {
     <ExpedienteShell
       badge="Expediente"
       progress={Math.round((done / total) * 100)}
-      exitHref={withViajero("/expediente", viajeroId)}
+      exitHref="/cuenta"
     >
       <main className="ex-wrap-wide">
         <div>

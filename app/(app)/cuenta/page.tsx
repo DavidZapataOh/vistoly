@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AccountForm } from "@/components/app/account-form";
+import { SignOutButton } from "@/components/app/sign-out-button";
 import { StepRail } from "@/components/app/visual-kit";
 import { OutcomePanel } from "@/components/app/outcome-panel";
 import { VaultPrivacyPanel } from "@/components/app/vault-privacy-panel";
@@ -91,8 +92,11 @@ export default async function CuentaPage({
       <header className="border-b border-linea bg-papel">
         <div className="mx-auto flex h-16 w-full max-w-[440px] items-center justify-between px-5">
           <Logo />
-          <Link href="/escaner" className="inline-flex min-h-[48px] items-center text-[14px] font-medium text-petroleo underline underline-offset-4">
-            Volver al diagnóstico
+          <Link
+            href={permanent ? "/expediente" : "/escaner"}
+            className="inline-flex min-h-[48px] items-center text-[14px] font-medium text-petroleo underline underline-offset-4"
+          >
+            {permanent ? "Volver al expediente" : "Volver al diagnóstico"}
           </Link>
         </div>
       </header>
@@ -143,6 +147,7 @@ export default async function CuentaPage({
             </p>
             <OutcomePanel />
             <VaultPrivacyPanel />
+            <SignOutButton />
           </>
         )}
       </div>

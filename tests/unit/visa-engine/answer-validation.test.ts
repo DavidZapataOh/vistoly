@@ -15,6 +15,9 @@ describe("dossier answer validation", () => {
     expect(isValidAnswer(email, "ana")).toBe(false);
     expect(isValidAnswer(birthDate, "2026-02-31")).toBe(false);
     expect(isValidAnswer(birthDate, "1990-04-12")).toBe(true);
+    expect(isValidAnswer(birthDate, "2099-01-01")).toBe(false);
+    expect(isValidAnswer(ds160FieldById("passportNumber")!, "AB-12")).toBe(false);
+    expect(isValidAnswer(ds160FieldById("primaryPhone")!, "12")).toBe(false);
 
     const progress = computeChapterProgress(US_B1B2_DS160_SCHEMA, { surnames: "LOPEZ", email: "ana" });
     expect(progress.chapters["pasaporte-personal"]?.done).toBe(1);
@@ -38,5 +41,6 @@ describe("dossier answer validation", () => {
     expect(getMissingRequiredFields(US_B1B2_DS160_SCHEMA, complete)).toEqual([]);
     expect(ceacValueForField(nationalId, complete)).toBe("DOES NOT APPLY");
     expect(ceacValueForField(ds160FieldById("fatherBirthDate")!, { fatherBirthDate: DOES_NOT_APPLY })).toBe("DO NOT KNOW");
+    expect(ceacValueForField(ds160FieldById("fatherBirthDate")!, { fatherBirthDate: "DO_NOT_KNOW" })).toBe("DO NOT KNOW");
   });
 });

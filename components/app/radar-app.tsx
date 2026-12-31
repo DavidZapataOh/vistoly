@@ -324,10 +324,10 @@ export function RadarApp() {
           </p>
           <div className="radar-choice">
             <button type="button" aria-pressed={true} disabled>
-              Embajada · sede 25
+              Embajada de EE. UU. en Bogotá
             </button>
             <button type="button" aria-pressed={needsAsc} onClick={() => setNeedsAsc((value) => !value)}>
-              CAS/ASC · sede 26
+              CAS Bogotá
             </button>
           </div>
 

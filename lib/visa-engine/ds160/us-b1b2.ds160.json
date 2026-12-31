@@ -874,7 +874,7 @@
         "ds160": "Visa Number",
         "ceacPage": "previous-us-travel"
       },
-      "doesNotApply": true
+      "doesNotKnow": true
     },
     {
       "required": true,
@@ -1086,7 +1086,7 @@
         "ds160": "Father's Date of Birth",
         "ceacPage": "family"
       },
-      "doesNotApply": true
+      "doesNotKnow": true
     },
     {
       "required": true,
@@ -1149,7 +1149,7 @@
         "ds160": "Mother's Date of Birth",
         "ceacPage": "family"
       },
-      "doesNotApply": true
+      "doesNotKnow": true
     },
     {
       "required": true,
@@ -1215,7 +1215,7 @@
       }
     },
     {
-      "required": true,
+      "required": false,
       "helpEs": "Responde con el dato real que pondrás en el DS-160.",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "spouseBirthDate",
@@ -1232,7 +1232,8 @@
       "mapsTo": {
         "ds160": "Spouse's Date of Birth",
         "ceacPage": "family"
-      }
+      },
+      "doesNotKnow": true
     },
     {
       "required": true,

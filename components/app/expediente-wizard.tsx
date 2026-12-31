@@ -5,12 +5,14 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ExpedienteShell } from "@/components/app/expediente-shell";
 import { Disclosure } from "@/components/app/disclosure";
+import { COUNTRY_FIELD_IDS, CountryField } from "@/components/app/country-field";
 import { PlaceFields, placeGroupForField, type PlaceGroup } from "@/components/app/place-fields";
 import { VkIcon } from "@/components/app/visual-kit";
 import { clientChapters, clientFieldsForChapter, clientProgress } from "@/lib/expediente/client-schema";
 import { withViajero } from "@/lib/expediente/viajero";
 import { redirectIfPersonalConsentRequired } from "@/lib/scan/server-consent";
-import { DOES_NOT_APPLY, isValidAnswer, stepIssues } from "@/lib/visa-engine/answer-validation";
+import { US_STATES } from "@/lib/geo/us-states";
+import { DOES_NOT_APPLY, DO_NOT_KNOW, isValidAnswer, stepIssues } from "@/lib/visa-engine/answer-validation";
 import type { Ds160Answers, Ds160AnswerValue, Ds160Field } from "@/lib/visa-engine/ds160/types";
 import "@/app/(app)/expediente/expediente.css";
 
@@ -20,12 +22,13 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const requestedViajero = searchParams.get("viajero");
+  const requestedQuestion = searchParams.get("pregunta");
   const chapters = clientChapters();
   const chapterIndex = Math.max(0, chapters.findIndex((chapter) => chapter.id === chapterId));
   const chapter = chapters[chapterIndex] ?? chapters[0];
   const [answers, setAnswers] = useState<Ds160Answers>({});
   const [prefills, setPrefills] = useState<{ mrz: Ds160Answers; scanner: Ds160Answers }>({ mrz: {}, scanner: {} });
-  const [step, setStep] = useState(0);
+  const [manualStep, setManualStep] = useState<number | null>(null);
   const [travelerId, setTravelerId] = useState<string | null>(requestedViajero);
   const [canEdit, setCanEdit] = useState(true);
   const [autosave, setAutosave] = useState<"idle" | "saving" | "saved" | null>(null);
@@ -35,6 +38,11 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
 
   const fields = clientFieldsForChapter(chapter.id, answers);
   const steps = wizardSteps(fields);
+  const linkedStep = requestedQuestion
+    ? steps.findIndex((item) => item.fields.some((itemField) => itemField.id === requestedQuestion))
+    : -1;
+  const step = manualStep ?? (linkedStep >= 0 ? linkedStep : 0);
+  const setStep = setManualStep;
   const current = steps[Math.min(step, Math.max(steps.length - 1, 0))];
   const field = current?.kind === "field" ? current.field : undefined;
   const viajeroId = travelerId ?? requestedViajero;
@@ -188,6 +196,13 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
       progress={chapterProgress}
       autosave={autosave}
       exitHref={withViajero("/expediente", viajeroId)}
+      onExit={() => {
+        void (async () => {
+          await saveChain.current;
+          if (travelerId && canEdit) await persist(answers);
+          router.push("/cuenta");
+        })();
+      }}
     >
       <main className="ex-wrap-wide">
         {sessionNote ? <p className="ex-session-note">{sessionNote}</p> : null}
@@ -307,7 +322,7 @@ function FieldControl({
   error?: string;
   onChange: (value: Ds160AnswerValue) => void;
 }) {
-  const showingDna = value === DOES_NOT_APPLY;
+  const showingDna = value === DOES_NOT_APPLY || value === DO_NOT_KNOW;
   if (field.type === "select" || field.type === "yesno") {
     return (
       <div className="ex-option-list" role="group" aria-label={field.labelEs} id={field.id} tabIndex={-1}>
@@ -358,7 +373,16 @@ function FieldControl({
     );
   }
 
-  const dna = field.doesNotApply ? (
+  const dna = field.doesNotKnow ? (
+    <button
+      type="button"
+      className="ex-dna"
+      aria-pressed={showingDna}
+      onClick={() => onChange(showingDna ? "" : DO_NOT_KNOW)}
+    >
+      No lo sé
+    </button>
+  ) : field.doesNotApply ? (
     <button
       type="button"
       className="ex-dna"
@@ -368,6 +392,45 @@ function FieldControl({
       No aplica
     </button>
   ) : null;
+
+  if (COUNTRY_FIELD_IDS.has(field.id) && !showingDna) {
+    return (
+      <CountryField
+        id={field.id}
+        label={field.labelEs}
+        value={typeof value === "string" ? value : ""}
+        error={error}
+        onChange={onChange}
+      />
+    );
+  }
+
+  if ((field.id === "usState" || field.id === "usContactState") && !showingDna) {
+    return (
+      <div className="ex-field">
+        <label htmlFor={field.id}>{field.labelEs}</label>
+        <select
+          id={field.id}
+          value={typeof value === "string" ? value : ""}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${field.id}-error` : undefined}
+          onChange={(event) => onChange(event.target.value)}
+        >
+          <option value="">Elige un estado</option>
+          {US_STATES.map((state) => (
+            <option key={state.code} value={state.code}>
+              {state.name}
+            </option>
+          ))}
+        </select>
+        {error ? (
+          <p id={`${field.id}-error`} className="ex-field-error" role="alert">
+            {error}
+          </p>
+        ) : null}
+      </div>
+    );
+  }
 
   if (showingDna) {
     return (
@@ -404,7 +467,8 @@ function FieldControl({
     );
   }
 
-  const inputType = field.type === "date" ? "date" : field.type === "number" ? "number" : field.type === "email" ? "email" : "text";
+  const inputType =
+    field.type === "date" ? "date" : field.type === "number" ? "number" : field.type === "email" ? "email" : field.type === "tel" ? "tel" : "text";
   return (
     <div className="ex-field">
       <label htmlFor={field.id}>{field.labelEs}</label>
@@ -412,6 +476,10 @@ function FieldControl({
         id={field.id}
         className={MONO_FIELDS.has(field.id) || field.type === "date" || field.type === "number" ? "mono" : undefined}
         type={inputType}
+        inputMode={field.type === "tel" ? "tel" : field.type === "email" ? "email" : field.type === "number" ? "numeric" : undefined}
+        autoComplete={
+          field.type === "email" ? "email" : field.type === "tel" ? "tel" : field.id === "surnames" ? "family-name" : field.id === "givenNames" ? "given-name" : undefined
+        }
         value={value === null || value === undefined ? "" : String(value)}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? `${field.id}-error` : undefined}
