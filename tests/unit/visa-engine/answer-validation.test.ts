@@ -26,7 +26,7 @@ describe("dossier answer validation", () => {
     const nativeName = ds160FieldById("fullNameNative")!;
     const surnames = ds160FieldById("surnames")!;
     const nationalId = ds160FieldById("nationalId")!;
-    expect(nativeName.allowsDoesNotApply).toBe(true);
+    expect(nativeName.doesNotApply).toBe(true);
     expect(isValidAnswer(nativeName, DOES_NOT_APPLY)).toBe(true);
     expect(isValidAnswer(surnames, DOES_NOT_APPLY)).toBe(false);
     expect(isValidAnswer(nationalId, DOES_NOT_APPLY)).toBe(true);

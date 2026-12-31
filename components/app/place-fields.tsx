@@ -235,7 +235,7 @@ export function PlaceFields({
         )
       ) : null}
 
-      {cityField?.allowsDoesNotApply ? (
+      {cityField?.doesNotApply ? (
         <button
           type="button"
           className="ex-dna"
@@ -261,7 +261,7 @@ export function PlaceFields({
         </div>
       ) : null}
 
-      {stateField?.allowsDoesNotApply ? (
+      {stateField?.doesNotApply ? (
         <button
           type="button"
           className="ex-dna"

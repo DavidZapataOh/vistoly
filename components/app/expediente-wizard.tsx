@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ExpedienteShell } from "@/components/app/expediente-shell";
 import { Disclosure } from "@/components/app/disclosure";
 import { PlaceFields, placeGroupForField, type PlaceGroup } from "@/components/app/place-fields";
@@ -31,6 +31,7 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
   const [autosave, setAutosave] = useState<"idle" | "saving" | "saved" | null>(null);
   const [sessionNote, setSessionNote] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const saveChain = useRef(Promise.resolve());
 
   const fields = clientFieldsForChapter(chapter.id, answers);
   const steps = wizardSteps(fields);
@@ -73,14 +74,14 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
     };
   }, [requestedViajero]);
 
-  async function persist(next: Ds160Answers) {
+  async function persist(patch: Ds160Answers) {
     if (!travelerId || !canEdit) return null;
     setAutosave("saving");
     try {
       const response = await fetch(`/api/expediente/${travelerId}/answers`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ answers: next }),
+        body: JSON.stringify({ answers: patch }),
       });
       if (await redirectIfPersonalConsentRequired(response, "/expediente")) return null;
       if (!response.ok) {
@@ -107,7 +108,9 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
       for (const id of Object.keys(patch)) delete copy[id];
       return copy;
     });
-    void persist(next);
+    saveChain.current = saveChain.current.then(async () => {
+      await persist(patch);
+    });
   }
 
   async function goNext() {
@@ -355,7 +358,7 @@ function FieldControl({
     );
   }
 
-  const dna = field.allowsDoesNotApply ? (
+  const dna = field.doesNotApply ? (
     <button
       type="button"
       className="ex-dna"

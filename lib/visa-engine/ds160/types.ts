@@ -53,7 +53,7 @@ export interface Ds160Field {
   options?: Ds160Option[];
   required: boolean;
   /** When true, the person may choose No aplica instead of leaving the field blank. */
-  allowsDoesNotApply?: boolean;
+  doesNotApply?: boolean;
   showIf?: Ds160ShowIf;
   mapsTo: {
     ds160: string;
