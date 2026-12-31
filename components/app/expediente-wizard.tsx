@@ -14,9 +14,18 @@ import {
   screensForChapter,
   SOCIAL_FIELD_IDS,
   socialMediaAnswer,
+  toggleValue,
   uncheckedToggles,
   type DossierScreen,
 } from "@/lib/expediente/screens";
+import {
+  contactSourceAllowed,
+  hiddenTripFields,
+  returnDate,
+  US_HISTORY_OPTIONS,
+  usHistory,
+  withTripAnswers,
+} from "@/lib/expediente/trip";
 import { countryLabel, loadCountries, type CountryOption } from "@/lib/geo/places";
 import { countsTowardProgress } from "@/lib/expediente/place-progress";
 import { withViajero } from "@/lib/expediente/viajero";
@@ -27,6 +36,10 @@ import type { Ds160Answers, Ds160AnswerValue, Ds160Field } from "@/lib/visa-engi
 import "@/app/(app)/expediente/expediente.css";
 
 const MONO_FIELDS = new Set(["passportNumber", "birthDate", "passportIssueDate", "passportExpiryDate", "arrivalDate", "tripEndDate", "nationalId"]);
+
+/** Short lists that sit among other questions open as a menu instead of a column of buttons. */
+const MENU_FIELDS = new Set(["payerRelationship", "companionRelationship", "usContactRelationship"]);
+const US_STATE_FIELDS = new Set(["usState", "usContactState", "usDriverLicenseState"]);
 
 export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
   const router = useRouter();
@@ -138,7 +151,7 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
   }
 
   function updatePatch(change: Ds160Answers) {
-    const patch = withSocialAnswer(answers, change);
+    const patch = withTripAnswers(answers, withSocialAnswer(answers, change));
     const next = { ...answers, ...patch };
     setFormOpen(true);
     // An answer can hide the linked question, so the screen in view stays put.
@@ -158,6 +171,11 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
     const stepFields = current?.fields ?? [];
     const merged = current?.kind === "screen" ? screenAnswers(current.screen, stepFields, answers) : answers;
     const issues = stepIssues(stepFields, merged);
+    if (merged.specificPlans === "yes" && stepFields.some((item) => item.id === "tripEndDate") && issues.length === 0) {
+      if (String(merged.tripEndDate) <= String(merged.arrivalDate)) {
+        issues.push({ id: "tripEndDate", message: "El regreso debe ser después de la ida." });
+      }
+    }
     if (issues.length > 0) {
       const nextErrors: Record<string, string> = {};
       for (const issue of issues) {
@@ -280,10 +298,11 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
             </div>
             {current?.kind === "screen" ? (
               <>
-                <h1 className="ex-title">{confirming || !current.screen.confirm ? current.screen.titleEs : "Datos de tu pasaporte"}</h1>
+                <h1 className="ex-title">{confirming || !current.screen.confirm ? current.screen.titleEs : current.screen.formTitleEs}</h1>
                 {current.screen.noteEs ? <p className="ex-screen-note">{current.screen.noteEs}</p> : null}
-                {current.screen.confirm && !loaded ? null : confirming ? (
-                  <AnswerList fields={current.fields} answers={screenAnswers(current.screen, current.fields, answers)} />
+                {/* Answers that arrive late would erase what the traveler just typed. */}
+                {!loaded ? null : confirming ? (
+                  <AnswerList fields={current.fields} labels={current.screen.labels} answers={screenAnswers(current.screen, current.fields, answers)} />
                 ) : (
                   <ScreenFields
                     key={current.screen.id}
@@ -292,10 +311,10 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
                     answers={answers}
                     errors={errors}
                     onPatch={updatePatch}
-                    scanHref={current.screen.confirm && !answers.passportNumber && !requestedViajero ? "/pasaporte" : undefined}
+                    scanHref={current.screen.id === "passport" && !answers.passportNumber && !requestedViajero ? "/pasaporte" : undefined}
                   />
                 )}
-                {confirming && proposedIssueDate(answers) ? (
+                {confirming && current.screen.id === "passport" && proposedIssueDate(answers) ? (
                   <p className="ex-screen-note after">Calculamos la fecha de expedición. Compárala con tu pasaporte.</p>
                 ) : null}
               </>
@@ -354,7 +373,7 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
               <button
                 type="button"
                 className="ex-btn-primary"
-                disabled={current?.kind === "screen" && current.screen.confirm === true && !loaded}
+                disabled={current?.kind === "screen" && !loaded}
                 onClick={() => void goNext()}
               >
                 {confirming ? "Está bien" : "Continuar"}
@@ -373,9 +392,10 @@ const MAILING_GROUP = PLACE_GROUPS.find((group) => group.id === "mailing")!;
 /** Answers as they will be saved: unchecked boxes become "no" and the issue date uses the proposal. */
 function screenAnswers(screen: DossierScreen, fields: Ds160Field[], answers: Ds160Answers): Ds160Answers {
   const patch = uncheckedToggles(screen, fields, answers);
-  const issueDate = screen.confirm ? proposedIssueDate(answers) : null;
+  if (screen.id === "us-history" && !answers.beenToUs && answers.hadUsVisa === "no") patch.beenToUs = "no";
+  const issueDate = screen.id === "passport" ? proposedIssueDate(answers) : null;
   if (issueDate) patch.passportIssueDate = issueDate;
-  return Object.keys(patch).length > 0 ? { ...answers, ...patch } : answers;
+  return Object.keys(patch).length > 0 ? { ...answers, ...withTripAnswers(answers, patch) } : answers;
 }
 
 function withSocialAnswer(answers: Ds160Answers, change: Ds160Answers): Ds160Answers {
@@ -388,7 +408,20 @@ function withSocialAnswer(answers: Ds160Answers, change: Ds160Answers): Ds160Ans
 
 const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 
-function AnswerList({ fields, answers }: { fields: Ds160Field[]; answers: Ds160Answers }) {
+function shortDate(value: string): string {
+  const date = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  return date ? `${Number(date[3])} ${MONTHS[Number(date[2]) - 1]} ${date[1]}` : value;
+}
+
+function AnswerList({
+  fields,
+  labels,
+  answers,
+}: {
+  fields: Ds160Field[];
+  labels?: Record<string, string>;
+  answers: Ds160Answers;
+}) {
   const [countries, setCountries] = useState<CountryOption[]>([]);
   useEffect(() => {
     let cancelled = false;
@@ -402,8 +435,7 @@ function AnswerList({ fields, answers }: { fields: Ds160Field[]; answers: Ds160A
 
   function display(field: Ds160Field): string {
     const value = String(answers[field.id] ?? "");
-    const date = field.type === "date" ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(value) : null;
-    if (date) return `${Number(date[3])} ${MONTHS[Number(date[2]) - 1]} ${date[1]}`;
+    if (field.type === "date") return shortDate(value);
     if (COUNTRY_FIELD_IDS.has(field.id)) return countryLabel(value, countries);
     return field.options?.find((option) => option.value === value)?.labelEs ?? value;
   }
@@ -414,7 +446,7 @@ function AnswerList({ fields, answers }: { fields: Ds160Field[]; answers: Ds160A
         .filter((field) => String(answers[field.id] ?? "") !== "")
         .map((field) => (
           <div key={field.id}>
-            <dt>{field.labelEs.replace(" del pasaporte", "").replace("Fecha de ", "").replace(/^./, (letter) => letter.toUpperCase())}</dt>
+            <dt>{labels?.[field.id] ?? field.labelEs.replace(" del pasaporte", "").replace("Fecha de ", "").replace(/^./, (letter) => letter.toUpperCase())}</dt>
             <dd>{display(field)}</dd>
           </div>
         ))}
@@ -437,7 +469,30 @@ function ScreenFields({
   onPatch: (patch: Ds160Answers) => void;
   scanHref?: string;
 }) {
-  const labelled = fields.map((field) => ({ ...field, labelEs: screen.labels?.[field.id] ?? field.labelEs }));
+  const hidden = hiddenTripFields(screen.id, answers);
+  const labelled = fields
+    .filter((field) => !hidden.has(field.id))
+    .map((field) => ({
+      ...field,
+      labelEs:
+        field.id === "stayName" && answers.stayType
+          ? answers.stayType === "hotel"
+            ? "Nombre del hotel"
+            : "Nombre de la persona"
+          : (screen.labels?.[field.id] ?? field.labelEs),
+      options:
+        field.id === "contactSource"
+          ? field.options
+              ?.filter((option) => contactSourceAllowed(option.value, answers))
+              .map((option) =>
+                option.value === "other" && answers.stayType === "host" ? { ...option, labelEs: "Sí, otra persona" } : option,
+              )
+          : field.id === "usContactRelationship"
+            ? field.options?.filter((option) => option.value !== "hotel")
+            : field.options,
+    }));
+  const history = usHistory(answers);
+  const back = screen.id === "trip-dates" && answers.specificPlans !== "yes" ? returnDate(answers) : null;
   const place = (group: PlaceGroup) => (
     <PlaceFields
       key={group.id}
@@ -457,6 +512,40 @@ function ScreenFields({
           Escanear mi pasaporte
         </Link>
       ) : null}
+      {screen.id === "us-history" ? (
+        <>
+          <div className="ex-option-list" role="group" aria-label={screen.titleEs} id="beenToUs" tabIndex={-1}>
+            {US_HISTORY_OPTIONS.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                className="ex-option-row"
+                aria-pressed={history === option.value}
+                onClick={() => onPatch(option.answers)}
+              >
+                <span className="ex-option-title">{option.labelEs}</span>
+                <span aria-hidden="true">{history === option.value ? <VkIcon name="check" size={16} /> : null}</span>
+              </button>
+            ))}
+            {errors.beenToUs ? (
+              <p id="beenToUs-error" className="ex-field-error" role="alert">
+                {errors.beenToUs}
+              </p>
+            ) : null}
+          </div>
+          {history === "been" ? (
+            <label className="ex-check">
+              <input
+                id="hadUsVisa"
+                type="checkbox"
+                checked={answers.hadUsVisa === "no"}
+                onChange={(event) => onPatch({ hadUsVisa: event.target.checked ? "no" : "yes" })}
+              />
+              <span>Entré sin visa</span>
+            </label>
+          ) : null}
+        </>
+      ) : null}
       {labelled.map((field) => {
         const group = placeGroupForField(field.id);
         if (group) return group.id !== "mailing" && group.countryId === field.id ? place(group) : null;
@@ -472,7 +561,7 @@ function ScreenFields({
                   aria-invalid={errors[field.id] ? true : undefined}
                   aria-describedby={errors[field.id] ? `${field.id}-error` : undefined}
                   onChange={(event) =>
-                    onPatch({ [field.id]: event.target.checked ? toggle.checked : toggle.checked === "yes" ? "no" : "" })
+                    onPatch({ [field.id]: toggleValue(toggle, event.target.checked) })
                   }
                 />
                 <span>{toggle.labelEs}</span>
@@ -487,7 +576,10 @@ function ScreenFields({
         }
         return (
           <div key={field.id}>
-            {field.type === "select" && fields.length > 1 ? <p className="ex-group-label">{field.labelEs}</p> : null}
+            {(field.type === "select" || field.type === "yesno") &&
+            fields.length > 1 &&
+            screen.titleAsks !== field.id &&
+            !MENU_FIELDS.has(field.id) ? <p className="ex-group-label">{field.labelEs}</p> : null}
             <FieldControl
               field={field}
               value={answers[field.id]}
@@ -495,6 +587,14 @@ function ScreenFields({
               hint={screen.hints?.[field.id]}
               onChange={(value) => onPatch({ [field.id]: value })}
             />
+            {field.id === "stayLengthDays" && back ? (
+              <p className="ex-screen-note after">
+                Regresas el <strong>{shortDate(back)}</strong>
+              </p>
+            ) : null}
+            {field.id === "usState" && answers.stayType === "hotel" ? (
+              <p className="ex-screen-note after">Si aún no reservas, pon el hotel donde piensas quedarte.</p>
+            ) : null}
           </div>
         );
       })}
@@ -559,7 +659,7 @@ function FieldControl({
   onChange: (value: Ds160AnswerValue) => void;
 }) {
   const showingDna = !field.blankDoesNotApply && (value === DOES_NOT_APPLY || value === DO_NOT_KNOW);
-  if (field.type === "select" || field.type === "yesno") {
+  if ((field.type === "select" || field.type === "yesno") && !MENU_FIELDS.has(field.id)) {
     return (
       <div className="ex-option-list" role="group" aria-label={field.labelEs} id={field.id} tabIndex={-1}>
         {(field.options ?? []).map((option) => (
@@ -641,7 +741,11 @@ function FieldControl({
     );
   }
 
-  if ((field.id === "usState" || field.id === "usContactState") && !showingDna) {
+  if ((US_STATE_FIELDS.has(field.id) || MENU_FIELDS.has(field.id)) && !showingDna) {
+    const isState = US_STATE_FIELDS.has(field.id);
+    const options = isState
+      ? US_STATES.map((state) => ({ value: state.code, labelEs: state.name }))
+      : (field.options ?? []);
     return (
       <div className="ex-field">
         <label htmlFor={field.id}>{field.labelEs}</label>
@@ -652,10 +756,10 @@ function FieldControl({
           aria-describedby={error ? `${field.id}-error` : undefined}
           onChange={(event) => onChange(event.target.value)}
         >
-          <option value="">Elige un estado</option>
-          {US_STATES.map((state) => (
-            <option key={state.code} value={state.code}>
-              {state.name}
+          <option value="">{isState ? "Elige un estado" : "Elige una opción"}</option>
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.labelEs}
             </option>
           ))}
         </select>

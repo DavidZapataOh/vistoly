@@ -74,7 +74,9 @@ describe("CEAC page mapping", () => {
   });
 
   it("maps every select option to an explicit CEAC English value", () => {
-    const selectFields = US_B1B2_DS160_SCHEMA.fields.filter((field) => field.type === "select");
+    const selectFields = US_B1B2_DS160_SCHEMA.fields.filter(
+      (field) => field.type === "select" && field.mapsTo.ceacPage !== "none",
+    );
     expect(selectFields.length).toBeGreaterThan(0);
 
     for (const field of selectFields) {

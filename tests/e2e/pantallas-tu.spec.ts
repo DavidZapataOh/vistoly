@@ -1,7 +1,6 @@
-import { expect, test, type Page } from "@playwright/test";
-import { grantPermanentE2eSession } from "../helpers/e2e-session";
+import { expect, test } from "@playwright/test";
+import { openDossier } from "../helpers/open-dossier";
 
-const TRAVELER = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
 const SCANNED = {
   surnames: "GOMEZ RUIZ",
   givenNames: "ANA MARIA",
@@ -12,27 +11,6 @@ const SCANNED = {
   passportExpiryDate: "2032-08-20",
   passportIssueCountry: "COL",
 };
-
-async function openDossier(page: Page, path: string, answers: Record<string, string>) {
-  const saved: Record<string, unknown> = {};
-  await grantPermanentE2eSession(page);
-  await page.route("**/api/expediente**", async (route) => {
-    if (route.request().method() === "PUT") {
-      Object.assign(saved, (route.request().postDataJSON() as { answers: Record<string, unknown> }).answers);
-      await route.fulfill({ json: { missing: [], status: "expediente" } });
-      return;
-    }
-    await route.fulfill({
-      json: {
-        activeTravelerId: TRAVELER,
-        accountEmail: "ana@correo.co",
-        active: { canReadAnswers: true, answers, prefills: { mrz: {}, scanner: {} } },
-      },
-    });
-  });
-  await page.goto(`/expediente/${path}`);
-  return saved;
-}
 
 test("a scanned passport is confirmed, and the proposed issue date is saved", async ({ page }) => {
   const saved = await openDossier(page, "pasaporte-personal", SCANNED);

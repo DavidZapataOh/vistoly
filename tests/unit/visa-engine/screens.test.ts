@@ -16,6 +16,16 @@ describe("dossier screens", () => {
       usedOtherPhone: "yes",
       usedOtherEmail: "yes",
       usesSocialMedia: "yes",
+      payer: "other",
+      payerSameAddress: "no",
+      specificPlans: "yes",
+      travelingWithOthers: "yes",
+      beenToUs: "yes",
+      usDriverLicense: "yes",
+      hadUsVisa: "yes",
+      visaRefused: "yes",
+      visaLost: "yes",
+      visaCancelled: "yes",
     };
     for (const chapter of new Set(DOSSIER_SCREENS.map((screen) => screen.chapter))) {
       for (const field of clientFieldsForChapter(chapter, everything)) {

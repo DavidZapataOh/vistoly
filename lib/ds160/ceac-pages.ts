@@ -75,6 +75,8 @@ const PREVIOUS_WORK_FIELD_IDS = new Set([
   "schoolName",
 ]);
 
+const OPTIONAL_TRIP_FIELD_IDS = new Set(["arrivalFlight", "departureFlight", "otherCompanions"]);
+
 const SCHEMA_PAGE_TO_CEAC: Record<string, CeacPageId> = {
   "personal-1": "personal-1",
   travel: "travel",
@@ -114,6 +116,14 @@ export const CEAC_OPTION_EN: Record<string, Record<string, string>> = {
     host_us: "OTHER PERSON",
     employer: "PRESENT EMPLOYER",
     other: "OTHER PERSON",
+  },
+  payerRelationship: {
+    spouse: "SPOUSE",
+    child: "CHILD",
+    parent: "PARENT",
+    relative: "OTHER RELATIVE",
+    friend: "FRIEND",
+    other: "OTHER",
   },
   companionRelationship: {
     spouse: "SPOUSE",
@@ -224,8 +234,13 @@ export function preparerFieldRows(): CeacFieldRow[] {
   ];
 }
 
-/** CEAC lists one row per network, so only the ones in use are worth copying. */
-function isUnusedSocialRow(field: Ds160Field, answers: Ds160Answers): boolean {
+/** Rows CEAC does not show for these answers. */
+function isUnusedRow(field: Ds160Field, answers: Ds160Answers): boolean {
+  // With tickets CEAC asks for both dates; without them, for the arrival and the length of stay.
+  if (field.id === "tripEndDate") return answers.specificPlans === "no";
+  if (field.id === "stayLengthDays") return answers.specificPlans === "yes";
+  if (OPTIONAL_TRIP_FIELD_IDS.has(field.id)) return !String(answers[field.id] ?? "").trim();
+  // One row per network, so only the ones in use are worth copying.
   if (field.id === "usesSocialMedia") return answers.usesSocialMedia === "yes";
   return SOCIAL_FIELD_IDS.includes(field.id) && !String(answers[field.id] ?? "").trim();
 }
@@ -238,10 +253,22 @@ export function buildCeacPages(
   for (const page of CEAC_PAGES) buckets.set(page.id, []);
 
   for (const field of schema.fields) {
-    if (!isFieldVisible(field, answers) || isUnusedSocialRow(field, answers)) continue;
+    if (!isFieldVisible(field, answers) || isUnusedRow(field, answers)) continue;
     const pageId = resolveCeacPageId(field);
     if (!pageId) continue;
-    buckets.get(pageId)?.push(rowForField(field, pageId, answers));
+    const row = rowForField(field, pageId, answers);
+    if (field.id === "usContactName" && row.valueEn) {
+      // CEAC separates people from organizations: a hotel goes in the organization box.
+      const hotel = answers.usContactRelationship === "hotel";
+      buckets.get(pageId)?.push(hotel ? { ...row, valueEn: "DO NOT KNOW" } : row, {
+        ...row,
+        id: "usContactOrganization",
+        ceacLabelEn: "Organization Name in the U.S.",
+        valueEn: hotel ? row.valueEn : "DO NOT KNOW",
+      });
+      continue;
+    }
+    buckets.get(pageId)?.push(row);
   }
 
   buckets.set("sign-submit", preparerFieldRows());

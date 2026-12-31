@@ -1,6 +1,6 @@
 import type { PassportFields } from "@/lib/vault/passport-payload";
 import type { ScanAnswers } from "@/lib/visa-engine/types";
-import { US_B1B2_DS160_SCHEMA } from "@/lib/visa-engine/ds160/schema";
+import { ds160FieldById, US_B1B2_DS160_SCHEMA } from "@/lib/visa-engine/ds160/schema";
 import type {
   Ds160Answers,
   Ds160AnswerValue,
@@ -22,7 +22,10 @@ function isFilled(value: Ds160AnswerValue | undefined): boolean {
 
 export function isFieldVisible(field: Ds160Field, answers: Ds160Answers): boolean {
   if (!field.showIf) return true;
-  return matchesShowIf(field.showIf, answers);
+  if (!matchesShowIf(field.showIf, answers)) return false;
+  // A follow-up disappears together with the question it follows, even if that one keeps an old answer.
+  const parent = ds160FieldById(field.showIf.field);
+  return !parent || isFieldVisible(parent, answers);
 }
 
 export function matchesShowIf(showIf: Ds160ShowIf, answers: Ds160Answers): boolean {

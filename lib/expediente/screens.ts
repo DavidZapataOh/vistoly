@@ -1,7 +1,18 @@
 import type { Ds160Answers, Ds160Field } from "@/lib/visa-engine/ds160/types";
 
 /** A yes/no answer shown as one checkbox. Unchecked is stored too, once the traveler continues. */
-export type ScreenToggle = { labelEs: string; checked: "yes" | "no" };
+export type ScreenToggle = {
+  labelEs: string;
+  checked: "yes" | "no";
+  /** Unchecked means unanswered instead of the opposite answer. */
+  explicit?: boolean;
+};
+
+export function toggleValue(toggle: ScreenToggle, isChecked: boolean): string {
+  if (isChecked) return toggle.checked;
+  if (toggle.explicit) return "";
+  return toggle.checked === "yes" ? "no" : "yes";
+}
 
 /** Questions the traveler answers together. Fields stay in the DS-160 schema; only the presentation changes. */
 export type DossierScreen = {
@@ -13,6 +24,10 @@ export type DossierScreen = {
   labels?: Record<string, string>;
   hints?: Record<string, string>;
   toggles?: Record<string, ScreenToggle>;
+  /** The title already asks this question, so it is not repeated above the options. */
+  titleAsks?: string;
+  /** Title while the answers of a confirm screen are being written. */
+  formTitleEs?: string;
   /** Show the answers as a list to confirm once they are all there. */
   confirm?: boolean;
 };
@@ -24,6 +39,7 @@ export const DOSSIER_SCREENS: DossierScreen[] = [
     id: "passport",
     chapter: "pasaporte-personal",
     titleEs: "Revisa los datos de tu pasaporte",
+    formTitleEs: "Datos de tu pasaporte",
     confirm: true,
     fields: [
       "surnames",
@@ -103,7 +119,152 @@ export const DOSSIER_SCREENS: DossierScreen[] = [
     noteEs: "El DS-160 pide las que usaste en los últimos 5 años.",
     fields: [...SOCIAL_FIELD_IDS, "usesSocialMedia"],
     hints: Object.fromEntries(SOCIAL_FIELD_IDS.map((id) => [id, id === "socialOther" ? "Red y usuario" : "Tu usuario"])),
-    toggles: { usesSocialMedia: { labelEs: "No uso redes sociales", checked: "no" } },
+    toggles: { usesSocialMedia: { labelEs: "No uso redes sociales", checked: "no", explicit: true } },
+  },
+  {
+    id: "trip-basics",
+    chapter: "plan-viaje",
+    titleEs: "Esto nos contaste de tu viaje",
+    formTitleEs: "Cuéntanos de tu viaje",
+    confirm: true,
+    fields: ["tripPurpose", "payer"],
+    labels: { tripPurpose: "¿A qué vas?", payer: "¿Quién paga?" },
+  },
+  {
+    id: "payer",
+    chapter: "plan-viaje",
+    titleEs: "¿Quién paga tu viaje?",
+    fields: ["payerName", "payerRelationship", "payerPhone", "payerEmail", "payerSameAddress", "payerAddress"],
+    labels: {
+      payerName: "Nombre y apellidos",
+      payerPhone: "Teléfono",
+      payerEmail: "Correo",
+      payerAddress: "Dirección, ciudad y país",
+    },
+  },
+  {
+    id: "trip-dates",
+    chapter: "plan-viaje",
+    titleEs: "¿Cuándo quieres viajar?",
+    fields: [
+      "arrivalDate",
+      "stayLengthDays",
+      "tripEndDate",
+      "specificPlans",
+      "arrivalCity",
+      "arrivalFlight",
+      "departureCity",
+      "departureFlight",
+      "visitPlaces",
+    ],
+    labels: { arrivalDate: "Fecha de ida, aunque sea aproximada", stayLengthDays: "¿Cuántos días?", tripEndDate: "Fecha de regreso" },
+    hints: { visitPlaces: "Miami, Orlando" },
+    toggles: { specificPlans: { labelEs: "Ya compré los tiquetes", checked: "yes" } },
+  },
+  {
+    id: "stay",
+    chapter: "plan-viaje",
+    titleEs: "¿Dónde te vas a quedar?",
+    titleAsks: "stayType",
+    fields: ["stayType", "stayName", "usStreet", "usCity", "usState"],
+    labels: { usStreet: "Dirección", usCity: "Ciudad", usState: "Estado" },
+  },
+  {
+    id: "companions",
+    chapter: "acompanantes",
+    titleEs: "¿Viajas con alguien?",
+    titleAsks: "travelingWithOthers",
+    fields: [
+      "travelingWithOthers",
+      "companionName",
+      "companionRelationship",
+      "otherCompanions",
+      "groupTravel",
+      "groupName",
+    ],
+    labels: {
+      companionName: "Nombre y apellidos",
+      companionRelationship: "¿Qué es tuyo?",
+      otherCompanions: "¿Va alguien más? Escribe su nombre y qué es tuyo",
+    },
+    toggles: { groupTravel: { labelEs: "Voy en una excursión o grupo organizado", checked: "yes" } },
+  },
+  {
+    id: "us-history",
+    chapter: "viajes-anteriores",
+    titleEs: "¿Ya has ido a Estados Unidos?",
+    fields: [
+      "beenToUs",
+      "hadUsVisa",
+      "lastArrivalDate",
+      "lastStayDays",
+      "usDriverLicense",
+      "usDriverLicenseNumber",
+      "usDriverLicenseState",
+      "visaRefused",
+      "visaRefusedExplain",
+    ],
+    labels: {
+      lastArrivalDate: "¿Cuándo llegaste la última vez?",
+      lastStayDays: "¿Cuántos días te quedaste?",
+      usDriverLicenseNumber: "Número de la licencia",
+      visaRefusedExplain: "¿Cuándo fue y qué te dijeron?",
+    },
+    toggles: {
+      usDriverLicense: { labelEs: "Tengo o tuve licencia de conducir de allá", checked: "yes" },
+      visaRefused: { labelEs: "Me han negado la visa o la entrada", checked: "yes" },
+    },
+  },
+  {
+    id: "past-visa",
+    chapter: "viajes-anteriores",
+    titleEs: "Tu visa anterior",
+    noteEs: "Marca solo lo que sea tu caso.",
+    fields: [
+      "visaIssueDate",
+      "visaNumber",
+      "visaSameType",
+      "visaSameCountry",
+      "visaTenPrinted",
+      "visaLost",
+      "visaLostYear",
+      "visaLostExplain",
+      "visaCancelled",
+      "visaCancelledExplain",
+    ],
+    labels: { visaIssueDate: "Fecha en que te la dieron", visaNumber: "Número en rojo de la visa", visaLostExplain: "¿Qué pasó?" },
+    toggles: {
+      visaSameType: { labelEs: "No era de turismo ni negocios", checked: "no" },
+      visaSameCountry: { labelEs: "La saqué fuera de Colombia, o vivo en otro país", checked: "no" },
+      visaTenPrinted: { labelEs: "No me tomaron las huellas de los 10 dedos", checked: "no" },
+      visaLost: { labelEs: "Se me perdió o me la robaron", checked: "yes" },
+      visaCancelled: { labelEs: "Me la cancelaron", checked: "yes" },
+    },
+  },
+  {
+    id: "us-contact",
+    chapter: "contacto-eeuu",
+    titleEs: "¿Conoces a alguien en Estados Unidos?",
+    titleAsks: "contactSource",
+    fields: [
+      "contactSource",
+      "usContactName",
+      "usContactRelationship",
+      "usContactStreet",
+      "usContactCity",
+      "usContactState",
+      "usContactPhone",
+      "usContactEmail",
+    ],
+    labels: {
+      usContactName: "Nombre y apellidos",
+      usContactRelationship: "¿Qué es tuyo?",
+      usContactStreet: "Dirección",
+      usContactCity: "Ciudad",
+      usContactState: "Estado",
+      usContactPhone: "Teléfono",
+      usContactEmail: "Correo",
+    },
   },
 ];
 
@@ -130,7 +291,7 @@ export function uncheckedToggles(screen: DossierScreen, fields: Ds160Field[], an
   const patch: Ds160Answers = {};
   for (const field of fields) {
     const toggle = screen.toggles?.[field.id];
-    if (toggle?.checked === "yes" && !filled(answers[field.id])) patch[field.id] = "no";
+    if (toggle && !toggle.explicit && !filled(answers[field.id])) patch[field.id] = toggleValue(toggle, false);
   }
   return patch;
 }
