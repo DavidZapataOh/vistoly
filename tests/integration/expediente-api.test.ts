@@ -64,6 +64,17 @@ describe("expediente and grupo APIs", () => {
     expect((await grupo.GET()).status).toBe(401);
   });
 
+  it("rejects anonymous sessions on expediente and grupo APIs", async () => {
+    getClaims.mockResolvedValue({
+      data: { claims: { sub: USER, is_anonymous: true } },
+      error: null,
+    });
+    const expediente = await import("@/app/api/expediente/route");
+    const grupo = await import("@/app/api/grupo/route");
+    expect((await expediente.GET(new Request("http://localhost/api/expediente"))).status).toBe(401);
+    expect((await grupo.GET()).status).toBe(401);
+  });
+
   it("refuses expediente and grupo access until the latest personal consent is granted", async () => {
     authed();
     memoryRef.current!.tables.consent_logs = [];

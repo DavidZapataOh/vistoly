@@ -3,12 +3,14 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { SandboxCheckoutPanel } from "@/components/app/sandbox-checkout-panel";
 import { Logo } from "@/components/marketing/shared";
+import { redirectUnlessPermanentAccount } from "@/lib/auth/require-permanent-page";
 
 export const metadata: Metadata = {
   title: "Pago sandbox · Vistoly",
 };
 
-export default function SandboxCheckoutPage() {
+export default async function SandboxCheckoutPage() {
+  await redirectUnlessPermanentAccount("/checkout/sandbox");
   return (
     <main className="min-h-dvh bg-papel">
       <header className="border-b border-linea">

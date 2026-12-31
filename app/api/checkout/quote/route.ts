@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { buildGroupQuote } from "@/lib/payments/orders";
 import { PricingError } from "@/lib/payments/pricing";
 import { captureHandledServerError } from "@/lib/observability/route-error";
+import { requireUserId } from "@/lib/vault/session";
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -28,12 +29,10 @@ export async function POST(request: Request) {
   }
 
   try {
+    const session = await requireUserId();
+    if (!session.ok) return session.response;
+    const userId = session.userId;
     const supabase = await createClient();
-    const { data: claimsData, error: claimsError } = await supabase.auth.getClaims();
-    const userId = claimsData?.claims?.sub;
-    if (claimsError || !userId) {
-      return NextResponse.json({ error: "Sesión requerida" }, { status: 401 });
-    }
 
     const { data: group, error: groupError } = await supabase
       .from("travel_groups")

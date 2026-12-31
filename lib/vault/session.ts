@@ -1,9 +1,24 @@
 import { NextResponse } from "next/server";
+import { isAnonymousSession } from "@/lib/auth/account-session";
+import { e2eSessionEnabled, readE2eSession } from "@/lib/auth/e2e-session";
 import { createClient } from "@/lib/supabase/server";
 
 export async function requireUserId(): Promise<
   { ok: true; userId: string; email: string | null } | { ok: false; response: NextResponse }
 > {
+  if (e2eSessionEnabled()) {
+    const e2e = await readE2eSession();
+    if (e2e?.claims.is_anonymous === true) {
+      return {
+        ok: false,
+        response: NextResponse.json({ error: "Cuenta requerida" }, { status: 401 }),
+      };
+    }
+    if (e2e?.claims.sub) {
+      return { ok: true, userId: String(e2e.claims.sub), email: null };
+    }
+  }
+
   const supabase = await createClient();
   const { data: claimsData, error: claimsError } = await supabase.auth.getClaims();
   const userId = claimsData?.claims?.sub;
@@ -11,6 +26,12 @@ export async function requireUserId(): Promise<
     return {
       ok: false,
       response: NextResponse.json({ error: "Sesión requerida" }, { status: 401 }),
+    };
+  }
+  if (isAnonymousSession(claimsData?.claims)) {
+    return {
+      ok: false,
+      response: NextResponse.json({ error: "Cuenta requerida" }, { status: 401 }),
     };
   }
   const email = typeof claimsData?.claims?.email === "string" ? claimsData.claims.email : null;

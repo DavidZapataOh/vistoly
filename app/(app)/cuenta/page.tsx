@@ -6,6 +6,8 @@ import { OutcomePanel } from "@/components/app/outcome-panel";
 import { VaultPrivacyPanel } from "@/components/app/vault-privacy-panel";
 import { Logo } from "@/components/marketing/shared";
 import { isAnonymousSession, isPermanentAccount, sessionUserId } from "@/lib/auth/account-session";
+import { readE2eSession } from "@/lib/auth/e2e-session";
+import { canEnterPaidJourney, continuesPaidJourney } from "@/lib/auth/journey";
 import { sanitizeNextPath } from "@/lib/auth/next-path";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -16,6 +18,8 @@ export const metadata: Metadata = {
 };
 
 async function loadAccountClaims() {
+  const e2e = await readE2eSession();
+  if (e2e) return e2e.claims;
   try {
     const supabase = await createClient();
     const { data } = await supabase.auth.getClaims();
@@ -26,6 +30,8 @@ async function loadAccountClaims() {
 }
 
 async function loadPersonalConsent(userId: string): Promise<boolean> {
+  const e2e = await readE2eSession();
+  if (e2e) return e2e.consented;
   try {
     return await hasPersonalDataConsent(createAdminClient(), userId);
   } catch {
@@ -56,23 +62,6 @@ async function anonymousHasVaultDocuments(userId: string): Promise<boolean> {
   }
 }
 
-function continuesJourney(nextPath: string): boolean {
-  return (
-    nextPath === "/expediente" ||
-    nextPath.startsWith("/expediente/") ||
-    nextPath === "/grupo" ||
-    nextPath.startsWith("/grupo/") ||
-    nextPath === "/pasaporte" ||
-    nextPath.startsWith("/pasaporte?") ||
-    nextPath === "/ds160" ||
-    nextPath.startsWith("/ds160?") ||
-    nextPath === "/practica" ||
-    nextPath.startsWith("/practica?") ||
-    nextPath === "/checkout" ||
-    nextPath.startsWith("/checkout?")
-  );
-}
-
 export default async function CuentaPage({
   searchParams,
 }: {
@@ -84,9 +73,9 @@ export default async function CuentaPage({
   const permanent = isPermanentAccount(claims);
   const userId = sessionUserId(claims);
   const consented = userId ? await loadPersonalConsent(userId) : false;
-  const journey = continuesJourney(nextPath);
+  const journey = continuesPaidJourney(nextPath);
 
-  if (userId && consented && journey) {
+  if (canEnterPaidJourney({ claims, consented, nextPath })) {
     redirect(nextPath);
   }
 
@@ -113,15 +102,20 @@ export default async function CuentaPage({
               {journey ? "Empieza tu trámite" : "Guarda tu progreso"}
             </h1>
             <p className="mt-3 max-w-[42ch] text-[17px] leading-relaxed text-tinta-2">
-              {journey
-                ? "Autoriza a Vistoly a guardar tus datos y continúa a tu expediente. Puedes entrar con el correo o con Google."
-                : "Crea tu cuenta con el correo o con Google. Tus respuestas siguen en este teléfono y quedan ligadas a la misma sesión."}
+              {consented
+                ? journey
+                  ? "Tu autorización ya quedó registrada. Entra con el correo o con Google para abrir tu expediente."
+                  : "Tu autorización ya quedó registrada. Entra con el correo o con Google para guardar tu progreso."
+                : journey
+                  ? "Autoriza a Vistoly a guardar tus datos y entra con el correo o con Google. El expediente pide una cuenta."
+                  : "Crea tu cuenta con el correo o con Google. Tus respuestas siguen en este teléfono y quedan ligadas a la misma sesión."}
             </p>
             <div className="mt-8">
               <AccountForm
                 errorCode={params.error ?? null}
                 nextPath={nextPath}
-                hasSession={Boolean(userId)}
+                permanentAccount={permanent}
+                consentGranted={consented}
               />
             </div>
             {showAnonymousVault ? (
