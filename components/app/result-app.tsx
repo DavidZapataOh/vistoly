@@ -1,12 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { ScanIcon } from "@/components/app/scanner-icons";
 import { ScannerHeader } from "@/components/app/scanner-header";
-import { draftSnapshot, subscribeDraft, type ScanDraft } from "@/lib/scan/storage";
+import { draftSnapshot, readDraft, subscribeDraft, writeDraft, type ScanDraft } from "@/lib/scan/storage";
 import { evaluateDiagnostic } from "@/lib/visa-engine/evaluate";
-import { isScanComplete } from "@/lib/visa-engine/parse-answers";
+import { isScanComplete, parseScanAnswers } from "@/lib/visa-engine/parse-answers";
 import "@/app/scanner.css";
 
 export function ResultApp() {
@@ -18,6 +18,44 @@ export function ResultApp() {
   const draft = JSON.parse(snapshot) as ScanDraft;
   const complete = isScanComplete(draft.answers);
   const result = useMemo(() => evaluateDiagnostic(draft.answers), [draft.answers]);
+  const [hydrating, setHydrating] = useState(true);
+
+  useEffect(() => {
+    if (complete) return;
+    let cancelled = false;
+    async function hydrate() {
+      try {
+        const response = await fetch("/api/scan/answers");
+        if (!response.ok) return;
+        const payload = (await response.json()) as { answers?: unknown };
+        const answers = parseScanAnswers(payload.answers);
+        if (!isScanComplete(answers) || cancelled) return;
+        const current = readDraft(window.localStorage);
+        writeDraft(window.localStorage, {
+          ...current,
+          answers,
+          personalConsent: current.personalConsent ?? true,
+        });
+      } finally {
+        if (!cancelled) setHydrating(false);
+      }
+    }
+    void hydrate();
+    return () => {
+      cancelled = true;
+    };
+  }, [complete]);
+
+  if (!complete && hydrating) {
+    return (
+      <main className="scan-shell">
+        <ScannerHeader badge="Diagnóstico" actionLabel="Ir al escáner" actionHref="/escaner" />
+        <section className="scan-empty">
+          <h1 className="scan-q-title">Estamos cargando tu diagnóstico…</h1>
+        </section>
+      </main>
+    );
+  }
 
   if (!complete) {
     return (

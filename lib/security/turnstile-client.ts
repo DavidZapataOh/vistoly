@@ -1,5 +1,6 @@
 export const TURNSTILE_SCRIPT_SRC = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
 export const TURNSTILE_CHECKOUT_ACTION = "checkout";
+export const TURNSTILE_ACCOUNT_ACTION = "account";
 
 export const TURNSTILE_PENDING_COPY = "Completa la verificación de seguridad para continuar.";
 export const TURNSTILE_EXPIRED_COPY = "La verificación expiró. Complétala de nuevo.";

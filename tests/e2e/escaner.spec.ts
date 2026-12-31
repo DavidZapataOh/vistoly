@@ -132,6 +132,35 @@ test("incomplete resultado shows an empty state instead of crashing", async ({ p
   await expect(page.getByRole("link", { name: /Empezar el diagnóstico/ })).toHaveAttribute("href", "/escaner");
 });
 
+test("resultado loads a saved server diagnosis when local storage is empty", async ({ page }) => {
+  await page.route("**/api/scan/answers", async (route) => {
+    if (route.request().method() !== "GET") {
+      await route.continue();
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        answers: {
+          purpose: "tourism",
+          durationDays: 12,
+          companion: "solo",
+          occupation: "employed",
+          tenure: "2y_5y",
+          funding: "self",
+          ties: ["work"],
+          travelHistory: "latam",
+          visaHistory: "first",
+        },
+      }),
+    });
+  });
+  await page.goto("/resultado");
+  await expect(page.getByRole("heading", { name: "Todavía no hay un diagnóstico completo" })).toHaveCount(0);
+  await expect(page.getByText("Diagnóstico listo")).toBeVisible();
+});
+
 test("scanner and result have no horizontal overflow or console errors", async ({ page }, testInfo) => {
   const errors: string[] = [];
   page.on("console", (message) => {

@@ -5,6 +5,7 @@ import { captureServerException } from "@/lib/observability/sentry";
 import { drainQueuedMessages } from "@/lib/messaging/drain";
 import { runFollowUpSequences } from "@/lib/messaging/sequences";
 import { runVaultRetention } from "@/lib/vault/retention";
+import { runAnonymousUserCleanup } from "@/lib/auth/anonymous-cleanup";
 import { runDueRadarTicks } from "@/lib/ais-radar/engine";
 import { enqueueRadarWorkers } from "@/lib/ais-radar/fanout";
 import { claimJobs, completeJob } from "@/lib/jobs/queue";
@@ -59,6 +60,7 @@ async function runClaimedJob(
     if (job.kind === "drain_messages" || job.kind === "notify_retry") {
       await drainQueuedMessages(admin, now, { deadlineMs });
     } else if (job.kind === "vault_retention") await runVaultRetention(admin);
+    else if (job.kind === "anonymous_cleanup") await runAnonymousUserCleanup(admin);
     else if (job.kind === "radar_tick_batch") {
       const result = await runDueRadarTicks(admin, { deadlineMs });
       processed = result.processed;
@@ -136,6 +138,18 @@ async function handle(request: Request) {
       results.push(await runClaimedJob(admin, request, now, job, deadlineMs - 4_000));
     }
 
+    let anonymousCleanup: Awaited<ReturnType<typeof runAnonymousUserCleanup>> | { status: "deferred" } = {
+      status: "deferred",
+    };
+    if (Date.now() < deadlineMs - 6_000) {
+      try {
+        anonymousCleanup = await runAnonymousUserCleanup(admin, now);
+      } catch (error) {
+        await captureServerException(error, { route: "jobs", job: "anonymous_cleanup" });
+        anonymousCleanup = { examined: 0, deleted: 0, skipped: 0 };
+      }
+    }
+
     const fanout = await enqueueRadarWorkers(admin);
 
     let kmsMaintenance: Awaited<ReturnType<typeof runScheduledKmsMaintenance>> | { status: "deferred" } = {
@@ -175,6 +189,7 @@ async function handle(request: Request) {
       workersEnqueued: fanout.workersEnqueued,
       kms: "kms" in kmsMaintenance ? kmsMaintenance.kms : kmsMaintenance,
       rewrap: "rewrap" in kmsMaintenance ? kmsMaintenance.rewrap : { status: "deferred" },
+      anonymousCleanup,
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "";

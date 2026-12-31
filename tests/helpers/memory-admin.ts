@@ -580,6 +580,12 @@ export function createMemoryAdmin(seed?: {
     if (fn === "create_or_get_ds160_order") {
       return { data: null, error: { message: "rpc_unavailable_in_memory" } };
     }
+    if (fn === "consume_rate_limit") {
+      return { data: true, error: null };
+    }
+    if (fn === "list_stale_anonymous_user_ids") {
+      return { data: [], error: null };
+    }
     if (fn === "reopen_unpaid_ds160") {
       const application = (tables.applications ?? []).find((row) => row.id === args.p_application_id);
       if (!application) return { data: null, error: { message: "application not found" } };
@@ -678,6 +684,14 @@ export function createMemoryAdmin(seed?: {
             const bytes = storage.get(path);
             if (!bytes) return { data: null, error: { message: "missing" } };
             return { data: new Blob([Uint8Array.from(bytes)]), error: null };
+          },
+          async list(prefix = "") {
+            const failure = storageFailure("download");
+            if (failure) return { data: null, error: failure };
+            const data = [...storage.keys()]
+              .filter((path) => path.startsWith(prefix))
+              .map((path) => ({ name: path }));
+            return { data, error: null };
           },
         };
       },

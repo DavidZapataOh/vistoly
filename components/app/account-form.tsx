@@ -5,18 +5,16 @@ import { useRouter } from "next/navigation";
 import { FormEvent, useMemo, useState } from "react";
 import { GoogleMark } from "@/components/app/google-mark";
 import { PersonalConsentField } from "@/components/app/personal-consent-field";
-import {
-  MAGIC_LINK_SENT_COPY,
-  magicLinkErrorCopy,
-  sendAccountMagicLink,
-} from "@/lib/auth/email-sign-in";
+import { MAGIC_LINK_SENT_COPY, magicLinkErrorCopy } from "@/lib/auth/email-sign-in";
 import {
   GOOGLE_OPEN_FAILED_COPY,
   markDiagnosisRestorePending,
   startGoogleSignIn,
 } from "@/lib/auth/google-sign-in";
 import { continuesPaidJourney } from "@/lib/auth/journey";
-import { sanitizeNextPath } from "@/lib/auth/next-path";
+import { readOptionalNextPath, sanitizeNextPath } from "@/lib/auth/next-path";
+import { TURNSTILE_ACCOUNT_ACTION } from "@/lib/security/turnstile-client";
+import { TurnstileWidget } from "@/components/app/turnstile-widget";
 import { ensureAnonymousSession } from "@/lib/scan/session";
 import { CONSENT_REQUIRED_COPY, saveDiagnosisToServer } from "@/lib/scan/save-diagnosis";
 import { createClient } from "@/lib/supabase/browser";
@@ -60,6 +58,9 @@ export function AccountForm({
   const [consentError, setConsentError] = useState<string | null>(null);
   const [status, setStatus] = useState<"idle" | "sending" | "sent" | "error">("idle");
   const [message, setMessage] = useState<string | null>(errorCopy(errorCode));
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const turnstileSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() || "";
+  const turnstileRequired = Boolean(turnstileSiteKey);
   const configured = Boolean(
     process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
   );
@@ -75,8 +76,10 @@ export function AccountForm({
 
   const redirectTo = useMemo(() => {
     if (typeof window === "undefined") return "";
-    const next = sanitizeNextPath(nextPath, window.location.origin);
-    return `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`;
+    const next = readOptionalNextPath(nextPath, window.location.origin);
+    return next
+      ? `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`
+      : `${window.location.origin}/auth/callback`;
   }, [nextPath]);
 
   function requireConsent(): boolean {
@@ -138,17 +141,30 @@ export function AccountForm({
     }
 
     try {
-      const supabase = createClient();
-      const { data: claims } = await supabase.auth.getClaims();
       markDiagnosisRestorePending(window.sessionStorage);
-      const { error } = await sendAccountMagicLink(supabase, {
-        email: email.trim(),
-        redirectTo,
-        isAnonymous: claims?.claims?.is_anonymous === true,
-      });
-      if (error) {
+      if (turnstileRequired && !turnstileToken) {
         setStatus("error");
-        setMessage(magicLinkErrorCopy(error));
+        setMessage("Completa la verificación de seguridad para continuar.");
+        return;
+      }
+      const response = await fetch("/api/auth/magic-link", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: email.trim(),
+          redirectTo,
+          turnstileToken,
+        }),
+      });
+      const payload = (await response.json()) as { error?: string };
+      if (response.status === 429) {
+        setStatus("error");
+        setMessage(payload.error || magicLinkErrorCopy({ code: "over_email_send_rate_limit" }));
+        return;
+      }
+      if (!response.ok) {
+        setStatus("error");
+        setMessage(payload.error || magicLinkErrorCopy(null));
         return;
       }
 
@@ -241,6 +257,13 @@ export function AccountForm({
             error={consentError}
           />
         )}
+        {turnstileRequired ? (
+          <TurnstileWidget
+            siteKey={turnstileSiteKey}
+            action={TURNSTILE_ACCOUNT_ACTION}
+            onTokenChange={setTurnstileToken}
+          />
+        ) : null}
         <button
           type="submit"
           disabled={status === "sending"}

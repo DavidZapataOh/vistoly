@@ -6,12 +6,11 @@ import {
   cuentaErrorPath,
   isGoogleLinkFallbackCallback,
 } from "@/lib/auth/callback-error";
-import { sanitizeNextPath } from "@/lib/auth/next-path";
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const code = url.searchParams.get("code");
-  const next = sanitizeNextPath(url.searchParams.get("next"), url.origin);
+  const next = url.searchParams.get("next");
   const callbackError = {
     error: url.searchParams.get("error"),
     errorCode: url.searchParams.get("error_code"),

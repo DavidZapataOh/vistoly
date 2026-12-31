@@ -86,6 +86,9 @@ test("account save stays local until the Ley 1581 checkbox is checked", async ({
   });
 
   await mockSupabaseAuth(page, { updateUser: "ok" });
+  await page.route("**/api/auth/magic-link", async (route) => {
+    await route.fulfill({ status: 200, contentType: "application/json", body: '{"status":"sent"}' });
+  });
   await page.getByRole("checkbox", { name: /Autorizo a Vistoly/ }).check();
   await page.getByRole("button", { name: "Guardar mi diagnóstico" }).click();
   await expect(page.getByRole("status")).toContainText("Te enviamos un enlace al correo");
@@ -177,6 +180,13 @@ test("returning customers with an anonymous session can request a magic link", a
   });
 
   const { calls } = await mockSupabaseAuth(page, { updateUser: "email_exists", otp: "ok" });
+  const consoleErrors: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") consoleErrors.push(message.text());
+  });
+  await page.route("**/api/auth/magic-link", async (route) => {
+    await route.fulfill({ status: 200, contentType: "application/json", body: '{"status":"sent"}' });
+  });
   const consentBodies: string[] = [];
   await page.route("**/api/consent", async (route) => {
     consentBodies.push(route.request().postData() ?? "");
@@ -195,9 +205,8 @@ test("returning customers with an anonymous session can request a magic link", a
   await expect(page.getByText(/ya existe|already registered|email_exists/i)).toHaveCount(0);
 
   const updateCall = calls.find((call) => call.method === "PUT" && call.path.endsWith("/auth/v1/user"));
-  const otpCall = calls.find((call) => call.method === "POST" && call.path.endsWith("/auth/v1/otp"));
-  expect(updateCall).toBeTruthy();
-  expect(otpCall?.body).toContain('"create_user":false');
+  expect(updateCall).toBeUndefined();
+  expect(consoleErrors.join("\n")).not.toMatch(/email_exists|422/);
   expect(await page.evaluate(() => window.sessionStorage.getItem("vistoly.auth.restore"))).toBe("1");
 
   consentBodies.length = 0;
@@ -210,6 +219,13 @@ test("returning customers with an anonymous session can request a magic link", a
 test("email rate limits show a clear Spanish recovery message", async ({ page }) => {
   await grantAnonymousE2eSession(page, true);
   await mockSupabaseAuth(page, { updateUser: "rate_limit" });
+  await page.route("**/api/auth/magic-link", async (route) => {
+    await route.fulfill({
+      status: 429,
+      contentType: "application/json",
+      body: JSON.stringify({ error: "Pediste demasiados enlaces. Espera un momento e inténtalo de nuevo." }),
+    });
+  });
   await page.goto("/cuenta?next=/resultado");
   await page.getByLabel("Tu correo").fill("laura@correo.com");
   await page.getByRole("button", { name: "Guardar mi diagnóstico" }).click();
@@ -231,6 +247,22 @@ test("landing names payment methods without Bold", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByText("Pagas con PSE, Nequi, Botón Bancolombia o tarjeta.")).toBeVisible();
   await expect(page.getByText("Bold")).toHaveCount(0);
+});
+
+test("returning sign-in without a next path uses the saved dossier", async ({ page }) => {
+  await grantPermanentE2eSession(page, true);
+  await page.route("**/api/auth/destination", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ path: "/expediente" }),
+    });
+  });
+  await page.route("**/api/consent", async (route) => {
+    await route.fulfill({ status: 200, contentType: "application/json", body: '{"granted":true}' });
+  });
+  await page.goto("/auth/continuar");
+  await expect.poll(() => new URL(page.url()).pathname).toBe("/expediente");
 });
 
 test("seguir sin guardar returns to the safe next path", async ({ page }) => {
