@@ -9,6 +9,7 @@ import {
 } from "@/lib/visa-engine/ai-review/validate";
 import { asAdminClient, createMemoryAdmin } from "../helpers/memory-admin";
 import { completeDs160Answers } from "../helpers/complete-ds160";
+import { seedPersonalConsent } from "../helpers/personal-consent";
 
 vi.mock("server-only", () => ({}));
 
@@ -100,6 +101,7 @@ describe("U17 AI consistency review", () => {
       memoryRef.current = createMemoryAdmin({
         profiles: [{ id: USER, email: "ana@example.com" }],
       });
+      seedPersonalConsent(memoryRef.current, USER);
       getClaims.mockResolvedValue({
         data: { claims: { sub: USER, email: "ana@example.com" } },
         error: null,

@@ -13,6 +13,7 @@ import {
 import { loadCheckoutState } from "@/lib/payments/checkout-state";
 import { quoteMembersForGroup } from "@/lib/payments/group-members";
 import { amountDueNowCop, buildGroupQuote } from "@/lib/payments/orders";
+import { hasPersonalDataConsent } from "@/lib/vault/personal-consent";
 import { requireUserId } from "@/lib/vault/session";
 import { attributeGroupFromRequest } from "@/lib/agencies/attribution";
 import { consumeRateLimit, clientIp } from "@/lib/security/rate-limit";
@@ -28,11 +29,12 @@ export async function GET() {
     const session = await requireUserId();
     if (!session.ok) return session.response;
     const admin = createAdminClient();
+    const personalConsentGranted = await hasPersonalDataConsent(admin, session.userId);
     const state = await loadCheckoutState(admin, session.userId);
     if (!state) {
-      return NextResponse.json({ error: "Grupo no encontrado" }, { status: 404 });
+      return NextResponse.json({ error: "Grupo no encontrado", personalConsentGranted }, { status: 404 });
     }
-    return NextResponse.json(state);
+    return NextResponse.json({ ...state, personalConsentGranted });
   } catch (error) {
     return capturedRouteError(error, "No se pudo leer el checkout", { route: "checkout-get" });
   }
@@ -55,6 +57,9 @@ export async function POST(request: Request) {
     }
 
     const admin = createAdminClient();
+    if (!(await hasPersonalDataConsent(admin, userId))) {
+      return NextResponse.json({ error: "consent_required" }, { status: 403 });
+    }
     const allowed = await consumeRateLimit(admin, `checkout:${userId}`, 8, 60);
     if (!allowed) {
       return NextResponse.json({ error: "Demasiados intentos. Espera un minuto." }, { status: 429 });

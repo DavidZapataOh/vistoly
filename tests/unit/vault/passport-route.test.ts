@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createEnvKeyProvider } from "@/lib/vault/keys/env-provider";
 import { generateDek } from "@/lib/vault/crypto";
 import { asAdminClient, createMemoryAdmin } from "../../helpers/memory-admin";
+import { seedPersonalConsent } from "../../helpers/personal-consent";
 
 vi.mock("server-only", () => ({}));
 
@@ -47,6 +48,7 @@ describe("POST /api/vault/passport", () => {
     memoryRef.current = createMemoryAdmin({
       profiles: [{ id: USER, email: "ana@example.com" }],
     });
+    seedPersonalConsent(memoryRef.current, USER);
   });
 
   it("returns 401 when the request has no authenticated session", async () => {
@@ -74,6 +76,30 @@ describe("POST /api/vault/passport", () => {
       }),
     );
     expect(response.status).toBe(401);
+    expect(hasCurrentSensitiveConsent).not.toHaveBeenCalled();
+  });
+
+  it("returns 403 when personal-data consent is missing", async () => {
+    getClaims.mockResolvedValue({
+      data: { claims: { sub: USER } },
+      error: null,
+    });
+    memoryRef.current!.tables.consent_logs = [];
+    const { POST } = await import("@/app/api/vault/passport/route");
+    const response = await POST(
+      new Request("http://localhost/api/vault/passport", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          travelerId: TRAVELER,
+          source: "manual",
+          fields: FIELDS,
+          checksPassed: false,
+        }),
+      }),
+    );
+    expect(response.status).toBe(403);
+    await expect(response.json()).resolves.toEqual({ error: "consent_required" });
     expect(hasCurrentSensitiveConsent).not.toHaveBeenCalled();
   });
 
@@ -124,6 +150,7 @@ describe("POST /api/vault/passport", () => {
         },
       ],
     });
+    seedPersonalConsent(memoryRef.current, USER);
     memoryRef.current.tables.group_members.push({
       group_id: "g1111111-1111-1111-1111-111111111111",
       traveler_id: TRAVELER,
@@ -171,6 +198,7 @@ describe("POST /api/vault/passport", () => {
         },
       ],
     });
+    seedPersonalConsent(memoryRef.current, USER);
 
     const { POST } = await import("@/app/api/vault/passport/route");
     const response = await POST(

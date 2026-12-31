@@ -120,7 +120,7 @@ export function ResultApp() {
               </p>
             </div>
             <div className="scan-cta-stack">
-              <Link href="/checkout" className="scan-btn-primary">
+              <Link href="/cuenta?next=/expediente" className="scan-btn-primary">
                 Empezar mi trámite
                 <ScanIcon name="next" size={16} />
               </Link>

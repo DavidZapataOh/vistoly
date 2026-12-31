@@ -3,6 +3,10 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ExpedienteShell } from "@/components/app/expediente-shell";
+import { PersonalConsentField } from "@/components/app/personal-consent-field";
+import { ensureAnonymousSession } from "@/lib/scan/session";
+import { CONSENT_REQUIRED_COPY, recordPersonalDataConsent } from "@/lib/scan/save-diagnosis";
+import { fetchPersonalConsentGranted } from "@/lib/scan/server-consent";
 import "@/app/(app)/expediente/expediente.css";
 
 export function InviteAcceptApp({ token }: { token: string }) {
@@ -13,6 +17,9 @@ export function InviteAcceptApp({ token }: { token: string }) {
     "Tus respuestas y pasaporte son privados; el titular del grupo solo ve tu porcentaje de avance",
   );
   const [busy, setBusy] = useState(false);
+  const [needsConsent, setNeedsConsent] = useState(true);
+  const [accepted, setAccepted] = useState(false);
+  const [consentError, setConsentError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -28,12 +35,16 @@ export function InviteAcceptApp({ token }: { token: string }) {
       setLabel(previewBody.invitedLabel ?? null);
       if (previewBody.privacyCopy) setPrivacyCopy(previewBody.privacyCopy);
 
-      const session = await fetch("/api/grupo");
+      const session = await fetch("/api/consent");
       if (session.status === 401) {
         setStatus("auth");
         return;
       }
-      setStatus("ready");
+      const granted = session.ok ? await fetchPersonalConsentGranted() : false;
+      if (!cancelled) {
+        setNeedsConsent(!granted);
+        setStatus("ready");
+      }
     }
     void load();
     return () => {
@@ -42,24 +53,45 @@ export function InviteAcceptApp({ token }: { token: string }) {
   }, [token]);
 
   async function accept() {
-    setBusy(true);
     setError(null);
-    const response = await fetch("/api/groups/invites/accept", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ token }),
-    });
-    const data = (await response.json()) as { error?: string; redirectTo?: string };
-    setBusy(false);
-    if (response.status === 401) {
-      setStatus("auth");
+    if (needsConsent && !accepted) {
+      setConsentError(CONSENT_REQUIRED_COPY);
       return;
     }
-    if (!response.ok) {
-      setError(data.error ?? "No se pudo aceptar la invitación.");
-      return;
+    setBusy(true);
+    setConsentError(null);
+    try {
+      if (needsConsent) {
+        await ensureAnonymousSession();
+        const recorded = await recordPersonalDataConsent();
+        if (!recorded) {
+          setConsentError("No pudimos registrar tu autorización. Revisa tu conexión e inténtalo de nuevo.");
+          return;
+        }
+      }
+      const response = await fetch("/api/groups/invites/accept", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token }),
+      });
+      const data = (await response.json()) as { error?: string; redirectTo?: string };
+      if (response.status === 401) {
+        setStatus("auth");
+        return;
+      }
+      if (response.status === 403 && data.error === "consent_required") {
+        setNeedsConsent(true);
+        setConsentError(CONSENT_REQUIRED_COPY);
+        return;
+      }
+      if (!response.ok) {
+        setError(data.error ?? "No se pudo aceptar la invitación.");
+        return;
+      }
+      window.location.href = data.redirectTo ?? "/expediente";
+    } finally {
+      setBusy(false);
     }
-    window.location.href = data.redirectTo ?? "/expediente";
   }
 
   return (
@@ -93,6 +125,17 @@ export function InviteAcceptApp({ token }: { token: string }) {
           ) : null}
           {status === "ready" ? (
             <div className="ex-nav-actions">
+              {needsConsent ? (
+                <PersonalConsentField
+                  id="invite-datos-personales"
+                  checked={accepted}
+                  onChange={(next) => {
+                    setAccepted(next);
+                    if (next) setConsentError(null);
+                  }}
+                  error={consentError}
+                />
+              ) : null}
               <button type="button" className="ex-btn-primary" disabled={busy} onClick={() => void accept()}>
                 Aceptar e ir a mi expediente
               </button>

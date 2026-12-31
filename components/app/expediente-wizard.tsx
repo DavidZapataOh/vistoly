@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { ExpedienteShell } from "@/components/app/expediente-shell";
 import { clientChapters, clientFieldsForChapter } from "@/lib/expediente/client-schema";
 import { withViajero } from "@/lib/expediente/viajero";
+import { redirectIfPersonalConsentRequired } from "@/lib/scan/server-consent";
 import type { Ds160Answers, Ds160AnswerValue, Ds160Field } from "@/lib/visa-engine/ds160/types";
 import "@/app/(app)/expediente/expediente.css";
 
@@ -40,6 +41,7 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
           if (!cancelled) setSessionNote("Inicia sesión para guardar tus respuestas. Puedes recorrer las preguntas mientras tanto.");
           return;
         }
+        if (await redirectIfPersonalConsentRequired(response, "/expediente")) return;
         if (!response.ok) return;
         const data = (await response.json()) as {
           activeTravelerId: string | null;
@@ -68,11 +70,16 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
     if (!travelerId || !canEdit) return;
     setAutosave("saving");
     try {
-      await fetch(`/api/expediente/${travelerId}/answers`, {
+      const response = await fetch(`/api/expediente/${travelerId}/answers`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ answers: next }),
       });
+      if (await redirectIfPersonalConsentRequired(response, "/expediente")) return;
+      if (!response.ok) {
+        setAutosave(null);
+        return;
+      }
       setAutosave("saved");
     } catch {
       setAutosave(null);

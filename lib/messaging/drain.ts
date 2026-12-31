@@ -42,7 +42,7 @@ const TEMPLATE_COPY: Record<string, { subject: string; text: string }> = {
   },
   radar_charge_link: {
     subject: "Cita reprogramada: cobro único del radar",
-    text: "Verificamos el adelantamiento. El cobro único del radar se paga con Bold. La tasa consular USD 185 se paga aparte.",
+    text: "Verificamos el adelantamiento. El cobro único del radar se paga en el enlace de pago. La tasa consular USD 185 se paga aparte.",
   },
 };
 

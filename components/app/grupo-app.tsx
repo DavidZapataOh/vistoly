@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ExpedienteShell, formatCop } from "@/components/app/expediente-shell";
 import { withViajero } from "@/lib/expediente/viajero";
+import { redirectIfPersonalConsentRequired } from "@/lib/scan/server-consent";
 import "@/app/(app)/expediente/expediente.css";
 
 type Member = {
@@ -67,6 +68,7 @@ export function GrupoApp() {
 
   async function refresh() {
     const response = await fetch("/api/grupo");
+    if (await redirectIfPersonalConsentRequired(response, "/grupo")) return;
     if (!response.ok) return;
     const data = (await response.json()) as {
       members: Member[];
@@ -86,6 +88,7 @@ export function GrupoApp() {
     let cancelled = false;
     async function load() {
       const response = await fetch("/api/grupo");
+      if (await redirectIfPersonalConsentRequired(response, "/grupo")) return;
       if (!response.ok || cancelled) return;
       const data = (await response.json()) as {
         members: Member[];
@@ -124,6 +127,7 @@ export function GrupoApp() {
         surnames: surnames || undefined,
       }),
     });
+    if (await redirectIfPersonalConsentRequired(response, "/grupo")) return;
     const data = (await response.json()) as { error?: string; members?: Member[]; pricing?: Pricing };
     if (!response.ok) {
       setError(data.error ?? "No se pudo agregar al menor.");
@@ -147,6 +151,7 @@ export function GrupoApp() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ invitedLabel: inviteLabel || undefined }),
     });
+    if (await redirectIfPersonalConsentRequired(response, "/grupo")) return;
     const data = (await response.json()) as { error?: string; inviteUrl?: string };
     if (!response.ok) {
       setError(data.error ?? "No se pudo crear el enlace.");

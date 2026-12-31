@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { ExpedienteShell } from "@/components/app/expediente-shell";
 import { withViajero } from "@/lib/expediente/viajero";
+import { redirectIfPersonalConsentRequired } from "@/lib/scan/server-consent";
 import type { CeacPagePayload } from "@/lib/ds160/ceac-pages";
 import "@/app/(app)/ds160/ds160.css";
 
@@ -87,6 +88,7 @@ export function Ds160Copilot() {
           }
           return;
         }
+        if (await redirectIfPersonalConsentRequired(response, "/ds160")) return;
         if (!response.ok) {
           if (!cancelled) setSessionNote("Cuando el expediente esté pagado, aquí copiarás el DS-160 campo por campo.");
           return;

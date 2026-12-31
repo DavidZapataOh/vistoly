@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { isUuid } from "@/lib/vault/consent";
 import { requireUserId } from "@/lib/vault/session";
 import { loadPracticeSession } from "@/lib/practice/service";
+import { hasPersonalDataConsent } from "@/lib/vault/personal-consent";
 
 export async function GET(request: Request) {
   try {
@@ -17,6 +18,9 @@ export async function GET(request: Request) {
     }
 
     const admin = createAdminClient();
+    if (!(await hasPersonalDataConsent(admin, session.userId))) {
+      return NextResponse.json({ error: "consent_required" }, { status: 403 });
+    }
     const payload = await loadPracticeSession(admin, session.userId, session.email, travelerId);
     if (!payload.ok) {
       return NextResponse.json({ error: payload.error }, { status: payload.status });

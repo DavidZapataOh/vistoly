@@ -5,12 +5,16 @@ import { createGroupInvite, listGroupInvites, revokeGroupInvite } from "@/lib/gr
 import { isUuid } from "@/lib/vault/consent";
 import { requireUserId } from "@/lib/vault/session";
 import { ensureOwnerWorkspace } from "@/lib/expediente/workspace";
+import { hasPersonalDataConsent } from "@/lib/vault/personal-consent";
 
 export async function GET() {
   try {
     const session = await requireUserId();
     if (!session.ok) return session.response;
     const admin = createAdminClient();
+    if (!(await hasPersonalDataConsent(admin, session.userId))) {
+      return NextResponse.json({ error: "consent_required" }, { status: 403 });
+    }
     await ensureOwnerWorkspace(admin, session.userId, session.email);
     const listed = await listGroupInvites(admin, session.userId);
     if (!listed.ok) return NextResponse.json({ error: listed.error }, { status: listed.status });
@@ -33,6 +37,9 @@ export async function POST(request: Request) {
     }
 
     const admin = createAdminClient();
+    if (!(await hasPersonalDataConsent(admin, session.userId))) {
+      return NextResponse.json({ error: "consent_required" }, { status: 403 });
+    }
     await ensureOwnerWorkspace(admin, session.userId, session.email);
     const created = await createGroupInvite(admin, session.userId, {
       invitedLabel: typeof body.invitedLabel === "string" ? body.invitedLabel : null,

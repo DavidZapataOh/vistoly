@@ -65,7 +65,10 @@ test("full 9-step scan reaches the editorial diagnostic", async ({ page }) => {
   await expect(page.getByText("Historial y coherencia")).toBeVisible();
   await expect(page.getByText("Qué podría preguntarte el cónsul y cómo dejarlo claro")).toBeVisible();
   await expect(page.getByText("Cómo dejarlo claro:")).toHaveCount(3);
-  await expect(page.getByRole("link", { name: /Empezar mi trámite/ })).toHaveAttribute("href", "/checkout");
+  await expect(page.getByRole("link", { name: /Empezar mi trámite/ })).toHaveAttribute(
+    "href",
+    "/cuenta?next=/expediente",
+  );
   await expect(page.getByRole("link", { name: "Guardar mi diagnóstico" })).toHaveAttribute(
     "href",
     "/cuenta?next=/resultado",

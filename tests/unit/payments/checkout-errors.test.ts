@@ -36,6 +36,8 @@ describe("checkout error handling", () => {
     expect(checkoutPayFailureMessage(503, "Bold no está configurado")).toBe(
       CHECKOUT_SANDBOX_WAITING_FOR_SESSION_COPY,
     );
+    expect(checkoutPayFailureMessage(500, "Bold no está configurado")).toBe(CHECKOUT_PAY_FAILED_COPY);
+    expect(checkoutLoadFailureMessage(500, "Bold no está configurado")).toBe(CHECKOUT_LOAD_FAILED_COPY);
     expect(checkoutPayFailureMessage(409, "dossier_not_ready")).toBe(CHECKOUT_SANDBOX_WAITING_FOR_SESSION_COPY);
   });
 

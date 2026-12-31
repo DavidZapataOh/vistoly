@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ConsentSensitive } from "@/components/app/consent-sensitive";
 import { Encaje } from "@/components/marketing/shared";
 import type { Td3Fields } from "@/lib/mrz/parse";
+import { redirectIfPersonalConsentRequired } from "@/lib/scan/server-consent";
 import { canvasFromFile, canvasFromVideo, recognizeMrzFromCanvas } from "@/lib/mrz/ocr";
 import "@/app/(app)/pasaporte/pasaporte.css";
 
@@ -235,6 +236,7 @@ export function PassportApp() {
         setError("El respaldo de visión no está disponible. Toma otra foto o escribe los datos a mano.");
         return;
       }
+      if (await redirectIfPersonalConsentRequired(response, "/pasaporte")) return;
       const data = (await response.json()) as { ok?: boolean; fields?: Td3Fields };
       if (!response.ok || !data.ok || !data.fields) {
         setError("No pudimos leer el pasaporte. Toma otra foto o escribe los datos a mano.");
@@ -281,6 +283,7 @@ export function PassportApp() {
         setError("Crea tu cuenta para guardar el pasaporte cifrado. Los datos siguen en esta pantalla.");
         return;
       }
+      if (await redirectIfPersonalConsentRequired(response, "/pasaporte")) return;
       if (response.status === 403) {
         const data = (await response.json()) as { error?: string };
         setError(data.error ?? "Necesitas autorizar los datos sensibles para guardar.");

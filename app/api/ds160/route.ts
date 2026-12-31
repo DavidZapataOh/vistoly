@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { isUuid } from "@/lib/vault/consent";
 import { requireUserId } from "@/lib/vault/session";
 import { loadDs160Copilot } from "@/lib/ds160/service";
+import { hasPersonalDataConsent } from "@/lib/vault/personal-consent";
 
 export async function GET(request: Request) {
   try {
@@ -17,6 +18,9 @@ export async function GET(request: Request) {
     }
 
     const admin = createAdminClient();
+    if (!(await hasPersonalDataConsent(admin, session.userId))) {
+      return NextResponse.json({ error: "consent_required" }, { status: 403 });
+    }
     const payload = await loadDs160Copilot(admin, session.userId, session.email, travelerId);
     if ("statusCode" in payload) {
       return NextResponse.json({ error: payload.error }, { status: payload.statusCode });

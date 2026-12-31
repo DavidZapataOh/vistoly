@@ -219,13 +219,13 @@ test("checkout shows the withdrawal notice and the dossier gate", async ({ page 
   });
 
   await page.goto("/checkout");
-  await expect(page.getByText(/derecho de retracto dentro de los 5 días hábiles/)).toBeVisible();
+  await expect(page.getByText(/Después del pago, tienes 5 días hábiles para retractarte/)).toBeVisible();
   await expect(page.getByText("El expediente todavía no está listo para pagar")).toBeVisible();
   await expect(page.getByRole("link", { name: "Terminar la revisión" })).toHaveAttribute(
     "href",
     "/expediente/revision",
   );
-  await expect(page.getByRole("button", { name: "Pagar con Bold" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Pagar \$/ })).toHaveCount(0);
   await assertBannedCopyAbsent(page);
   await assertNoHorizontalOverflow(page);
 });

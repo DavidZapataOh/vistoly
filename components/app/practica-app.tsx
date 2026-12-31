@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { ExpedienteShell } from "@/components/app/expediente-shell";
 import { withViajero } from "@/lib/expediente/viajero";
+import { redirectIfPersonalConsentRequired } from "@/lib/scan/server-consent";
 import "@/app/(app)/practica/practica.css";
 
 type PracticeCard = {
@@ -54,6 +55,7 @@ export function PracticaApp() {
           }
           return;
         }
+        if (await redirectIfPersonalConsentRequired(response, "/practica")) return;
         if (response.status === 403) {
           if (!cancelled) setSessionNote("No puedes practicar con las respuestas de otro adulto.");
           return;
