@@ -702,6 +702,12 @@
 .ex-combobox input[aria-invalid="true"] {
   border-color: var(--ex-riesgo);
 }
+.ex-field input[aria-invalid="true"]:focus-visible,
+.ex-field textarea[aria-invalid="true"]:focus-visible,
+.ex-combobox input[aria-invalid="true"]:focus-visible {
+  outline: 2px solid var(--ex-riesgo);
+  outline-offset: 2px;
+}
 .ex-dna {
   align-self: flex-start;
   min-height: 52px;
@@ -809,9 +815,13 @@
   align-items: center;
 }
 .ex-review-copy .ex-summary-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-size: 16px;
   line-height: 1.2;
 }
+.ex-review-copy .ex-summary-title svg { flex: 0 0 auto; }
 .ex-review-copy { min-width: 0; }
 .ex-review-status {
   display: inline-flex;

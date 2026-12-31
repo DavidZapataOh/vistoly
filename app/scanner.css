@@ -96,6 +96,7 @@
   color: var(--scan-tinta-3);
   letter-spacing: 0.04em;
   text-transform: uppercase;
+  white-space: nowrap;
 }
 
 .scan-exit {
@@ -107,6 +108,7 @@
   border: 0;
   padding: 6px 12px;
   border-radius: var(--scan-r-pill);
+  white-space: nowrap;
   transition: background 150ms var(--scan-ease), color 150ms var(--scan-ease);
 }
 
@@ -853,7 +855,24 @@
 
 @media (max-width: 600px) {
   .scan-topbar-inner {
-    padding: 12px 16px;
+    padding: 8px 16px;
+    gap: 8px;
+    flex-wrap: nowrap;
+  }
+  .scan-topbar-meta {
+    gap: 8px;
+    min-width: 0;
+  }
+  .scan-brand-name {
+    font-size: 17px;
+  }
+  .scan-step-badge {
+    font-size: 11px;
+    letter-spacing: 0.02em;
+  }
+  .scan-exit {
+    padding: 6px 4px;
+    font-size: 13px;
   }
   .scan-wrap {
     padding: 28px 16px 56px;

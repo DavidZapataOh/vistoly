@@ -191,7 +191,8 @@ export function ExpedienteReview() {
                     />
                     <div className="ex-review-copy">
                       <h2 className="ex-summary-title">
-                        <VkIcon name={chapterIcon(chapter.id)} size={16} /> {chapter.labelEs}
+                        <VkIcon name={chapterIcon(chapter.id)} size={16} />
+                        <span>{chapter.labelEs}</span>
                       </h2>
                       <p className={`ex-review-status ${complete ? "done" : invalid ? "invalid" : "missing"}`}>
                         <VkIcon name={complete ? "check" : "alert"} size={14} />

@@ -56,5 +56,6 @@ export function completeDs160Answers(overrides: Ds160Answers = {}): Ds160Answers
       answers[field.id] = defaultValue(field);
     }
   }
+  if (!isFilled(answers.birthState)) answers.birthState = "Bogotá, D.C.";
   return { ...answers, ...overrides };
 }

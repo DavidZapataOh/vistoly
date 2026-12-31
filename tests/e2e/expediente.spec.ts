@@ -50,6 +50,10 @@ test("expediente hub renders D1 tokens and chapter rows", async ({ page }) => {
   await expect(page.locator(".ex-chapter-title", { hasText: "Pasaporte y datos personales" })).toBeVisible();
   await expect(page.locator(".ex-chapter-title", { hasText: "Foto" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Administrar grupo" })).toBeVisible();
+  const groupCard = page.locator(".ex-side-card").filter({ hasText: "Tu grupo" });
+  await expect(groupCard.locator(".ex-mini-name")).toHaveText("Tú");
+  await expect(groupCard.locator(".ex-mini-role")).toHaveText("Titular");
+  await expect(groupCard.getByText("Titular", { exact: true })).toHaveCount(1);
   await assertD1Tokens(page);
   await assertBannedCopyAbsent(page);
   await assertNoHorizontalOverflow(page);
@@ -167,6 +171,7 @@ test("birth place asks country first and finds municipalities without accents", 
 
   await expect(page.getByRole("heading", { name: "Lugar de nacimiento" })).toBeVisible();
   await expect(page.getByText("Colombia")).toBeVisible();
+  await expect(page.locator(".ex-q-progress span.on")).toHaveCount(6);
   await expect(page.getByRole("button", { name: "Cambiar" })).toBeVisible();
   await page.getByRole("combobox", { name: "Ciudad de nacimiento" }).fill("bogota");
   await page.getByRole("option", { name: "Bogotá, D.C." }).click();
@@ -178,6 +183,45 @@ test("birth place asks country first and finds municipalities without accents", 
   await page.getByRole("combobox", { name: "Ciudad de nacimiento" }).fill("xyzzy");
   await expect(page.getByRole("option", { name: "Usar “xyzzy”" })).toBeVisible();
   await assertNoHorizontalOverflow(page);
+});
+
+test("birth place save status settles and default country does not fill progress", async ({ page }) => {
+  const travelerId = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+  await page.route("**/api/expediente**", async (route) => {
+    if (route.request().method() === "PUT") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ missing: [], status: "expediente" }),
+      });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        activeTravelerId: travelerId,
+        active: {
+          canReadAnswers: true,
+          answers: {
+            surnames: "LOPEZ",
+            givenNames: "ANA",
+            fullNameNative: "__NO_APLICA__",
+            sex: "F",
+            maritalStatus: "single",
+            birthDate: "1990-04-12",
+          },
+          prefills: { mrz: {}, scanner: {} },
+        },
+      }),
+    });
+  });
+
+  await page.goto("/expediente/pasaporte-personal?pregunta=birthCountry");
+  await expect(page.getByRole("heading", { name: "Lugar de nacimiento" })).toBeVisible();
+  await expect(page.locator(".ex-autosave")).toHaveText("Guardado automático", { timeout: 5000 });
+  await expect(page.locator(".ex-q-progress span.on")).toHaveCount(6);
+  await expect(page.locator(".ex-progress-rail")).toHaveAttribute("aria-valuenow", /\d+/);
 });
 
 test("grupo shows the three-person AE1 price with the consular fee apart", async ({ page }) => {

@@ -10,6 +10,7 @@ import type {
   Ds160ShowIf,
   MissingRequiredField,
 } from "@/lib/visa-engine/ds160/types";
+import { countsTowardProgress } from "@/lib/expediente/place-progress";
 import { isAnswerComplete } from "@/lib/visa-engine/ds160/validate";
 
 function isFilled(value: Ds160AnswerValue | undefined): boolean {
@@ -102,7 +103,7 @@ export function computeChapterProgress(
     const requiredVisible = schema.fields.filter(
       (field) => field.chapter === chapter.id && field.required && isFieldVisible(field, answers),
     );
-    const done = requiredVisible.filter((field) => isAnswerComplete(field, answers[field.id])).length;
+    const done = requiredVisible.filter((field) => countsTowardProgress(schema, field, answers)).length;
     const total = requiredVisible.length;
     chapters[chapter.id] = { done, total };
     if (total > 0 && done === total) chaptersDone += 1;

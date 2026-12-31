@@ -8,7 +8,8 @@ import { Disclosure } from "@/components/app/disclosure";
 import { COUNTRY_FIELD_IDS, CountryField } from "@/components/app/country-field";
 import { PlaceFields, placeGroupForField, type PlaceGroup } from "@/components/app/place-fields";
 import { VkIcon } from "@/components/app/visual-kit";
-import { clientChapters, clientFieldsForChapter, clientProgress } from "@/lib/expediente/client-schema";
+import { clientChapters, clientFieldsForChapter, clientProgress, CLIENT_DS160_SCHEMA } from "@/lib/expediente/client-schema";
+import { countsTowardProgress } from "@/lib/expediente/place-progress";
 import { withViajero } from "@/lib/expediente/viajero";
 import { redirectIfPersonalConsentRequired } from "@/lib/scan/server-consent";
 import { US_STATES } from "@/lib/geo/us-states";
@@ -35,6 +36,7 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
   const [sessionNote, setSessionNote] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const saveChain = useRef(Promise.resolve());
+  const saveSeq = useRef(0);
 
   const fields = clientFieldsForChapter(chapter.id, answers);
   const steps = wizardSteps(fields);
@@ -84,6 +86,7 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
 
   async function persist(patch: Ds160Answers) {
     if (!travelerId || !canEdit) return null;
+    const seq = ++saveSeq.current;
     setAutosave("saving");
     try {
       const response = await fetch(`/api/expediente/${travelerId}/answers`, {
@@ -93,13 +96,14 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
       });
       if (await redirectIfPersonalConsentRequired(response, "/expediente")) return null;
       if (!response.ok) {
-        setAutosave(null);
+        if (seq === saveSeq.current) setAutosave(null);
         return null;
       }
-      setAutosave("saved");
-      return (await response.json()) as { missing?: Array<{ id: string }> };
+      const payload = (await response.json()) as { missing?: Array<{ id: string }> };
+      if (seq === saveSeq.current) setAutosave("saved");
+      return payload;
     } catch {
-      setAutosave(null);
+      if (seq === saveSeq.current) setAutosave(null);
       return null;
     }
   }
@@ -134,6 +138,7 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
       return;
     }
     if (travelerId && canEdit) {
+      await saveChain.current;
       const saved = await persist(answers);
       const missingIds = new Set((saved?.missing ?? []).map((item) => item.id));
       const serverIssues = stepFields.filter((item) => item.required && missingIds.has(item.id));
@@ -233,7 +238,7 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
             </p>
             <div className="ex-q-progress" aria-hidden="true">
               {fields.map((item) => (
-                <span key={item.id} className={isValidAnswer(item, answers[item.id]) ? "on" : ""} />
+                <span key={item.id} className={countsTowardProgress(CLIENT_DS160_SCHEMA, item, answers) ? "on" : ""} />
               ))}
             </div>
             {current?.kind === "place" ? (
