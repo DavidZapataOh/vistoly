@@ -1,5 +1,6 @@
 import { US_B1B2_DS160_SCHEMA } from "@/lib/visa-engine/ds160/schema";
 import type { Ds160AnswerValue, Ds160Answers, Ds160Field } from "@/lib/visa-engine/ds160/types";
+import { mustAnswerField } from "@/lib/visa-engine/ds160/validate";
 import { isFieldVisible } from "@/lib/visa-engine/mapping";
 
 const DATE_DEFAULTS: Record<string, string> = {
@@ -51,7 +52,7 @@ export function completeDs160Answers(overrides: Ds160Answers = {}): Ds160Answers
   const answers: Ds160Answers = { ...overrides };
   for (let pass = 0; pass < 6; pass += 1) {
     for (const field of US_B1B2_DS160_SCHEMA.fields) {
-      if (!field.required || !isFieldVisible(field, answers)) continue;
+      if (!mustAnswerField(field) || !isFieldVisible(field, answers)) continue;
       if (isFilled(answers[field.id])) continue;
       answers[field.id] = defaultValue(field);
     }

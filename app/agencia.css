@@ -102,6 +102,17 @@
   border: 1.5px solid var(--ag-linea);
 }
 
+.ag-hero .ag-btn {
+  background: var(--ag-mango);
+  color: var(--ag-noche);
+}
+
+.ag-hero .ag-btn-ghost {
+  background: transparent;
+  border-color: var(--ag-claro);
+  color: #f6f8f7;
+}
+
 .ag-hero {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -131,6 +142,7 @@
 
 .ag-qr {
   background: #f6f8f7;
+  justify-self: start;
   border-radius: 16px;
   padding: 10px;
 }
@@ -193,9 +205,61 @@
   margin: 0;
 }
 
+.ag-empty {
+  margin: 14px 0 0;
+  font-size: 15px;
+  color: var(--ag-tinta-2);
+}
+
 @media (max-width: 800px) {
-  .ag-hero,
-  .ag-kpis {
+  .ag-hero {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ag-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ag-kpis strong {
+    font-size: 21px;
+  }
+}
+
+/* Six columns do not fit a phone, so each client becomes a labeled block. */
+@media (max-width: 640px) {
+  .ag-card table,
+  .ag-card tbody {
+    display: block;
+  }
+
+  .ag-card thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .ag-card tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    padding: 16px 0;
+    border-top: 1px solid var(--ag-linea);
+  }
+
+  .ag-card td {
+    padding: 0;
+    border: 0;
+    font-size: 16px;
+  }
+
+  .ag-card td::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 2px;
+    font-family: var(--font-sans);
+    font-size: 13px;
+    color: var(--ag-tinta-2);
   }
 }

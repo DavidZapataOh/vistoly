@@ -29,7 +29,9 @@ describe("DS-160 schema integrity", () => {
       ids.add(field.id);
       expect(DS160_CHAPTER_IDS).toContain(field.chapter);
       expect(field.labelEs.length).toBeGreaterThan(0);
-      expect(field.helpEs.length).toBeGreaterThan(0);
+      // Help is optional, but it must say something specific when present.
+      expect(typeof field.helpEs).toBe("string");
+      expect(field.helpEs).not.toMatch(/Responde con el dato real/);
       expect(field.consulWhyEs.length).toBeGreaterThan(0);
       expect(field.type).toBeTruthy();
       expect(typeof field.required).toBe("boolean");

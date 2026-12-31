@@ -233,9 +233,10 @@ export function GrupoApp() {
                       </div>
                       <span className="ex-member-progress-text">{percent}%</span>
                     </div>
-                    <div>
+                    <div className="ex-member-actions">
                       {member.canReadAnswers === false ? (
-                        <span className="ex-member-action" aria-disabled="true">
+                        <span className="ex-member-private">
+                          <VkIcon name="lock" size={16} />
                           Privado
                         </span>
                       ) : (
@@ -366,9 +367,10 @@ export function GrupoApp() {
               </div>
             ) : null}
 
-            <p className="ex-minor-note">
-              <Link href="/radar">Abrir el radar del grupo</Link>
-            </p>
+            <Link href="/radar" className="ex-group-radar">
+              <VkIcon name="calendar" size={18} />
+              Abrir el radar del grupo
+            </Link>
           </div>
 
           <aside className="ex-side">

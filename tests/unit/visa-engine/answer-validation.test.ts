@@ -35,7 +35,23 @@ describe("dossier answer validation", () => {
     });
     expect(countryOnly.chapters["pasaporte-personal"]?.done).toBe(0);
     expect(withCity.chapters["pasaporte-personal"]?.done).toBe(0);
-    expect(completePlace.chapters["pasaporte-personal"]?.done).toBe(2);
+    expect(completePlace.chapters["pasaporte-personal"]?.done).toBe(3);
+  });
+
+  it("keeps the dossier open while a Does Not Apply field is still blank", () => {
+    const { fullNameNative: _blank, ...withoutNativeName } = completeDs160Answers();
+    void _blank;
+    const chapter = (answers: typeof withoutNativeName) =>
+      computeChapterProgress(US_B1B2_DS160_SCHEMA, answers).chapters["pasaporte-personal"]!;
+    expect(getMissingRequiredFields(US_B1B2_DS160_SCHEMA, withoutNativeName).map((field) => field.id)).toEqual([
+      "fullNameNative",
+    ]);
+    expect(canMarkDs160Ready(US_B1B2_DS160_SCHEMA, withoutNativeName)).toBe(false);
+    expect(chapter(withoutNativeName).done).toBe(chapter(withoutNativeName).total - 1);
+
+    const answered = { ...withoutNativeName, fullNameNative: DOES_NOT_APPLY };
+    expect(canMarkDs160Ready(US_B1B2_DS160_SCHEMA, answered)).toBe(true);
+    expect(chapter(answered).done).toBe(chapter(answered).total);
   });
 
   it("counts an explicit No aplica only on fields that allow it", () => {

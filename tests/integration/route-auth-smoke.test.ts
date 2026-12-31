@@ -51,6 +51,7 @@ describe("unauthenticated API smoke", () => {
           body: JSON.stringify({ action: "confirm_slot" }),
         }),
       )],
+    ["radar payment", async () => (await import("@/app/api/radar/payment/route")).POST()],
     ["invites list", async () => (await import("@/app/api/groups/invites/route")).GET()],
     ["unsubscribe", async () => (await import("@/app/api/messaging/unsubscribe/route")).POST()],
     ["outcome", async () => (await import("@/app/api/expediente/outcome/route")).GET()],

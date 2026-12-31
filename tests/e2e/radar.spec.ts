@@ -58,3 +58,57 @@ test("radar blocks blank fields, bad dates, an inverted range, and an unchecked 
   await expect(page.locator('input[type="checkbox"]')).not.toBeChecked();
   await expect(page.getByLabel("Desde")).toHaveValue("");
 });
+
+const reprogrammed = {
+  id: "sub-1",
+  groupId: "group-1",
+  status: "rescheduled",
+  mode: "alert_only",
+  needsAsc: true,
+  scheduleId: "12345678",
+  currentAppointmentDate: "2027-03-15",
+  targetMinDate: "2027-01-10",
+  targetMaxDate: "2027-09-01",
+  lastCheckedAt: "2026-12-31T12:00:00Z",
+  lastVerifiedDate: "2027-03-15",
+  pendingSlotDate: null,
+};
+
+test("a verified change shows both dates and opens the pending charge", async ({ page }) => {
+  await page.route("**/api/radar", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        groupId: "group-1",
+        radarPaidAt: null,
+        subscription: reprogrammed,
+        previousAppointmentDate: "2027-11-20",
+        pendingPayment: { amountCop: 100000 },
+        events: [],
+        mandateActive: true,
+      }),
+    });
+  });
+  let attempts = 0;
+  await page.route("**/api/radar/payment", async (route) => {
+    attempts += 1;
+    await route.fulfill(
+      attempts === 1
+        ? { status: 503, contentType: "application/json", body: JSON.stringify({ error: "El pago no está disponible en este momento." }) }
+        : { status: 200, contentType: "application/json", body: JSON.stringify({ checkoutUrl: "/terminos?pago=radar" }) },
+    );
+  });
+
+  await page.goto("/radar");
+  await expect(page.getByRole("heading", { name: "250 días antes" })).toBeVisible();
+  await expect(page.locator(".radar-diff")).toContainText("20 de noviembre de 2027");
+  await expect(page.locator(".radar-diff")).toContainText("15 de marzo de 2027");
+  await expect(page.locator(".vk-step.current")).toContainText("Te avisamos");
+
+  const pay = page.getByRole("button", { name: "Pagar COP 100.000" });
+  await pay.click();
+  await expect(page.locator(".radar-error")).toHaveText("El pago no está disponible en este momento.");
+  await pay.click();
+  await expect(page).toHaveURL(/pago=radar/);
+});

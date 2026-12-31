@@ -198,11 +198,13 @@
   color: var(--radar-petroleo-700);
   border-radius: 999px;
   padding: 6px 12px;
+  margin: 12px 0 16px;
 }
 
 .radar-diff {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 12px;
 }
 
@@ -212,6 +214,47 @@
   padding: 14px;
 }
 
+.radar-diff .after {
+  background: var(--radar-petroleo-100);
+}
+
+.radar-diff .after strong {
+  color: var(--radar-petroleo);
+}
+
+.radar-pay {
+  display: grid;
+  gap: 14px;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--radar-linea);
+}
+
+.radar-pay p {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  font-size: 16px;
+}
+
+.radar-pay strong {
+  font-family: var(--font-display);
+  font-size: 22px;
+  white-space: nowrap;
+}
+
+.radar-paid {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 16px 0 0;
+  color: #1e7a4c;
+  font-size: 15px;
+  font-weight: 600;
+}
+
 .radar-diff span {
   display: block;
   font-size: 13px;
@@ -219,8 +262,11 @@
 }
 
 .radar-diff strong {
+  display: block;
+  margin-top: 4px;
   font-family: var(--font-mono);
-  font-size: 18px;
+  font-size: 16px;
+  line-height: 1.35;
 }
 
 .radar-timeline {
@@ -246,7 +292,22 @@
 }
 
 .radar-note {
+  margin: 12px 0;
   font-size: 14px;
   color: var(--radar-tinta-2);
   line-height: 1.5;
+}
+
+.radar-note svg {
+  display: inline-block;
+  vertical-align: -3px;
+  margin-right: 2px;
+}
+
+.radar-card > .radar-note:last-child {
+  margin-bottom: 0;
+}
+
+.radar-wrap .vk-disclosure {
+  margin-bottom: 14px;
 }

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Disclosure } from "@/components/app/disclosure";
 import { ScannerHeader } from "@/components/app/scanner-header";
+import { formatCop } from "@/components/app/expediente-shell";
 import { StepRail, VkIcon, formatSpanishDate } from "@/components/app/visual-kit";
 import { RADAR_MANDATE_TEXT } from "@/lib/ais-radar/mandate-copy";
 import type { RadarSafeSubscription, RadarTimelineEvent } from "@/lib/ais-radar/types";
@@ -14,6 +15,8 @@ type RadarState = {
   radarPaidAt: string | null;
   subscription: RadarSafeSubscription | null;
   events: RadarTimelineEvent[];
+  previousAppointmentDate?: string | null;
+  pendingPayment?: { amountCop: number } | null;
   mandateActive: boolean;
   hasWhatsAppPhone?: boolean;
 };
@@ -54,6 +57,17 @@ function colombianToIso(value: string): string | null {
   const date = new Date(Date.UTC(year, month - 1, day));
   if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
   return `${match[3]}-${match[2]}-${match[1]}`;
+}
+
+function daysBetween(earlier: string, later: string): number {
+  return Math.round((Date.parse(`${later}T00:00:00Z`) - Date.parse(`${earlier}T00:00:00Z`)) / 86_400_000);
+}
+
+const WATCHING = new Set(["active", "paused", "cooldown", "error"]);
+
+function currentRadarStep(status: string | undefined): "ais" | "watch" | "alert" {
+  if (!status || status === "revoked") return "ais";
+  return WATCHING.has(status) ? "watch" : "alert";
 }
 
 function publicRadarError(message: string): string {
@@ -134,9 +148,13 @@ export function RadarApp() {
   }, []);
 
   const pending = state?.subscription?.pendingSlotDate;
-  const previous = state?.subscription?.currentAppointmentDate;
   const verified = state?.subscription?.lastVerifiedDate;
-  const showDiff = Boolean(pending || verified);
+  // While a slot waits for confirmation the current appointment is the "before".
+  // After a verified change it already holds the new date, so the server sends the earlier one.
+  const before = pending ? state?.subscription?.currentAppointmentDate : state?.previousAppointmentDate;
+  const after = pending ?? verified;
+  const daysEarlier = before && after ? daysBetween(after, before) : 0;
+  const pendingPayment = state?.pendingPayment ?? null;
 
   const statusLabel = useMemo(() => {
     const status = state?.subscription?.status;
@@ -248,13 +266,31 @@ export function RadarApp() {
     await load();
   }
 
+  async function openPayment() {
+    setBusy(true);
+    setError(null);
+    try {
+      const response = await fetch("/api/radar/payment", { method: "POST" });
+      const payload = (await response.json().catch(() => null)) as { checkoutUrl?: string; error?: string } | null;
+      if (!response.ok || !payload?.checkoutUrl) {
+        setError(payload?.error ?? "No pudimos abrir el pago. Inténtalo de nuevo.");
+        return;
+      }
+      window.location.assign(payload.checkoutUrl);
+    } catch {
+      setError("No pudimos abrir el pago. Revisa tu conexión e inténtalo de nuevo.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <main className="radar-shell">
       <ScannerHeader badge="Radar de citas" actionLabel="Ir al expediente" actionHref="/expediente" />
       <div className="radar-wrap">
         <h1 className="radar-title">Vigila un cupo más cercano</h1>
         <StepRail
-          current="ais"
+          current={currentRadarStep(state?.subscription?.status)}
           steps={[
             { id: "ais", label: "Conectas tu cuenta AIS", icon: "account" },
             { id: "watch", label: "Vigilamos cupos", icon: "calendar" },
@@ -286,23 +322,46 @@ export function RadarApp() {
 
         {state?.subscription ? (
           <p className="radar-status">
-            Última revisión · {formatWhen(state.subscription.lastCheckedAt)} · {statusLabel}
+            Última revisión · {formatWhen(state.subscription.lastCheckedAt)}
           </p>
         ) : null}
 
-        {showDiff ? (
+        {after || pendingPayment ? (
           <section className="radar-card">
-            <h2>Antes y después</h2>
-            <div className="radar-diff">
-              <div>
-                <span>Cita anterior</span>
-                <strong>{previous ? formatSpanishDate(previous) : previous}</strong>
+            {after ? (
+              <>
+                <h2>{daysEarlier > 0 ? `${daysEarlier} ${daysEarlier === 1 ? "día" : "días"} antes` : "Tu nueva cita"}</h2>
+                <div className="radar-diff">
+                  {before ? (
+                    <div>
+                      <span>{pending ? "Cita actual" : "Cita anterior"}</span>
+                      <strong>{formatSpanishDate(before)}</strong>
+                    </div>
+                  ) : null}
+                  <div className="after">
+                    <span>{pending ? "Cupo encontrado" : "Cita verificada"}</span>
+                    <strong>{formatSpanishDate(after)}</strong>
+                  </div>
+                </div>
+              </>
+            ) : null}
+            {pendingPayment ? (
+              <div className="radar-pay">
+                <p>
+                  <span>Pago único del grupo</span>
+                  <strong>{formatCop(pendingPayment.amountCop)}</strong>
+                </p>
+                <button type="button" className="radar-btn" disabled={busy} onClick={() => void openPayment()}>
+                  Pagar {formatCop(pendingPayment.amountCop)}
+                </button>
+                {error ? <p className="radar-error" role="alert">{error}</p> : null}
               </div>
-              <div>
-                <span>{verified ? "Cita verificada" : "Cupo encontrado"}</span>
-                <strong>{formatSpanishDate(verified ?? pending ?? "")}</strong>
-              </div>
-            </div>
+            ) : verified && !pending && state?.radarPaidAt ? (
+              <p className="radar-paid">
+                <VkIcon name="check" size={16} />
+                Radar pagado
+              </p>
+            ) : null}
             {state?.subscription?.status === "awaiting_confirmation" ? (
               <div className="radar-actions">
                 <button type="button" className="radar-btn" disabled={busy} onClick={() => void confirm("confirm_slot")}>
@@ -405,7 +464,9 @@ export function RadarApp() {
             }}
           >
             <h2>Credenciales AIS</h2>
-            <p className="radar-note">Se cifran.</p>
+            <p className="radar-note">
+              <VkIcon name="lock" size={16} /> Se cifran.
+            </p>
             <div className="radar-grid">
               <label>
                 <span className="radar-label">Correo de AIS</span>
@@ -523,7 +584,7 @@ export function RadarApp() {
           </section>
         )}
 
-        {error ? <p className="radar-error">{error}</p> : null}
+        {error && !pendingPayment ? <p className="radar-error">{error}</p> : null}
 
         <section className="radar-card">
           <h2>Línea de tiempo</h2>
