@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { ScannerHeader } from "@/components/app/scanner-header";
+import { VkIcon, formatSpanishDate } from "@/components/app/visual-kit";
 import { RADAR_MANDATE_TEXT } from "@/lib/ais-radar/mandate-copy";
 import type { RadarSafeSubscription, RadarTimelineEvent } from "@/lib/ais-radar/types";
 import "@/app/scanner.css";
@@ -207,13 +208,29 @@ export function RadarApp() {
     <main className="radar-shell">
       <ScannerHeader badge="Radar de citas" actionLabel="Ir al expediente" actionHref="/expediente" />
       <div className="radar-wrap">
-        <p className="radar-kicker">Bogotá · Embajada y CAS</p>
         <h1 className="radar-title">Vigila un cupo más cercano, en tu propia cuenta</h1>
-        <p className="radar-lead">
-          Eliges el rango. El radar consulta AIS con tu mandato. Si aparece una fecha anterior, tú
-          confirmas. El cobro de COP 100.000 por grupo ocurre una sola vez y solo después de verificar
-          la nueva cita.
-        </p>
+        <div className="vk-calendar">
+          <div className="vk-calendar-day">
+            <VkIcon name="calendar" size={16} />
+            <strong>{currentAppointmentDate ? currentAppointmentDate.slice(8, 10) : "—"}</strong>
+            <span>{currentAppointmentDate ? formatSpanishDate(currentAppointmentDate).split(" de ")[1] : "Cita"}</span>
+          </div>
+          <div>
+            <p className="vk-calendar-date">
+              {currentAppointmentDate ? formatSpanishDate(currentAppointmentDate) : "Aún no hay cita cargada"}
+            </p>
+            <p className="vk-calendar-meta">
+              {statusLabel}
+              {targetMinDate && targetMaxDate
+                ? ` · ${formatSpanishDate(targetMinDate)} – ${formatSpanishDate(targetMaxDate)}`
+                : " · Elige el rango"}
+            </p>
+          </div>
+        </div>
+        <ul className="vk-chips">
+          <li className="vk-chip">Tú confirmas</li>
+          <li className="vk-chip">COP 100.000 después de verificar</li>
+        </ul>
 
         <aside className="radar-banner">
           <p>
@@ -236,11 +253,11 @@ export function RadarApp() {
             <div className="radar-diff">
               <div>
                 <span>Cita anterior</span>
-                <strong>{previous}</strong>
+                <strong>{previous ? formatSpanishDate(previous) : previous}</strong>
               </div>
               <div>
                 <span>{verified ? "Cita verificada" : "Cupo encontrado"}</span>
-                <strong>{verified ?? pending}</strong>
+                <strong>{formatSpanishDate(verified ?? pending ?? "")}</strong>
               </div>
             </div>
             {state?.subscription?.status === "awaiting_confirmation" ? (
@@ -336,9 +353,7 @@ export function RadarApp() {
             }}
           >
             <h2>Credenciales AIS</h2>
-            <p className="radar-note">
-              El correo y la contraseña se cifran en el servidor. Nunca vuelven al navegador.
-            </p>
+            <p className="radar-note">Se cifran. No vuelven al navegador.</p>
             <div className="radar-grid">
               <label>
                 <span className="radar-label">Correo de AIS</span>
@@ -373,10 +388,18 @@ export function RadarApp() {
                 autoComplete="tel"
               />
             </label>
-            <p className="radar-note">
-              Si lo guardas, lo ciframos y lo usamos solo para avisarte de un cupo. Formato Colombia:
-              +57 y 10 dígitos.
-            </p>
+            <p className="radar-note">Opcional. +57 y 10 dígitos. Solo para avisarte.</p>
+            <div className="vk-calendar" aria-label="Vista previa del aviso">
+              <div className="vk-calendar-day">
+                <VkIcon name="chat" size={16} />
+                <strong>WA</strong>
+                <span>Aviso</span>
+              </div>
+              <div>
+                <p className="vk-calendar-date">Cupo anterior encontrado</p>
+                <p className="vk-calendar-meta">Tú confirmas antes de reprogramar.</p>
+              </div>
+            </div>
             <label className="radar-check" style={{ marginTop: 16 }}>
               <input
                 type="checkbox"
@@ -458,7 +481,7 @@ export function RadarApp() {
               ))}
             </ol>
           ) : (
-            <p className="radar-note">Cuando actives el radar, aquí verás cada revisión y cada aviso.</p>
+            <p className="radar-note">Aquí aparecen las revisiones cuando el radar esté activo.</p>
           )}
         </section>
       </div>

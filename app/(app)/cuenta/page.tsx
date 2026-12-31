@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AccountForm } from "@/components/app/account-form";
+import { StepRail } from "@/components/app/visual-kit";
 import { OutcomePanel } from "@/components/app/outcome-panel";
 import { VaultPrivacyPanel } from "@/components/app/vault-privacy-panel";
 import { Logo } from "@/components/marketing/shared";
@@ -101,7 +102,7 @@ export default async function CuentaPage({
       <header className="border-b border-linea bg-papel">
         <div className="mx-auto flex h-16 w-full max-w-[440px] items-center justify-between px-5">
           <Logo />
-          <Link href="/escaner" className="inline-flex min-h-[48px] items-center text-[14px] font-medium text-petroleo">
+          <Link href="/escaner" className="inline-flex min-h-[48px] items-center text-[14px] font-medium text-petroleo underline underline-offset-4">
             Volver al diagnóstico
           </Link>
         </div>
@@ -112,11 +113,18 @@ export default async function CuentaPage({
             <h1 className="text-[32px] leading-[1.05] tracking-[-0.03em] md:text-[40px]">
               {journey ? "Empieza tu trámite" : "Guarda tu progreso"}
             </h1>
-            <p className="mt-3 max-w-[42ch] text-[17px] leading-relaxed text-tinta-2">
-              {journey
-                ? "Autoriza a Vistoly a guardar tus datos y continúa a tu expediente. Puedes entrar con el correo o con Google."
-                : "Crea tu cuenta con el correo o con Google. Tus respuestas siguen en este teléfono y quedan ligadas a la misma sesión."}
-            </p>
+            {journey ? (
+              <StepRail
+                current="cuenta"
+                steps={[
+                  { id: "cuenta", label: "Cuenta", icon: "account" },
+                  { id: "expediente", label: "Expediente", icon: "folder" },
+                  { id: "revision", label: "Revisión", icon: "review" },
+                ]}
+              />
+            ) : (
+              <p className="mt-3 text-[16px] text-tinta-2">Tus respuestas siguen en este teléfono.</p>
+            )}
             <div className="mt-8">
               <AccountForm
                 errorCode={params.error ?? null}

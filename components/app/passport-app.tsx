@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ConsentSensitive } from "@/components/app/consent-sensitive";
+import { PassportExample } from "@/components/app/visual-kit";
 import { Encaje } from "@/components/marketing/shared";
 import type { Td3Fields } from "@/lib/mrz/parse";
 import { redirectIfPersonalConsentRequired } from "@/lib/scan/server-consent";
@@ -336,9 +337,6 @@ export function PassportApp() {
       {step === "scan" ? (
         <div className="pp-wrap-wide">
           <h1 className="pp-title">Encuadra las dos líneas de abajo</h1>
-          <p className="pp-subtitle">
-            Abre tu pasaporte en la página de la foto y alinea la franja de códigos dentro del marco.
-          </p>
           <div className="pp-capture-grid">
             <div className="pp-camera">
               <div className="pp-camera-top">
@@ -359,9 +357,7 @@ export function PassportApp() {
                 )}
                 <span className="pp-mrz-guide" aria-hidden="true" />
               </div>
-              <p className="pp-camera-hint">
-                Mantén el pasaporte quieto, plano y paralelo al teléfono. La franja resaltada son las dos líneas de códigos.
-              </p>
+              <p className="pp-camera-hint">La franja marcada son las dos líneas de códigos.</p>
               <div className="pp-camera-controls">
                 <button type="button" className="pp-cam-side" onClick={() => fileRef.current?.click()}>
                   Subir de la galería
@@ -421,23 +417,13 @@ export function PassportApp() {
               ) : null}
             </div>
             <aside className="pp-panel pp-tips">
-              <h2>Para que la lectura salga bien</h2>
-              <ul>
-                {[
-                  "Usa luz pareja, de día si puedes, y evita el flash: el reflejo tapa los códigos.",
-                  "Pon el pasaporte abierto y plano sobre una mesa lisa.",
-                  "Sostén el teléfono paralelo a la página, desde arriba.",
-                  "Deja ver la página completa, con las cuatro esquinas y las dos líneas de abajo.",
-                  "No tapes nada con los dedos ni con la funda del pasaporte.",
-                ].map((tip) => (
-                  <li key={tip}>
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <path d="M20 6 9 17l-5-5" />
-                    </svg>
-                    <span>{tip}</span>
-                  </li>
-                ))}
-              </ul>
+              <h2>Así se lee bien</h2>
+              <div className="vk-examples" aria-label="Ejemplos de foto del pasaporte">
+                <PassportExample kind="ok" />
+                <PassportExample kind="crop" />
+                <PassportExample kind="glare" />
+                <PassportExample kind="blur" />
+              </div>
               <div className="pp-tips-foot">
                 <p>¿No tienes cámara o prefieres digitar?</p>
                 <button type="button" className="pp-link-btn" onClick={() => setStep("manual")}>
@@ -452,7 +438,6 @@ export function PassportApp() {
       {step === "review" ? (
         <div className="pp-wrap">
           <h1 className="pp-title">¿Leímos bien tu pasaporte?</h1>
-          <p className="pp-subtitle">Compara cada dato con tu pasaporte. Si algo no coincide, corrígelo aquí mismo.</p>
           <div className="pp-panel">
             {reviewRows.map((row) => (
               <div className="pp-row" key={row.key}>
@@ -474,7 +459,7 @@ export function PassportApp() {
                   aria-label={`Editar ${row.label}`}
                   onClick={() => setEditing(row.key)}
                 >
-                  ✎
+                  Editar
                 </button>
               </div>
             ))}
@@ -482,14 +467,10 @@ export function PassportApp() {
           <div className={`pp-verify${checksPassed ? "" : " warn"}`}>
             <div>
               <strong>{checksPassed ? "Dígitos de control verificados" : "Revisa los datos antes de continuar"}</strong>
-              <span>
-                {checksPassed
-                  ? "Las dos líneas de códigos coinciden entre sí, así que la lectura es consistente."
-                  : "Corrige cualquier dato que no coincida con tu pasaporte."}
-              </span>
+              <span>{checksPassed ? "Los códigos coinciden." : "Corrige lo que no coincida."}</span>
             </div>
           </div>
-          <p className="pp-note">Usaremos tu nombre exactamente como aparece en el pasaporte, porque así debe ir en el DS-160.</p>
+          <p className="pp-note">El nombre va igual que en el pasaporte.</p>
           <label className="pp-check-row pp-keep">
             <input
               type="checkbox"
@@ -513,16 +494,14 @@ export function PassportApp() {
               Sí, está bien
             </button>
           </div>
-          <p className="pp-privacy-note">Estos datos se guardan cifrados en tu expediente. Puedes corregirlos después.</p>
+          <p className="pp-privacy-note">Se guardan cifrados.</p>
         </div>
       ) : null}
 
       {step === "manual" ? (
         <div className="pp-wrap">
           <h1 className="pp-title">Escribe los datos de tu pasaporte</h1>
-          <p className="pp-subtitle">
-            Cópialos tal como aparecen en la página de la foto. No necesitas autorizar el escaneo para seguir.
-          </p>
+          <p className="pp-subtitle">Cópialos de la página de la foto.</p>
           <form
             className="pp-panel pp-form-grid"
             onSubmit={(event) => {
@@ -600,7 +579,7 @@ export function PassportApp() {
             </p>
           ) : null}
           <p className="pp-privacy-note">
-            Tus datos se guardan cifrados. Escribirlos a mano no cambia el precio ni bloquea tu solicitud.
+            Se guardan cifrados. Escribirlos a mano no cambia el precio.
           </p>
         </div>
       ) : null}
@@ -608,7 +587,7 @@ export function PassportApp() {
       {step === "saved" ? (
         <div className="pp-wrap">
           <h1 className="pp-title">Pasaporte guardado</h1>
-          <p className="pp-subtitle">Los datos quedaron cifrados en tu expediente. Puedes revisarlos o borrarlos desde tu cuenta.</p>
+          <p className="pp-subtitle">Quedó cifrado en tu expediente.</p>
           <div className="pp-actions">
             <Link href="/cuenta" className="pp-btn-primary">
               Ir a mi cuenta

@@ -54,11 +54,92 @@ test("wizard navigation moves between focused questions", async ({ page }) => {
   await page.goto("/expediente/pasaporte-personal");
   await expect(page.getByRole("heading", { name: "Apellidos" })).toBeVisible();
   await expect(page.getByText("¿Por qué pregunta esto un cónsul?")).toBeVisible();
+  await page.getByLabel("Apellidos").fill("Lopez");
   await page.getByRole("button", { name: "Continuar" }).click();
   await expect(page.getByRole("heading", { name: "Nombres" })).toBeVisible();
   await page.getByRole("button", { name: "Anterior" }).click();
   await expect(page.getByRole("heading", { name: "Apellidos" })).toBeVisible();
   await assertBannedCopyAbsent(page);
+  await assertNoHorizontalOverflow(page);
+});
+
+test("consul helper is a disclosure with a large tap target", async ({ page }) => {
+  await page.goto("/expediente/pasaporte-personal");
+  const summary = page.locator("details.vk-disclosure summary", { hasText: "cónsul" });
+  await expect(summary).toHaveAttribute("aria-expanded", "false");
+  const box = await summary.boundingBox();
+  expect(box?.height ?? 0).toBeGreaterThanOrEqual(48);
+  await summary.click();
+  await expect(summary).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator("details.vk-disclosure[open] .vk-disclosure-panel")).toBeVisible();
+});
+
+test("continuar stays on an empty required field and does not mark progress complete", async ({ page }) => {
+  await page.goto("/expediente/pasaporte-personal");
+  await expect(page.getByRole("heading", { name: "Apellidos" })).toBeVisible();
+  const before = await page.getByRole("progressbar").getAttribute("aria-valuenow");
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await expect(page.getByRole("heading", { name: "Apellidos" })).toBeVisible();
+  await expect(page.locator("#surnames-error")).toHaveText("Completa este dato.");
+  await expect(page.getByLabel("Apellidos")).toBeFocused();
+  await expect(page.getByRole("progressbar")).toHaveAttribute("aria-valuenow", before ?? "0");
+  await assertNoHorizontalOverflow(page);
+});
+
+test("partial answers do not complete a chapter", async ({ page }) => {
+  await page.goto("/expediente/pasaporte-personal");
+  await page.getByLabel("Apellidos").fill("Lopez");
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await expect(page.getByRole("heading", { name: "Nombres" })).toBeVisible();
+  const now = Number(await page.getByRole("progressbar").getAttribute("aria-valuenow"));
+  expect(now).toBeGreaterThan(0);
+  expect(now).toBeLessThan(100);
+  const segments = page.locator(".ex-q-progress span");
+  const filled = await page.locator(".ex-q-progress span.on").count();
+  expect(filled).toBeLessThan(await segments.count());
+});
+
+test("No aplica is an explicit answer for a field that may not apply", async ({ page }) => {
+  await page.goto("/expediente/pasaporte-personal");
+  await page.getByLabel("Apellidos").fill("Lopez");
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await page.getByLabel("Nombres").fill("Ana");
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await expect(page.getByRole("heading", { name: "Nombre completo en alfabeto nativo" })).toBeVisible();
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await expect(page.locator("#fullNameNative-error")).toContainText("No aplica");
+  await page.getByRole("button", { name: "No aplica" }).click();
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await expect(page.getByRole("heading", { name: "Sexo" })).toBeVisible();
+});
+
+test("birth place asks country first and finds municipalities without accents", async ({ page }) => {
+  await page.goto("/expediente/pasaporte-personal");
+  await page.getByLabel("Apellidos").fill("Lopez");
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await page.getByLabel("Nombres").fill("Ana");
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await page.getByRole("button", { name: "No aplica" }).click();
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await page.getByRole("button", { name: "Femenino" }).click();
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await page.getByRole("button", { name: "Soltero o soltera" }).click();
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await page.getByLabel("Fecha de nacimiento").fill("1990-04-12");
+  await page.getByRole("button", { name: "Continuar" }).click();
+
+  await expect(page.getByRole("heading", { name: "Lugar de nacimiento" })).toBeVisible();
+  await expect(page.getByText("Colombia")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Cambiar" })).toBeVisible();
+  await page.getByRole("combobox", { name: "Ciudad de nacimiento" }).fill("bogota");
+  await page.getByRole("option", { name: "Bogotá, D.C." }).click();
+  await expect(page.getByLabel("Departamento")).toHaveValue("Bogotá, D.C.");
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await expect(page.getByRole("heading", { name: "Nacionalidad" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Anterior" }).click();
+  await page.getByRole("combobox", { name: "Ciudad de nacimiento" }).fill("xyzzy");
+  await expect(page.getByRole("option", { name: "Usar “xyzzy”" })).toBeVisible();
   await assertNoHorizontalOverflow(page);
 });
 

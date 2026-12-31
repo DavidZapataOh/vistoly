@@ -97,5 +97,6 @@ export function formatCeacValue(
   }
   if (raw === "yes") return "YES";
   if (raw === "no") return "NO";
+  if (raw === "does_not_apply") return "DOES NOT APPLY";
   return formatCeacText(raw, options?.maxLength);
 }

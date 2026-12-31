@@ -1,0 +1,42 @@
+import { describe, expect, it } from "vitest";
+import { DOES_NOT_APPLY, isValidAnswer, stepIssues } from "@/lib/visa-engine/answer-validation";
+import { canMarkDs160Ready, computeChapterProgress, getMissingRequiredFields } from "@/lib/visa-engine/mapping";
+import { ds160FieldById, US_B1B2_DS160_SCHEMA } from "@/lib/visa-engine/ds160/schema";
+import { ceacValueForField } from "@/lib/ds160/ceac-pages";
+import { completeDs160Answers } from "../../helpers/complete-ds160";
+
+describe("dossier answer validation", () => {
+  it("does not treat blank or invalid required answers as complete", () => {
+    const surnames = ds160FieldById("surnames")!;
+    const email = ds160FieldById("email")!;
+    const birthDate = ds160FieldById("birthDate")!;
+    expect(isValidAnswer(surnames, "")).toBe(false);
+    expect(isValidAnswer(surnames, "   ")).toBe(false);
+    expect(isValidAnswer(email, "ana")).toBe(false);
+    expect(isValidAnswer(birthDate, "2026-02-31")).toBe(false);
+    expect(isValidAnswer(birthDate, "1990-04-12")).toBe(true);
+
+    const progress = computeChapterProgress(US_B1B2_DS160_SCHEMA, { surnames: "LOPEZ", email: "ana" });
+    expect(progress.chapters["pasaporte-personal"]?.done).toBe(1);
+    expect(progress.chapters_done).toBe(0);
+    expect(canMarkDs160Ready(US_B1B2_DS160_SCHEMA, { surnames: "LOPEZ" })).toBe(false);
+  });
+
+  it("counts an explicit No aplica only on fields that allow it", () => {
+    const nativeName = ds160FieldById("fullNameNative")!;
+    const surnames = ds160FieldById("surnames")!;
+    const nationalId = ds160FieldById("nationalId")!;
+    expect(nativeName.allowsDoesNotApply).toBe(true);
+    expect(isValidAnswer(nativeName, DOES_NOT_APPLY)).toBe(true);
+    expect(isValidAnswer(surnames, DOES_NOT_APPLY)).toBe(false);
+    expect(isValidAnswer(nationalId, DOES_NOT_APPLY)).toBe(true);
+
+    const issues = stepIssues([nativeName], {});
+    expect(issues[0]?.message).toMatch(/No aplica/);
+
+    const complete = completeDs160Answers({ nationalId: DOES_NOT_APPLY, birthState: DOES_NOT_APPLY });
+    expect(getMissingRequiredFields(US_B1B2_DS160_SCHEMA, complete)).toEqual([]);
+    expect(ceacValueForField(nationalId, complete)).toBe("DOES NOT APPLY");
+    expect(ceacValueForField(ds160FieldById("fatherBirthDate")!, { fatherBirthDate: DOES_NOT_APPLY })).toBe("DO NOT KNOW");
+  });
+});

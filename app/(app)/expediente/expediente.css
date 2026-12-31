@@ -340,6 +340,7 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
+  min-height: 48px;
   font-size: 14px;
   font-weight: 600;
   color: var(--ex-alerta);
@@ -347,7 +348,8 @@
   border: 0;
   padding: 8px 14px;
   border-radius: var(--ex-r-pill);
-  text-decoration: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .ex-chapters { overflow: hidden; }
@@ -390,6 +392,13 @@
   font-weight: 600;
 }
 .ex-chapter-desc { display: block; font-size: 14px; color: var(--ex-tinta-2); margin-top: 2px; }
+.ex-chapter-go {
+  width: 8px;
+  height: 8px;
+  border-right: 1.5px solid var(--ex-tinta-2);
+  border-top: 1.5px solid var(--ex-tinta-2);
+  transform: rotate(45deg);
+}
 .ex-chapter-meta { display: flex; align-items: center; gap: 12px; }
 .ex-chapter-count { font-family: var(--font-mono); font-size: 13px; color: var(--ex-tinta-3); white-space: nowrap; }
 
@@ -423,10 +432,13 @@
 .ex-side-link {
   margin-top: 14px;
   display: inline-flex;
+  align-items: center;
+  min-height: 48px;
   font-size: 14px;
   font-weight: 600;
   color: var(--ex-petroleo);
-  text-decoration: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .ex-wizard-grid {
@@ -577,6 +589,97 @@
 }
 .ex-check input { width: 22px; height: 22px; accent-color: var(--ex-petroleo); }
 
+.ex-field-error {
+  margin: 6px 0 0;
+  font-size: 14px;
+  line-height: 1.35;
+  color: var(--ex-riesgo);
+}
+.ex-field input[aria-invalid="true"],
+.ex-field textarea[aria-invalid="true"],
+.ex-combobox input[aria-invalid="true"] {
+  border-color: var(--ex-riesgo);
+}
+.ex-dna {
+  align-self: flex-start;
+  min-height: 52px;
+  margin-top: 8px;
+  padding: 0 16px;
+  border: 1.5px solid var(--ex-linea-fuerte);
+  border-radius: var(--ex-r-md);
+  background: var(--ex-blanco);
+  color: var(--ex-tinta);
+  font-size: 16px;
+  font-weight: 600;
+}
+.ex-dna[aria-pressed="true"] {
+  border-color: var(--ex-petroleo);
+  background: var(--ex-petroleo-50);
+}
+.ex-place { display: flex; flex-direction: column; gap: 16px; }
+.ex-country-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  padding: 10px 14px;
+  border: 1.5px solid var(--ex-linea);
+  border-radius: var(--ex-r-md);
+  background: var(--ex-blanco);
+}
+.ex-country-label { margin: 0; font-size: 13px; color: var(--ex-tinta-3); }
+.ex-country-value { margin: 2px 0 0; font-size: 17px; font-weight: 600; }
+.ex-change-country {
+  min-height: 52px;
+  min-width: 52px;
+  padding: 0 14px;
+  border: 0;
+  background: transparent;
+  color: var(--ex-petroleo);
+  font-size: 16px;
+  font-weight: 700;
+}
+.ex-combobox { position: relative; display: flex; flex-direction: column; gap: 6px; }
+.ex-combobox label { font-size: 14px; font-weight: 500; color: var(--ex-tinta-2); }
+.ex-combobox input {
+  width: 100%;
+  min-height: 52px;
+  font-size: 16px;
+  color: var(--ex-tinta);
+  padding: 12px 14px;
+  border: 1.5px solid var(--ex-linea-fuerte);
+  border-radius: var(--ex-r-md);
+  background: var(--ex-blanco);
+}
+.ex-combobox-list {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  max-height: 280px;
+  overflow: auto;
+  background: var(--ex-blanco);
+  border: 1.5px solid var(--ex-linea-fuerte);
+  border-radius: var(--ex-r-md);
+}
+.ex-combobox-list li {
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  padding: 8px 12px;
+  border-radius: var(--ex-r-sm);
+  cursor: pointer;
+}
+.ex-combobox-list li.active,
+.ex-combobox-list li[aria-selected="true"] {
+  background: var(--ex-petroleo-50);
+}
+
 .ex-privacy-note {
   margin: 24px 0 0;
   font-size: 13px;
@@ -598,10 +701,15 @@
   margin: 0;
 }
 .ex-edit-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 4px;
   font-size: 14px;
   font-weight: 600;
   color: var(--ex-petroleo);
-  text-decoration: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .ex-kv { margin: 0; padding: 0 24px 10px; }
 .ex-kv-row {

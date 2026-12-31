@@ -1,6 +1,6 @@
 {
   "visa": "us-b1b2",
-  "version": "2026.12.3",
+  "version": "2026.12.4",
   "origin": "CO",
   "destination": "US",
   "chapters": [
@@ -97,7 +97,8 @@
       "mapsTo": {
         "ds160": "Full Name in Native Alphabet",
         "ceacPage": "personal-1"
-      }
+      },
+      "allowsDoesNotApply": true
     },
     {
       "required": true,
@@ -184,6 +185,19 @@
       "required": true,
       "helpEs": "Responde con el dato real que pondrás en el DS-160.",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "birthCountry",
+      "chapter": "pasaporte-personal",
+      "labelEs": "País de nacimiento",
+      "type": "text",
+      "mapsTo": {
+        "ds160": "Country of Birth",
+        "ceacPage": "personal-1"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "birthCity",
       "chapter": "pasaporte-personal",
       "labelEs": "Ciudad de nacimiento",
@@ -194,15 +208,16 @@
       }
     },
     {
-      "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "required": false,
+      "allowsDoesNotApply": true,
+      "helpEs": "El departamento o estado donde naciste. Si no aplica, elige No aplica.",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
-      "id": "birthCountry",
+      "id": "birthState",
       "chapter": "pasaporte-personal",
-      "labelEs": "País de nacimiento",
+      "labelEs": "Departamento o estado de nacimiento",
       "type": "text",
       "mapsTo": {
-        "ds160": "Country of Birth",
+        "ds160": "State/Province of Birth",
         "ceacPage": "personal-1"
       }
     },
@@ -231,7 +246,8 @@
       "mapsTo": {
         "ds160": "National Identification Number",
         "ceacPage": "personal-1"
-      }
+      },
+      "allowsDoesNotApply": true
     },
     {
       "required": true,
@@ -339,6 +355,20 @@
       "mapsTo": {
         "ds160": "City Where Passport Was Issued",
         "ceacPage": "passport"
+      },
+      "allowsDoesNotApply": true
+    },
+    {
+      "required": true,
+      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "homeCountry",
+      "chapter": "direccion-contacto",
+      "labelEs": "País de residencia",
+      "type": "text",
+      "mapsTo": {
+        "ds160": "Home Country",
+        "ceacPage": "address-phone"
       }
     },
     {
@@ -378,7 +408,8 @@
       "mapsTo": {
         "ds160": "Home State/Province",
         "ceacPage": "address-phone"
-      }
+      },
+      "allowsDoesNotApply": true
     },
     {
       "required": false,
@@ -391,20 +422,8 @@
       "mapsTo": {
         "ds160": "Home Postal Zone",
         "ceacPage": "address-phone"
-      }
-    },
-    {
-      "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
-      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
-      "id": "homeCountry",
-      "chapter": "direccion-contacto",
-      "labelEs": "País de residencia",
-      "type": "text",
-      "mapsTo": {
-        "ds160": "Home Country",
-        "ceacPage": "address-phone"
-      }
+      },
+      "allowsDoesNotApply": true
     },
     {
       "required": true,
@@ -854,7 +873,8 @@
       "mapsTo": {
         "ds160": "Visa Number",
         "ceacPage": "previous-us-travel"
-      }
+      },
+      "allowsDoesNotApply": true
     },
     {
       "required": true,
@@ -1025,7 +1045,8 @@
       "mapsTo": {
         "ds160": "U.S. Contact Email",
         "ceacPage": "us-contact"
-      }
+      },
+      "allowsDoesNotApply": true
     },
     {
       "required": true,
@@ -1064,7 +1085,8 @@
       "mapsTo": {
         "ds160": "Father's Date of Birth",
         "ceacPage": "family"
-      }
+      },
+      "allowsDoesNotApply": true
     },
     {
       "required": true,
@@ -1126,7 +1148,8 @@
       "mapsTo": {
         "ds160": "Mother's Date of Birth",
         "ceacPage": "family"
-      }
+      },
+      "allowsDoesNotApply": true
     },
     {
       "required": true,
@@ -1361,6 +1384,27 @@
     },
     {
       "required": true,
+      "helpEs": "El país donde está el empleador.",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "employerCountry",
+      "chapter": "trabajo-estudios",
+      "labelEs": "País del empleador",
+      "type": "text",
+      "showIf": {
+        "field": "occupation",
+        "in": [
+          "employed",
+          "freelance",
+          "business"
+        ]
+      },
+      "mapsTo": {
+        "ds160": "Employer Country",
+        "ceacPage": "work-education"
+      }
+    },
+    {
+      "required": true,
       "helpEs": "Responde con el dato real que pondrás en el DS-160.",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "employerStreet",
@@ -1398,6 +1442,28 @@
       },
       "mapsTo": {
         "ds160": "Employer City",
+        "ceacPage": "work-education"
+      }
+    },
+    {
+      "required": true,
+      "allowsDoesNotApply": true,
+      "helpEs": "El departamento o estado del empleador. Si no aplica, elige No aplica.",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "employerState",
+      "chapter": "trabajo-estudios",
+      "labelEs": "Departamento o estado del empleador",
+      "type": "text",
+      "showIf": {
+        "field": "occupation",
+        "in": [
+          "employed",
+          "freelance",
+          "business"
+        ]
+      },
+      "mapsTo": {
+        "ds160": "Employer State/Province",
         "ceacPage": "work-education"
       }
     },
@@ -1483,7 +1549,8 @@
       "mapsTo": {
         "ds160": "End Date",
         "ceacPage": "work-education"
-      }
+      },
+      "allowsDoesNotApply": true
     },
     {
       "required": true,

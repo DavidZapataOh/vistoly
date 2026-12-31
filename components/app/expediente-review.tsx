@@ -4,9 +4,11 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ExpedienteShell, formatCop } from "@/components/app/expediente-shell";
+import { VkIcon, chapterIcon } from "@/components/app/visual-kit";
 import { clientChapters, clientFieldsForChapter, clientProgress } from "@/lib/expediente/client-schema";
 import { withViajero } from "@/lib/expediente/viajero";
 import { redirectIfPersonalConsentRequired } from "@/lib/scan/server-consent";
+import { isValidAnswer } from "@/lib/visa-engine/answer-validation";
 import type { Ds160Answers } from "@/lib/visa-engine/ds160/types";
 import "@/app/(app)/expediente/expediente.css";
 
@@ -89,7 +91,7 @@ export function ExpedienteReview() {
       setMissing(
         chapters.flatMap((chapter) =>
           clientFieldsForChapter(chapter.id, answers)
-            .filter((field) => field.required && (answers[field.id] === undefined || answers[field.id] === "" || answers[field.id] === false))
+            .filter((field) => field.required && !isValidAnswer(field, answers[field.id]))
             .map((field) => ({ id: field.id, chapter: field.chapter, labelEs: field.labelEs })),
         ),
       );
@@ -121,7 +123,7 @@ export function ExpedienteReview() {
 
   if (!canEdit) {
     return (
-      <ExpedienteShell badge="Expediente · Revisión" progress={90} exitHref={withViajero("/expediente", viajeroId)}>
+      <ExpedienteShell badge="Expediente · Revisión" progress={Math.round((progress.chapters_done / Math.max(progress.chapters_total, 1)) * 100)} exitHref={withViajero("/expediente", viajeroId)}>
         <main className="ex-wrap-wide">
           <h1 className="ex-title">Este expediente es privado</h1>
           <p className="ex-subtitle">De otro adulto del grupo solo puedes ver el avance, no revisar sus respuestas.</p>
@@ -134,10 +136,13 @@ export function ExpedienteReview() {
   }
 
   return (
-    <ExpedienteShell badge="Expediente · Revisión" progress={90} exitHref={withViajero("/expediente", viajeroId)}>
+    <ExpedienteShell
+      badge="Expediente · Revisión"
+      progress={Math.round((progress.chapters_done / Math.max(progress.chapters_total, 1)) * 100)}
+      exitHref={withViajero("/expediente", viajeroId)}
+    >
       <main className="ex-wrap-wide">
         <h1 className="ex-title">Revisa tu expediente antes de seguir</h1>
-        <p className="ex-subtitle">Estos son los datos que pasarán al DS-160. Corrige lo que haga falta desde cada sección.</p>
 
         <div className="ex-app-grid">
           <div>
@@ -149,7 +154,7 @@ export function ExpedienteReview() {
                 <section key={chapter.id} className="ex-panel ex-summary">
                   <div className="ex-summary-head">
                     <h2 className="ex-summary-title">
-                      {chapter.labelEs}{" "}
+                      <VkIcon name={chapterIcon(chapter.id)} size={16} /> {chapter.labelEs}{" "}
                       <span className={`ex-status-pill ${complete ? "done" : "review"}`}>
                         {complete ? "Completo" : `${count.done}/${count.total}`}
                       </span>
@@ -162,11 +167,24 @@ export function ExpedienteReview() {
                     <ul className="ex-kv">
                       {chapterMissing.map((item) => (
                         <li key={item.id} className="ex-kv-row">
+                          <VkIcon name="alert" size={14} />
                           <Link href={withViajero(`/expediente/${chapter.id}`, viajeroId)}>{item.labelEs}</Link>
                         </li>
                       ))}
                     </ul>
-                  ) : null}
+                  ) : (
+                    <ul className="ex-kv">
+                      {clientFieldsForChapter(chapter.id, answers)
+                        .filter((field) => answers[field.id] !== undefined && answers[field.id] !== "")
+                        .slice(0, 4)
+                        .map((field) => (
+                          <li key={field.id} className="ex-kv-row">
+                            <span>{field.labelEs}</span>
+                            <span>{String(answers[field.id])}</span>
+                          </li>
+                        ))}
+                    </ul>
+                  )}
                 </section>
               );
             })}
@@ -199,8 +217,7 @@ export function ExpedienteReview() {
             </div>
 
             <div className="ex-panel ex-pay-card">
-              <h2 className="ex-pay-title">Cuando todo esté en orden, desbloqueas el pago</h2>
-              <p className="ex-pay-text">Pagas solo cuando tu DS-160 está listo. Después te guiamos para copiarlo en la página oficial.</p>
+              <h2 className="ex-pay-title">Pago cuando el DS-160 esté listo</h2>
               <div className="ex-price-box">
                 <div className="ex-price-line total">
                   <span>Servicio Vistoly</span>

@@ -3,6 +3,7 @@ import { Bricolage_Grotesque, Onest, JetBrains_Mono } from "next/font/google";
 import { AnalyticsBoot } from "@/components/app/analytics-boot";
 import { PwaLifecycle } from "@/components/app/pwa-lifecycle";
 import "./globals.css";
+import "./visual-kit.css";
 
 const display = Bricolage_Grotesque({ subsets: ["latin", "latin-ext"], axes: ["opsz", "wdth"], variable: "--f-display", display: "swap" });
 const sans = Onest({ subsets: ["latin", "latin-ext"], weight: ["400", "500", "600"], variable: "--f-sans", display: "swap" });

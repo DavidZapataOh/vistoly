@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ExpedienteShell } from "@/components/app/expediente-shell";
+import { VkIcon } from "@/components/app/visual-kit";
 import { PersonalConsentField } from "@/components/app/personal-consent-field";
 import { ensureAnonymousSession } from "@/lib/scan/session";
 import { CONSENT_REQUIRED_COPY, recordPersonalDataConsent } from "@/lib/scan/save-diagnosis";
@@ -98,12 +99,19 @@ export function InviteAcceptApp({ token }: { token: string }) {
     <ExpedienteShell badge="Invitación privada" progress={20} exitHref="/">
       <main className="ex-wrap-wide">
         <h1 className="ex-title">Te invitaron a un grupo familiar</h1>
-        <p className="ex-subtitle">
-          {label ? `El titular te identificó como ${label}. ` : null}
-          Entras con tu propia cuenta y completas tu DS-160 en privado.
-        </p>
+        {label ? <p className="ex-subtitle">Te identificaron como {label}.</p> : null}
 
         <div className="ex-panel ex-invite-card">
+          <ul className="vk-chips">
+            <li className="vk-chip">
+              <VkIcon name="account" size={14} />
+              Tu cuenta
+            </li>
+            <li className="vk-chip">
+              <VkIcon name="lock" size={14} />
+              Respuestas privadas
+            </li>
+          </ul>
           <p className="ex-session-note">{privacyCopy}.</p>
           {status === "loading" ? <p className="ex-pay-text">Revisando la invitación…</p> : null}
           {status === "error" ? (

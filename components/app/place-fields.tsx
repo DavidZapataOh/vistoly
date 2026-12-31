@@ -1,0 +1,276 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { SearchCombobox } from "@/components/app/search-combobox";
+import { DOES_NOT_APPLY } from "@/lib/visa-engine/answer-validation";
+import {
+  cityValueForPlace,
+  countryLabel,
+  isColombiaCountry,
+  loadCountries,
+  loadDivipolaPlaces,
+  placeLabel,
+  searchCountries,
+  searchPlaces,
+  type CountryOption,
+  type DivipolaPlace,
+} from "@/lib/geo/places";
+import type { Ds160Answers, Ds160Field } from "@/lib/visa-engine/ds160/types";
+
+export type PlaceGroup = {
+  id: string;
+  countryId: string;
+  cityId: string;
+  stateId?: string;
+  streetId?: string;
+  titleEs: string;
+};
+
+export const PLACE_GROUPS: PlaceGroup[] = [
+  {
+    id: "birth",
+    countryId: "birthCountry",
+    cityId: "birthCity",
+    stateId: "birthState",
+    titleEs: "Lugar de nacimiento",
+  },
+  {
+    id: "passport-issue",
+    countryId: "passportIssueCountry",
+    cityId: "passportIssueCity",
+    titleEs: "Expedición del pasaporte",
+  },
+  {
+    id: "home",
+    countryId: "homeCountry",
+    streetId: "homeStreet",
+    cityId: "homeCity",
+    stateId: "homeState",
+    titleEs: "Dirección de residencia",
+  },
+  {
+    id: "employer",
+    countryId: "employerCountry",
+    streetId: "employerStreet",
+    cityId: "employerCity",
+    stateId: "employerState",
+    titleEs: "Dirección del empleador",
+  },
+];
+
+export function placeGroupForField(fieldId: string): PlaceGroup | undefined {
+  return PLACE_GROUPS.find(
+    (group) =>
+      group.countryId === fieldId ||
+      group.cityId === fieldId ||
+      group.stateId === fieldId ||
+      group.streetId === fieldId,
+  );
+}
+
+export function PlaceFields({
+  group,
+  fields,
+  answers,
+  errors,
+  onPatch,
+}: {
+  group: PlaceGroup;
+  fields: Ds160Field[];
+  answers: Ds160Answers;
+  errors: Record<string, string>;
+  onPatch: (patch: Ds160Answers) => void;
+}) {
+  const countryField = fields.find((field) => field.id === group.countryId);
+  const cityField = fields.find((field) => field.id === group.cityId);
+  const stateField = group.stateId ? fields.find((field) => field.id === group.stateId) : undefined;
+  const streetField = group.streetId ? fields.find((field) => field.id === group.streetId) : undefined;
+  const storedCountry = typeof answers[group.countryId] === "string" ? String(answers[group.countryId]) : "";
+  const country = storedCountry || "COL";
+  const colombia = isColombiaCountry(country);
+  const city = typeof answers[group.cityId] === "string" ? String(answers[group.cityId]) : "";
+  const state = group.stateId && typeof answers[group.stateId] === "string" ? String(answers[group.stateId]) : "";
+  const street = group.streetId && typeof answers[group.streetId] === "string" ? String(answers[group.streetId]) : "";
+
+  const [countries, setCountries] = useState<CountryOption[]>([]);
+  const [places, setPlaces] = useState<DivipolaPlace[]>([]);
+  const [changingCountry, setChangingCountry] = useState(false);
+  const [countryQuery, setCountryQuery] = useState("");
+  const [cityDraft, setCityDraft] = useState<string | null>(null);
+  const cityQuery = cityDraft ?? (city === DOES_NOT_APPLY ? "" : city);
+
+  useEffect(() => {
+    let cancelled = false;
+    void loadCountries().then((list) => {
+      if (!cancelled) setCountries(list);
+    });
+    void loadDivipolaPlaces().then((catalog) => {
+      if (!cancelled) setPlaces(catalog.places);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!storedCountry) onPatch({ [group.countryId]: "COL" });
+    // Prefill Colombia once when the place step opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [group.countryId, storedCountry]);
+
+  const countryMatches = useMemo(() => searchCountries(countries, countryQuery), [countries, countryQuery]);
+  const placeMatches = useMemo(() => searchPlaces(places, cityQuery), [places, cityQuery]);
+  const customCity = colombia && cityQuery.trim() && placeMatches.length === 0 ? `Usar “${cityQuery.trim()}”` : null;
+
+  function errorFor(id: string) {
+    return errors[id] ? (
+      <p id={`${id}-error`} className="ex-field-error" role="alert">
+        {errors[id]}
+      </p>
+    ) : null;
+  }
+
+  return (
+    <div className="ex-place">
+      <div className="ex-country-row">
+        <div>
+          <p className="ex-country-label">{countryField?.labelEs ?? "País"}</p>
+          <p className="ex-country-value">{countryLabel(country, countries)}</p>
+        </div>
+        <button
+          type="button"
+          className="ex-change-country"
+          onClick={() => {
+            setChangingCountry((open) => !open);
+            setCountryQuery("");
+          }}
+        >
+          Cambiar
+        </button>
+      </div>
+      {errors[group.countryId] ? errorFor(group.countryId) : null}
+
+      {changingCountry ? (
+        <SearchCombobox
+          id={`${group.id}-country`}
+          label="Buscar país"
+          value={countryQuery}
+          placeholder="Escribe un país"
+          options={countryMatches.map((item) => ({ id: item.code, label: item.name }))}
+          onQueryChange={setCountryQuery}
+          onSelect={(option) => {
+            const nextCountry = option.id;
+            const patch: Ds160Answers = { [group.countryId]: nextCountry };
+            if (!isColombiaCountry(nextCountry)) {
+              patch[group.cityId] = "";
+              if (group.stateId) patch[group.stateId] = "";
+            }
+            onPatch(patch);
+            setChangingCountry(false);
+            setCityDraft("");
+          }}
+        />
+      ) : null}
+
+      {streetField ? (
+        <div className="ex-field">
+          <label htmlFor={streetField.id}>{streetField.labelEs}</label>
+          <input
+            id={streetField.id}
+            value={street}
+            aria-invalid={errors[streetField.id] ? true : undefined}
+            aria-describedby={errors[streetField.id] ? `${streetField.id}-error` : undefined}
+            onChange={(event) => onPatch({ [streetField.id]: event.target.value })}
+          />
+          {errorFor(streetField.id)}
+        </div>
+      ) : null}
+
+      {cityField && city !== DOES_NOT_APPLY ? (
+        colombia ? (
+          <div className="ex-field">
+            <SearchCombobox
+              id={cityField.id}
+              label={cityField.labelEs}
+              value={cityQuery}
+              placeholder="Escribe un municipio"
+              options={placeMatches.map((place) => ({ id: place.code, label: placeLabel(place) }))}
+              emptyLabel={customCity}
+              invalid={Boolean(errors[cityField.id])}
+              describedBy={errors[cityField.id] ? `${cityField.id}-error` : undefined}
+              onQueryChange={(query) => {
+                setCityDraft(query);
+              }}
+              onSelect={(option) => {
+                if (option.id === "__custom__") {
+                  onPatch({ [group.cityId]: cityQuery.trim() });
+                  setCityDraft(cityQuery.trim());
+                  return;
+                }
+                const place = places.find((item) => item.code === option.id);
+                if (!place) return;
+                const patch: Ds160Answers = {
+                  [group.countryId]: "COL",
+                  [group.cityId]: cityValueForPlace(place),
+                };
+                if (group.stateId) patch[group.stateId] = place.department;
+                onPatch(patch);
+                setCityDraft(placeLabel(place));
+              }}
+            />
+            {errorFor(cityField.id)}
+          </div>
+        ) : (
+          <div className="ex-field">
+            <label htmlFor={cityField.id}>{cityField.labelEs}</label>
+            <input
+              id={cityField.id}
+              value={city}
+              aria-invalid={errors[cityField.id] ? true : undefined}
+              aria-describedby={errors[cityField.id] ? `${cityField.id}-error` : undefined}
+              onChange={(event) => onPatch({ [group.cityId]: event.target.value })}
+            />
+            {errorFor(cityField.id)}
+          </div>
+        )
+      ) : null}
+
+      {cityField?.allowsDoesNotApply ? (
+        <button
+          type="button"
+          className="ex-dna"
+          aria-pressed={city === DOES_NOT_APPLY}
+          onClick={() => onPatch({ [group.cityId]: city === DOES_NOT_APPLY ? "" : DOES_NOT_APPLY })}
+        >
+          No aplica
+        </button>
+      ) : null}
+
+      {stateField && state !== DOES_NOT_APPLY ? (
+        <div className="ex-field">
+          <label htmlFor={stateField.id}>{colombia ? "Departamento" : "Estado o provincia"}</label>
+          <input
+            id={stateField.id}
+            value={state}
+            readOnly={colombia && Boolean(state) && places.some((place) => place.department === state && cityValueForPlace(place) === city)}
+            aria-invalid={errors[stateField.id] ? true : undefined}
+            aria-describedby={errors[stateField.id] ? `${stateField.id}-error` : undefined}
+            onChange={(event) => onPatch({ [stateField.id]: event.target.value })}
+          />
+          {errorFor(stateField.id)}
+        </div>
+      ) : null}
+
+      {stateField?.allowsDoesNotApply ? (
+        <button
+          type="button"
+          className="ex-dna"
+          aria-pressed={state === DOES_NOT_APPLY}
+          onClick={() => onPatch({ [stateField.id]: state === DOES_NOT_APPLY ? "" : DOES_NOT_APPLY })}
+        >
+          No aplica
+        </button>
+      ) : null}
+    </div>
+  );
+}

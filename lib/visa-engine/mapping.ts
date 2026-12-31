@@ -1,5 +1,6 @@
 import type { PassportFields } from "@/lib/vault/passport-payload";
 import type { ScanAnswers } from "@/lib/visa-engine/types";
+import { isValidAnswer } from "@/lib/visa-engine/answer-validation";
 import { US_B1B2_DS160_SCHEMA } from "@/lib/visa-engine/ds160/schema";
 import type {
   Ds160Answers,
@@ -101,7 +102,7 @@ export function computeChapterProgress(
     const requiredVisible = schema.fields.filter(
       (field) => field.chapter === chapter.id && field.required && isFieldVisible(field, answers),
     );
-    const done = requiredVisible.filter((field) => isFilled(answers[field.id])).length;
+    const done = requiredVisible.filter((field) => isValidAnswer(field, answers[field.id])).length;
     const total = requiredVisible.length;
     chapters[chapter.id] = { done, total };
     if (total > 0 && done === total) chaptersDone += 1;
@@ -118,7 +119,7 @@ export function getMissingRequiredFields(
   answers: Ds160Answers,
 ): MissingRequiredField[] {
   return schema.fields
-    .filter((field) => field.required && isFieldVisible(field, answers) && !isFilled(answers[field.id]))
+    .filter((field) => field.required && isFieldVisible(field, answers) && !isValidAnswer(field, answers[field.id]))
     .map((field) => ({
       id: field.id,
       chapter: field.chapter,

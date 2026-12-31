@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { ExpedienteShell } from "@/components/app/expediente-shell";
+import { VkIcon, chapterIcon } from "@/components/app/visual-kit";
 import { clientChapters, clientProgress } from "@/lib/expediente/client-schema";
 import { withViajero } from "@/lib/expediente/viajero";
 import { redirectIfPersonalConsentRequired } from "@/lib/scan/server-consent";
@@ -114,11 +115,14 @@ export function ExpedienteHub() {
   }
 
   return (
-    <ExpedienteShell badge="Expediente" progress={45} exitHref={withViajero("/expediente", viajeroId)}>
+    <ExpedienteShell
+      badge="Expediente"
+      progress={Math.round((done / total) * 100)}
+      exitHref={withViajero("/expediente", viajeroId)}
+    >
       <main className="ex-wrap-wide">
         <div>
           <h1 className="ex-title">Tu expediente, por secciones</h1>
-          <p className="ex-subtitle">Respondes en español y nosotros lo pasamos al DS-160 en inglés. Puedes parar y seguir cuando quieras.</p>
         </div>
         {sessionNote ? <p className="ex-session-note">{sessionNote}</p> : null}
 
@@ -199,7 +203,7 @@ export function ExpedienteHub() {
             </div>
 
             <div className="ex-panel ex-chapters">
-              {chapters.map((chapter, index) => {
+              {chapters.map((chapter) => {
                 const count = progress.chapters[chapter.id] ?? { done: 0, total: 0 };
                 const complete = count.total > 0 && count.done === count.total;
                 const current = chapter.id === nextChapter.id;
@@ -207,10 +211,11 @@ export function ExpedienteHub() {
                 const labels = { done: "Completo", current: "En curso", pending: "Pendiente", review: "Revisar" };
                 const body = (
                   <>
-                    <span className="ex-chapter-mark">{complete ? "✓" : String(index + 1)}</span>
+                    <span className="ex-chapter-mark">
+                      {complete ? <VkIcon name="check" size={16} /> : <VkIcon name={chapterIcon(chapter.id)} size={16} />}
+                    </span>
                     <span>
                       <span className="ex-chapter-title">{chapter.labelEs}</span>
-                      <span className="ex-chapter-desc">{chapter.helpEs}</span>
                     </span>
                     <span className="ex-chapter-meta">
                       <span className="ex-chapter-count">
@@ -218,7 +223,7 @@ export function ExpedienteHub() {
                       </span>
                       <span className={`ex-status-pill ${status}`}>{labels[status]}</span>
                     </span>
-                    <span aria-hidden="true">›</span>
+                    <span className="ex-chapter-go" aria-hidden="true" />
                   </>
                 );
                 if (!canEdit) {
@@ -264,9 +269,20 @@ export function ExpedienteHub() {
             </div>
             <div className="ex-panel ex-side-card">
               <h2 className="ex-side-title">Cómo funciona</h2>
-              <p className="ex-subtitle" style={{ marginBottom: 0 }}>
-                Cada respuesta se guarda cifrada. Revisamos que no se contradigan antes de pasar al pago. La tasa consular se paga aparte, directo a la Embajada.
-              </p>
+              <ul className="vk-chips">
+                <li className="vk-chip">
+                  <VkIcon name="lock" size={14} />
+                  Cifrado
+                </li>
+                <li className="vk-chip">
+                  <VkIcon name="review" size={14} />
+                  Coherencia
+                </li>
+                <li className="vk-chip">
+                  <VkIcon name="stamp" size={14} />
+                  USD 185 aparte
+                </li>
+              </ul>
             </div>
           </aside>
         </div>

@@ -116,9 +116,8 @@ export function AgencyPortal() {
   if (authRequired) {
     return (
       <main className="ag-wrap">
-        <p className="ag-kicker">Portal de agencias</p>
         <h1 className="ag-title">Entra para ver tu panel</h1>
-        <p className="ag-lead">El portal usa tu cuenta Vistoly. El RNT se valida al registrar la agencia.</p>
+        <p className="ag-lead">Usa tu cuenta Vistoly.</p>
         <a className="ag-btn" href="/cuenta?next=/agencia">
           Entrar a mi cuenta
         </a>
@@ -148,12 +147,12 @@ export function AgencyPortal() {
   if (portal.needsOnboarding) {
     return (
       <main className="ag-wrap">
-        <p className="ag-kicker">Alta con RNT</p>
         <h1 className="ag-title">Registra tu agencia</h1>
-        <p className="ag-lead">
-          Tus clientes llenan su DS-160 en su propia cuenta. Tú ves un código anónimo, el avance y la comisión. Nunca
-          ves pasaportes ni respuestas.
-        </p>
+        <ul className="vk-chips">
+          <li className="vk-chip">Código anónimo</li>
+          <li className="vk-chip">Sin pasaportes</li>
+          <li className="vk-chip">Comisión {formatCommissionPercent(DEFAULT_AGENCY_COMMISSION_RATE_BPS)}</li>
+        </ul>
         <p className="ag-lead">{commissionExplanation(DEFAULT_AGENCY_COMMISSION_RATE_BPS)}</p>
         <form
           className="ag-card ag-form"
@@ -194,9 +193,8 @@ export function AgencyPortal() {
 
   return (
     <main className="ag-wrap" style={{ ["--ag-accent" as string]: accent }}>
-      <p className="ag-kicker">RNT {portal.agency?.rntNumber}</p>
       <h1 className="ag-title">{portal.agency?.name}</h1>
-      <p className="ag-lead">Tus clientes siguen siendo tuyos. El panel muestra códigos anónimos, nunca datos personales.</p>
+      <p className="ag-lead">RNT {portal.agency?.rntNumber}. Solo códigos anónimos.</p>
       <p className="ag-lead">{commissionExplanation(commissionRateBps)}</p>
 
       <section className="ag-hero">

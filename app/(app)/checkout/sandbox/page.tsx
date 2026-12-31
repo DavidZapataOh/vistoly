@@ -14,7 +14,7 @@ export default function SandboxCheckoutPage() {
       <header className="border-b border-linea">
         <div className="mx-auto flex h-16 w-full max-w-[720px] items-center justify-between px-5">
           <Logo />
-          <Link href="/checkout" className="text-[14px] font-medium text-petroleo">
+          <Link href="/checkout" className="inline-flex min-h-[48px] items-center text-[14px] font-medium text-petroleo underline underline-offset-4">
             Volver al checkout
           </Link>
         </div>

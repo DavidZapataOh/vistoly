@@ -1,5 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
 
+test("scanner consul helper expands as a disclosure", async ({ page }) => {
+  await page.goto("/escaner");
+  const summary = page.locator("details.vk-disclosure summary", { hasText: "cónsul" });
+  await expect(summary).toBeVisible();
+  await expect(summary).toHaveAttribute("aria-expanded", "false");
+  await summary.click();
+  await expect(summary).toHaveAttribute("aria-expanded", "true");
+});
+
 async function choose(page: Page, label: string) {
   await page.getByRole("button", { name: new RegExp(label) }).click();
 }

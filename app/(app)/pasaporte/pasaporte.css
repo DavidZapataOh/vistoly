@@ -299,6 +299,9 @@
 }
 
 .pp-link-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
   background: none;
   border: 0;
   padding: 8px 4px;

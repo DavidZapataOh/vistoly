@@ -281,11 +281,11 @@ test("radar mandate, mock earlier slot, and one-time COP 100.000 charge stay exp
   await page.locator('input[type="checkbox"]').check();
   await page.getByRole("button", { name: "Activar radar" }).click();
   await expect(page.getByRole("button", { name: "Confirmar cita" })).toBeVisible();
-  await expect(page.getByText("2027-03-04")).toBeVisible();
+  await expect(page.getByText("4 de marzo de 2027").first()).toBeVisible();
   await page.getByRole("button", { name: "Confirmar cita" }).click();
   await expect(page.getByText("Cita verificada en AIS")).toBeVisible();
   await expect(page.getByText("Cobro único del radar creado")).toBeVisible();
-  await expect(page.getByText("2027-03-04")).toBeVisible();
+  await expect(page.getByText("4 de marzo de 2027").first()).toBeVisible();
   await assertBannedCopyAbsent(page);
 });
 

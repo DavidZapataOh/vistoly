@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { ExpedienteShell } from "@/components/app/expediente-shell";
+import { StepRail } from "@/components/app/visual-kit";
 import { withViajero } from "@/lib/expediente/viajero";
 import { redirectIfPersonalConsentRequired } from "@/lib/scan/server-consent";
 import type { CeacPagePayload } from "@/lib/ds160/ceac-pages";
@@ -230,20 +231,22 @@ export function Ds160Copilot() {
   return (
     <ExpedienteShell badge="DS-160" progress={locked ? 8 : progress} exitHref="/expediente">
       <main className="ex-wrap-wide">
-        <p className="ex-eyebrow">Copiloto CEAC</p>
         <h1 className="ex-title">Copia tu DS-160 campo por campo</h1>
-        <p className="ex-subtitle">
-          Abre CEAC en tu computador y usa esta pantalla en tu celular o al lado para copiar campo por campo.
-        </p>
+        <p className="ex-subtitle">Abre CEAC en tu computador y copia cada campo desde aquí.</p>
 
         {sessionNote ? <p className="ds-note">{sessionNote}</p> : null}
 
         {locked ? (
           <section className="ds-card ds-lock">
             <h2>El copiloto se abre cuando el expediente está listo y pagado</h2>
-            <p className="ds-muted">
-              Primero valida el expediente. Después del pago verás cada valor en inglés, en el mismo orden de CEAC.
-            </p>
+            <StepRail
+              current="revision"
+              steps={[
+                { id: "revision", label: "Revisión", icon: "review" },
+                { id: "pago", label: "Pago", icon: "stamp" },
+                { id: "copia", label: "Copia en CEAC", icon: "folder" },
+              ]}
+            />
             <div className="ds-actions">
               <Link href="/expediente/revision" className="ex-btn-primary">
                 Ir a la revisión
@@ -284,9 +287,7 @@ export function Ds160Copilot() {
 
             <section className="ds-card">
               <h2>Application ID y pregunta de seguridad</h2>
-              <p className="ds-muted">
-                Guárdalos cifrados en tu bóveda. Nunca los escribimos en texto plano.
-              </p>
+              <p className="ds-muted">Se guardan cifrados.</p>
               <form
                 className="ds-form"
                 onSubmit={(event) => {
@@ -376,8 +377,7 @@ export function Ds160Copilot() {
               <h2>Preparador de la solicitud</h2>
               <p className="ds-preparer-yes">YES · Sí</p>
               <p className="ds-muted">
-                Did anyone assist you in filling out this application? Responde YES. Organización: VISTOLY.
-                Relación: TRAVEL / VISA ASSISTANCE PLATFORM. CEAC exige declarar la ayuda con honestidad.
+                Did anyone assist you in filling out this application? YES. VISTOLY · TRAVEL / VISA ASSISTANCE PLATFORM.
               </p>
             </section>
 

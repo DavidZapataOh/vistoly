@@ -170,6 +170,11 @@ export function ceacValueForField(field: Ds160Field, answers: Ds160Answers): str
   if (typeof raw === "string") {
     const option = optionEnglish(field, raw);
     if (option) return option;
+    if (raw === "does_not_apply") {
+      return field.id === "fatherBirthDate" || field.id === "motherBirthDate" || field.id === "visaNumber"
+        ? "DO NOT KNOW"
+        : "DOES NOT APPLY";
+    }
   }
   return formatCeacValue(raw, { type: field.type, maxLength: field.maxLength });
 }

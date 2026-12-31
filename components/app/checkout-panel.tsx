@@ -258,17 +258,29 @@ export function CheckoutPanel() {
         </span>
       </div>
 
-      <p className="mt-5 text-[16px] leading-relaxed text-tinta">
-        Tasa de la Embajada:{" "}
-        <b className="font-mono font-medium tnum">USD {quote.consularFeeUsd}</b>
-        {quote.people > 1 ? ` (USD 185 × ${quote.people})` : " por persona"}. La pagas tú, aparte.
-      </p>
+      <div className="vk-fee-row">
+        <span>
+          Tasa de la Embajada:{" "}
+          <b className="font-mono font-medium tnum">USD {quote.consularFeeUsd}</b>
+          {quote.people > 1 ? ` (USD 185 × ${quote.people})` : " por persona"}. La pagas tú, aparte.
+        </span>
+      </div>
     </section>
   );
 
   const notes = (
     <div className="mt-5 grid gap-2 text-[16px] leading-relaxed text-tinta-2">
-      {paid ? null : <p>Pagas con PSE, Nequi, Bancolombia o tarjeta.</p>}
+      {paid ? null : (
+        <div>
+          <p>Pagas con PSE, Nequi, Bancolombia o tarjeta.</p>
+          <div className="vk-pay-marks" aria-hidden="true">
+            <span>PSE</span>
+            <span>Nequi</span>
+            <span>Bancolombia</span>
+            <span>Tarjeta</span>
+          </div>
+        </div>
+      )}
       <p>Nadie puede garantizar una visa.</p>
       <p>
         Después del pago, tienes 5 días hábiles para retractarte si aún no generaste el DS-160 final.{" "}

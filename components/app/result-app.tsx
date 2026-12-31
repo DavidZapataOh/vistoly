@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useSyncExternalStore } from "react";
 import { ScanIcon } from "@/components/app/scanner-icons";
+import { StepRail } from "@/components/app/visual-kit";
 import { ScannerHeader } from "@/components/app/scanner-header";
 import { draftSnapshot, subscribeDraft, type ScanDraft } from "@/lib/scan/storage";
 import { evaluateDiagnostic } from "@/lib/visa-engine/evaluate";
@@ -92,10 +93,14 @@ export function ResultApp() {
 
           <aside className="scan-cta-card">
             <h2 className="scan-cta-title">Convierte este diagnóstico en tu DS-160 listo</h2>
-            <p className="scan-cta-desc">
-              Respondes en español a tu ritmo. Vistoly traduce cada campo al inglés oficial, verifica coherencia y te
-              prepara para la entrevista.
-            </p>
+            <StepRail
+              current="expediente"
+              steps={[
+                { id: "expediente", label: "Expediente", icon: "folder" },
+                { id: "revision", label: "Revisión", icon: "review" },
+                { id: "ds160", label: "DS-160", icon: "passport" },
+              ]}
+            />
             <ul className="scan-cta-list">
               <li>
                 <ScanIcon name="check" size={17} />
