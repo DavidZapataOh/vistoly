@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { requireUserId } from "@/lib/vault/session";
 import { loadExpedienteHub } from "@/lib/expediente/service";
 import { isUuid } from "@/lib/vault/consent";
+import { hasPersonalDataConsent } from "@/lib/vault/personal-consent";
 
 export async function GET(request: Request) {
   try {
@@ -17,6 +18,9 @@ export async function GET(request: Request) {
     }
 
     const admin = createAdminClient();
+    if (!(await hasPersonalDataConsent(admin, session.userId))) {
+      return NextResponse.json({ error: "consent_required" }, { status: 403 });
+    }
     const hub = await loadExpedienteHub(admin, session.userId, session.email, travelerId);
     return NextResponse.json(hub);
   } catch (error) {

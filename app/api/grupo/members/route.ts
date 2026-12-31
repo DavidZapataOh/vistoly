@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { requireUserId } from "@/lib/vault/session";
 import { parseAddMemberPayload } from "@/lib/expediente/payload";
 import { addGroupMember } from "@/lib/expediente/service";
+import { hasPersonalDataConsent } from "@/lib/vault/personal-consent";
 
 export async function POST(request: Request) {
   try {
@@ -23,6 +24,9 @@ export async function POST(request: Request) {
     }
 
     const admin = createAdminClient();
+    if (!(await hasPersonalDataConsent(admin, session.userId))) {
+      return NextResponse.json({ error: "consent_required" }, { status: 403 });
+    }
     const added = await addGroupMember(admin, session.userId, session.email, parsed.payload);
     if (!added.ok) {
       return NextResponse.json({ error: added.error }, { status: added.status });

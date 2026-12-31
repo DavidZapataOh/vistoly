@@ -10,18 +10,7 @@ import { SCAN_QUESTIONS, US_B1B2_CO_SCHEMA } from "@/lib/visa-engine/questions";
 import type { Json } from "@/lib/db/types";
 import { attributeGroupFromRequest } from "@/lib/agencies/attribution";
 import { captureHandledServerError } from "@/lib/observability/route-error";
-
-async function latestPersonalConsent(admin: ReturnType<typeof createAdminClient>, userId: string) {
-  const { data } = await admin
-    .from("consent_logs")
-    .select("granted")
-    .eq("subject_id", userId)
-    .eq("purpose", "datos_personales")
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  return data?.granted === true;
-}
+import { hasPersonalDataConsent } from "@/lib/vault/personal-consent";
 
 export async function POST(request: Request) {
   let body: { answers?: unknown };
@@ -46,7 +35,7 @@ export async function POST(request: Request) {
     }
 
     const admin = createAdminClient();
-    const allowed = await latestPersonalConsent(admin, userId);
+    const allowed = await hasPersonalDataConsent(admin, userId);
     if (!allowed) {
       return NextResponse.json({ persisted: false, reason: "consent_required" }, { status: 200 });
     }

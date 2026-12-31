@@ -2,6 +2,7 @@ import { capturedRouteError } from "@/lib/observability/route-error";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { acceptGroupInvite, loadInvitePreview } from "@/lib/groups/invites";
+import { hasPersonalDataConsent } from "@/lib/vault/personal-consent";
 import { requireUserId } from "@/lib/vault/session";
 
 export async function GET(request: Request) {
@@ -32,6 +33,9 @@ export async function POST(request: Request) {
     if (!token) return NextResponse.json({ error: "Invitación inválida" }, { status: 400 });
 
     const admin = createAdminClient();
+    if (!(await hasPersonalDataConsent(admin, session.userId))) {
+      return NextResponse.json({ error: "consent_required" }, { status: 403 });
+    }
     const accepted = await acceptGroupInvite(admin, session.userId, session.email, token);
     if (!accepted.ok) return NextResponse.json({ error: accepted.error }, { status: accepted.status });
     return NextResponse.json(accepted);

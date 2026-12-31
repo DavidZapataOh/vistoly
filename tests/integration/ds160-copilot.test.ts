@@ -4,6 +4,7 @@ import { decryptJson } from "@/lib/expediente/crypto-answers";
 import { unwrapTravelerDek, type TravelerRecord } from "@/lib/vault/travelers";
 import { asAdminClient, createMemoryAdmin } from "../helpers/memory-admin";
 import { completeDs160Answers } from "../helpers/complete-ds160";
+import { seedPersonalConsent } from "../helpers/personal-consent";
 
 vi.mock("server-only", () => ({}));
 
@@ -75,6 +76,7 @@ describe("DS-160 copilot APIs", () => {
     memoryRef.current = createMemoryAdmin({
       profiles: [{ id: USER, email: "ana@example.com" }],
     });
+    seedPersonalConsent(memoryRef.current, USER);
   });
 
   it("returns 401 before parsing a malformed CEAC metadata body", async () => {
@@ -237,6 +239,7 @@ describe("checkout readiness and withdrawal", () => {
     memoryRef.current = createMemoryAdmin({
       profiles: [{ id: USER, email: "ana@example.com" }],
     });
+    seedPersonalConsent(memoryRef.current, USER);
   });
 
   it("returns 409 before ds160_listo and creates an order at ds160_listo", async () => {

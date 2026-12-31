@@ -2,6 +2,7 @@ import { capturedRouteError } from "@/lib/observability/route-error";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isUuid } from "@/lib/vault/consent";
+import { hasPersonalDataConsent } from "@/lib/vault/personal-consent";
 import { requireUserId } from "@/lib/vault/session";
 import { reviewTravelerExpediente } from "@/lib/expediente/service";
 
@@ -19,6 +20,9 @@ export async function POST(
     }
 
     const admin = createAdminClient();
+    if (!(await hasPersonalDataConsent(admin, session.userId))) {
+      return NextResponse.json({ error: "consent_required" }, { status: 403 });
+    }
     const reviewed = await reviewTravelerExpediente(admin, session.userId, travelerId);
     if (!reviewed.ok) {
       return NextResponse.json({ error: reviewed.error }, { status: reviewed.status });

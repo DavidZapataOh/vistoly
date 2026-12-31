@@ -2,6 +2,7 @@ import { capturedRouteError } from "@/lib/observability/route-error";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isUuid } from "@/lib/vault/consent";
+import { hasPersonalDataConsent } from "@/lib/vault/personal-consent";
 import { requireUserId } from "@/lib/vault/session";
 import { parseAnswersPayload } from "@/lib/expediente/payload";
 import { saveTravelerAnswers } from "@/lib/expediente/service";
@@ -33,6 +34,9 @@ export async function PUT(
     }
 
     const admin = createAdminClient();
+    if (!(await hasPersonalDataConsent(admin, session.userId))) {
+      return NextResponse.json({ error: "consent_required" }, { status: 403 });
+    }
     const saved = await saveTravelerAnswers(admin, session.userId, travelerId, parsed.answers as Ds160Answers);
     if (!saved.ok) {
       return NextResponse.json({ error: saved.error }, { status: saved.status });

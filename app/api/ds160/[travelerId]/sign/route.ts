@@ -4,6 +4,7 @@ import { signDs160Application } from "@/lib/ds160/service";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isUuid } from "@/lib/vault/consent";
 import { requireUserId } from "@/lib/vault/session";
+import { hasPersonalDataConsent } from "@/lib/vault/personal-consent";
 
 export async function POST(
   _request: Request,
@@ -19,6 +20,9 @@ export async function POST(
     }
 
     const admin = createAdminClient();
+    if (!(await hasPersonalDataConsent(admin, session.userId))) {
+      return NextResponse.json({ error: "consent_required" }, { status: 403 });
+    }
     const signed = await signDs160Application(admin, session.userId, travelerId);
     if (!signed.ok) {
       return NextResponse.json(

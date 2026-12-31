@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { asAdminClient, createMemoryAdmin } from "../helpers/memory-admin";
 import { completeDs160Answers } from "../helpers/complete-ds160";
+import { seedPersonalConsent } from "../helpers/personal-consent";
 
 vi.mock("server-only", () => ({}));
 
@@ -62,7 +63,22 @@ describe("checkout Bold gate", () => {
     memoryRef.current = createMemoryAdmin({
       profiles: [{ id: USER, email: "ana@example.com" }],
     });
+    seedPersonalConsent(memoryRef.current, USER);
     authed();
+  });
+
+  it("returns 403 before creating an order when personal consent is missing", async () => {
+    memoryRef.current!.tables.consent_logs = [];
+    const checkout = await import("@/app/api/checkout/route");
+    const blocked = await checkout.POST(
+      new Request("http://localhost/api/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind: "ds160" }),
+      }),
+    );
+    expect(blocked.status).toBe(403);
+    await expect(blocked.json()).resolves.toEqual({ error: "consent_required" });
   });
 
   it("returns 409 before ds160_listo and creates a Bold sandbox link afterwards", async () => {

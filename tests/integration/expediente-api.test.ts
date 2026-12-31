@@ -4,6 +4,7 @@ import { decryptDs160Answers } from "@/lib/expediente/crypto-answers";
 import { unwrapTravelerDek, type TravelerRecord } from "@/lib/vault/travelers";
 import { asAdminClient, createMemoryAdmin } from "../helpers/memory-admin";
 import { completeDs160Answers } from "../helpers/complete-ds160";
+import { seedPersonalConsent } from "../helpers/personal-consent";
 
 vi.mock("server-only", () => ({}));
 
@@ -38,6 +39,7 @@ describe("expediente and grupo APIs", () => {
     memoryRef.current = createMemoryAdmin({
       profiles: [{ id: USER, email: "ana@example.com" }],
     });
+    seedPersonalConsent(memoryRef.current, USER);
   });
 
   it("returns 401 before parsing a malformed answers body", async () => {
@@ -60,6 +62,28 @@ describe("expediente and grupo APIs", () => {
     const grupo = await import("@/app/api/grupo/route");
     expect((await expediente.GET(new Request("http://localhost/api/expediente"))).status).toBe(401);
     expect((await grupo.GET()).status).toBe(401);
+  });
+
+  it("refuses expediente and grupo access until the latest personal consent is granted", async () => {
+    authed();
+    memoryRef.current!.tables.consent_logs = [];
+    const expediente = await import("@/app/api/expediente/route");
+    const grupo = await import("@/app/api/grupo/route");
+    const denied = await expediente.GET(new Request("http://localhost/api/expediente"));
+    expect(denied.status).toBe(403);
+    await expect(denied.json()).resolves.toEqual({ error: "consent_required" });
+    expect((await grupo.GET()).status).toBe(403);
+
+    memoryRef.current!.tables.consent_logs.push({
+      id: "consent-revoked",
+      subject_id: USER,
+      purpose: "datos_personales",
+      channel: "web",
+      text_version: "2026-12-18.personal.v1",
+      granted: false,
+      created_at: "2026-12-29T00:00:00.000Z",
+    });
+    expect((await expediente.GET(new Request("http://localhost/api/expediente"))).status).toBe(403);
   });
 
   it("loads the hub, saves encrypted answers, and keeps progress counts only", async () => {

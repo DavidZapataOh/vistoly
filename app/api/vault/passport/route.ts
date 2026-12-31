@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { parsePassportVaultPayload } from "@/lib/vault/passport-payload";
 import { savePassportToVault } from "@/lib/vault/save-passport";
+import { hasPersonalDataConsent } from "@/lib/vault/personal-consent";
 import { hasCurrentSensitiveConsent } from "@/lib/vault/sensitive-consent";
 import { requireUserId } from "@/lib/vault/session";
 
@@ -22,6 +23,9 @@ export async function POST(request: Request) {
     }
 
     const admin = createAdminClient();
+    if (!(await hasPersonalDataConsent(admin, session.userId))) {
+      return NextResponse.json({ error: "consent_required" }, { status: 403 });
+    }
     const allowed = await hasCurrentSensitiveConsent(admin, session.userId);
     if (!allowed) {
       return NextResponse.json({ error: SENSITIVE_CONSENT_REQUIRED }, { status: 403 });

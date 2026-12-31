@@ -5,6 +5,7 @@ import { saveCeacMeta } from "@/lib/ds160/service";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isUuid } from "@/lib/vault/consent";
 import { requireUserId } from "@/lib/vault/session";
+import { hasPersonalDataConsent } from "@/lib/vault/personal-consent";
 
 export async function PUT(
   request: Request,
@@ -32,6 +33,9 @@ export async function PUT(
     }
 
     const admin = createAdminClient();
+    if (!(await hasPersonalDataConsent(admin, session.userId))) {
+      return NextResponse.json({ error: "consent_required" }, { status: 403 });
+    }
     const saved = await saveCeacMeta(admin, session.userId, travelerId, parsed.meta);
     if (!saved.ok) {
       return NextResponse.json({ error: saved.error }, { status: saved.status });

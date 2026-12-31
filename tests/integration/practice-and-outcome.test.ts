@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { asAdminClient, createMemoryAdmin } from "../helpers/memory-admin";
 import { completeDs160Answers } from "../helpers/complete-ds160";
+import { seedPersonalConsent } from "../helpers/personal-consent";
 
 vi.mock("server-only", () => ({}));
 
@@ -62,6 +63,7 @@ describe("practice, outcome, sequences", () => {
     memoryRef.current = createMemoryAdmin({
       profiles: [{ id: USER, email: "ana@example.com" }],
     });
+    seedPersonalConsent(memoryRef.current, USER);
   });
 
   it("returns 401 for practice routes before parsing the body", async () => {
