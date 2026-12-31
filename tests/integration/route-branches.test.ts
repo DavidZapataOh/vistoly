@@ -72,6 +72,7 @@ describe("route validation and authorization branches", () => {
     expect(signedOut.status).toBe(401);
 
     authed();
+    seedPersonalConsent(memoryRef.current!, USER);
     const foreign = await POST(
       new Request("http://localhost/api/checkout/quote", {
         method: "POST",
@@ -84,6 +85,7 @@ describe("route validation and authorization branches", () => {
 
   it("rejects an empty group quote and quotes a ready titular", async () => {
     authed();
+    seedPersonalConsent(memoryRef.current!, USER);
     memoryRef.current!.tables.travel_groups.push({ id: GROUP, owner_id: USER });
     const { POST } = await import("@/app/api/checkout/quote/route");
     const empty = await POST(

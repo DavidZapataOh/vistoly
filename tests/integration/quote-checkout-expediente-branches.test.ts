@@ -118,6 +118,7 @@ describe("quote, checkout, and expediente branches", () => {
     expect(body.radarTotalCop).toBeGreaterThan(0);
 
     authed(OTHER);
+    seedPersonalConsent(memoryRef.current!, OTHER);
     const foreign = await quote.POST(
       new Request("http://localhost/api/checkout/quote", {
         method: "POST",
