@@ -37,6 +37,7 @@ import {
 } from "./workspace";
 import { loadGroupMemberProgress, MAX_GROUP_MEMBERS, publicInvite } from "@/lib/groups/invites";
 import { PAID_GROUP_MEMBERSHIP_LOCKED, paidGroupMembershipLocked } from "@/lib/payments/group-lock";
+import { supersedePendingPaymentLinks } from "@/lib/payments/supersede-link";
 
 type AdminClient = SupabaseClient<Database>;
 
@@ -695,6 +696,7 @@ export async function addGroupMember(
 
   const application = await ensureApplication(admin, travelerId, workspace.groupId);
   await ensureExpedienteStatus(admin, application);
+  await supersedePendingPaymentLinks(admin, workspace.groupId);
 
   if (isMinor && (payload.givenNames || payload.surnames)) {
     const seed: Ds160Answers = {};
@@ -738,5 +740,6 @@ export async function removeGroupMember(
 
   // Drop membership only. An invited adult keeps their own traveler, application, and vault.
   await admin.from("group_members").delete().eq("group_id", workspace.groupId).eq("traveler_id", memberId);
+  await supersedePendingPaymentLinks(admin, workspace.groupId);
   return { ok: true as const, group: await loadGroupState(admin, userId, email) };
 }

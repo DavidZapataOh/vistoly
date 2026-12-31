@@ -16,7 +16,8 @@ export const RULE_FLAG_COPY: Record<string, { titleEs: string; detailEs: string;
   },
   passport_expires_within_six_months: {
     titleEs: "El pasaporte vence en menos de 6 meses",
-    detailEs: "Conviene que el pasaporte cubra al menos seis meses después de la llegada prevista.",
+    detailEs:
+      "Colombia está en la lista de exención de seis meses de CBP: el pasaporte debe cubrir la estadía prevista, no seis meses extra. Igual conviene renovarlo si vence pronto. Esto no bloquea el pago.",
     chapter: "pasaporte-personal",
   },
   birth_after_passport_issue: {

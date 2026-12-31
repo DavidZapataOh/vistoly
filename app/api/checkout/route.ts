@@ -109,7 +109,9 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           error: "dossier_not_ready",
-          message: "El expediente todavía no está listo. Completa los campos obligatorios antes de pagar.",
+          message: pendingTravelers.some((traveler) => traveler.status === "minor_turned_adult")
+            ? "Esta persona ya cumplió 18 años. Debe entrar con su propia cuenta y aceptar sus autorizaciones de datos personales antes de pagar o generar el DS-160. El representante ya no puede autorizar por ella."
+            : "El expediente todavía no está listo. Completa los campos obligatorios antes de pagar.",
           pendingTravelers,
         },
         { status: 409 },

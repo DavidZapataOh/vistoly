@@ -6,6 +6,7 @@ import { generateDek } from "@/lib/vault/crypto";
 import { activeProvider } from "@/lib/vault/keys";
 import { ensureProfile } from "@/lib/vault/travelers";
 import { PAID_GROUP_MEMBERSHIP_LOCKED, paidGroupMembershipLocked } from "@/lib/payments/group-lock";
+import { supersedePendingPaymentLinks } from "@/lib/payments/supersede-link";
 
 type AdminClient = SupabaseClient<Database>;
 
@@ -329,6 +330,7 @@ export async function acceptGroupInvite(
 
     const application = await ensureApplication(admin, travelerId, group.id);
     await ensureExpedienteStatus(admin, application);
+    await supersedePendingPaymentLinks(admin, group.id);
 
     const linked = await admin
       .from("group_invites")

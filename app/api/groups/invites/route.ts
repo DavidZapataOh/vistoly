@@ -37,6 +37,10 @@ export async function POST(request: Request) {
     }
 
     const admin = createAdminClient();
+    const { consumeRateLimit, RATE_LIMIT_UNAVAILABLE } = await import("@/lib/security/rate-limit");
+    if (!(await consumeRateLimit(admin, `group-invite:${session.userId}`, 10, 60))) {
+      return NextResponse.json({ error: RATE_LIMIT_UNAVAILABLE }, { status: 429 });
+    }
     if (!(await hasPersonalDataConsent(admin, session.userId))) {
       return NextResponse.json({ error: "consent_required" }, { status: 403 });
     }

@@ -121,9 +121,10 @@ export function evaluateDs160Coherence(input: {
           ruleId: "passport_expires_within_six_months",
           severity: "ambar",
           axis: "plan_viaje",
-          citation: null,
+          citation: "CBP Six-Month Passport Validity Update, 18 December 2025",
           titleEs: "El pasaporte vence en menos de 6 meses",
-          detailEs: "Conviene que el pasaporte cubra al menos seis meses después de la llegada prevista.",
+          detailEs:
+            "Colombia está en la lista de exención de seis meses de CBP: el pasaporte debe cubrir la estadía prevista, no seis meses extra. Igual conviene renovarlo si vence pronto. Esto no bloquea el pago.",
           chapter: "pasaporte-personal",
         }),
       );
