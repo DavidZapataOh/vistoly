@@ -621,6 +621,34 @@ export function createMemoryAdmin(seed?: {
       return { data: due, error: null };
     }
     if (fn === "create_or_get_ds160_order") {
+      const groupId = String(args.p_group_id ?? "");
+      const existing = (tables.orders ?? []).find(
+        (row) => row.group_id === groupId && row.kind === "ds160" && (row.status === "pendiente" || row.status === "pagado"),
+      );
+      if (existing?.status === "pagado") {
+        return {
+          data: {
+            status: "already_paid",
+            order_id: existing.id,
+            reference: existing.reference,
+            amount_cop: existing.amount_cop,
+            payment_link: existing.payment_link ?? null,
+          },
+          error: null,
+        };
+      }
+      if (existing) {
+        return {
+          data: {
+            status: "pending",
+            order_id: existing.id,
+            reference: existing.reference,
+            amount_cop: existing.amount_cop,
+            payment_link: existing.payment_link ?? null,
+          },
+          error: null,
+        };
+      }
       return { data: null, error: { message: "rpc_unavailable_in_memory" } };
     }
     if (fn === "consume_rate_limit") {
