@@ -69,8 +69,8 @@ test("authorizing opens the scan step and a failed gallery read asks for a clear
   await page.goto("/pasaporte");
   await page.getByRole("checkbox", { name: /Autorizo a Vistoly a tratar los datos sensibles/ }).check();
   await page.getByRole("button", { name: "Autorizo y escaneo mi pasaporte" }).click();
-  await expect(page.getByRole("heading", { name: "Encuadra las dos líneas de abajo" })).toBeVisible();
-  await expect(page.getByText("La foto se queda en tu teléfono")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Escanea tu pasaporte" })).toBeAttached();
+  await expect(page.getByRole("heading", { name: "No encontramos una cámara" }).or(page.getByRole("heading", { name: "Activa la cámara" }))).toBeVisible();
   await assertNoHorizontalOverflow(page);
 
   const png = Buffer.from(
@@ -82,8 +82,8 @@ test("authorizing opens the scan step and a failed gallery read asks for a clear
     mimeType: "image/png",
     buffer: png,
   });
-  await expect(page.getByRole("heading", { name: "¿Se ve todo claro?" })).toBeVisible({ timeout: 60_000 });
-  await expect(page.getByRole("button", { name: "Tomar otra foto" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No pudimos leerlo" })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole("button", { name: "Intentar de nuevo" })).toBeVisible();
   expect(imageRequests).toEqual([]);
   expect(
     consoleErrors.filter(
@@ -93,4 +93,22 @@ test("authorizing opens the scan step and a failed gallery read asks for a clear
         ),
     ),
   ).toEqual([]);
+});
+
+const SPECIMEN_ROWS = ["ERIKSSON", "ANNA MARIA", "LB989023", "UTO", "12 AGO 1984", "Femenino", "15 ABR 2032"];
+
+test("a clear gallery photo is read on the device, without any other server", async ({ page }) => {
+  const otherHosts: string[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.protocol.startsWith("http") && url.hostname !== "127.0.0.1") otherHosts.push(url.hostname);
+  });
+  await page.goto("/pasaporte");
+  await page.getByRole("checkbox", { name: /Autorizo a Vistoly a tratar los datos sensibles/ }).check();
+  await page.getByRole("button", { name: "Autorizo y escaneo mi pasaporte" }).click();
+  await page.locator('input[type="file"]').setInputFiles("tests/fixtures/passport-specimen.jpg");
+  await expect(page.getByRole("heading", { name: "¿Leímos bien tu pasaporte?" })).toBeVisible({ timeout: 25_000 });
+  await expect(page.locator(".pp-row-value")).toHaveText(SPECIMEN_ROWS);
+  await assertNoHorizontalOverflow(page);
+  expect(otherHosts).toEqual([]);
 });

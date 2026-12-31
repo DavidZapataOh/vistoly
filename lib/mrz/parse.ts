@@ -94,10 +94,20 @@ function coerceDigits(value: string): string {
     .join("");
 }
 
-function coercePassportNumber(value: string): string {
-  // Passport numbers are alphanumeric. Only rewrite O/0, which OCR confuses
-  // most often, and only when the rewritten form is otherwise unchanged.
-  return value.replace(/O/g, "0");
+/**
+ * OCR confuses O and 0 most often. Colombian numbers start with two letters (AO123456), so a zero
+ * may become O only there. A change is kept only when it is the single one that matches the check digit.
+ */
+function fixPassportNumber(value: string, checkDigit: string): string {
+  if (verifyCheckDigit(value, checkDigit)) return value;
+  const options = [...value].map((char, index) => {
+    if (char === "O") return ["O", "0"];
+    return char === "0" && index < 2 ? ["0", "O"] : [char];
+  });
+  const matches = options
+    .reduce<string[]>((heads, chars) => heads.flatMap((head) => chars.map((char) => head + char)), [""])
+    .filter((candidate) => verifyCheckDigit(candidate, checkDigit));
+  return matches.length === 1 ? matches[0]! : value;
 }
 
 export function normalizeMrzLine(raw: string): string {
@@ -157,11 +167,7 @@ function applySafeOcrFixes(line1: string, line2: string): [string, string] {
 
   const rawPassport = line2.slice(0, 9);
   const passportCheck = coerceDigits(line2.slice(9, 10));
-  const rewrittenPassport = coercePassportNumber(rawPassport);
-  const passportNumber =
-    verifyCheckDigit(rawPassport, passportCheck) || !verifyCheckDigit(rewrittenPassport, passportCheck)
-      ? rawPassport
-      : rewrittenPassport;
+  const passportNumber = fixPassportNumber(rawPassport, passportCheck);
   const nationality = coerceLetters(line2.slice(10, 13));
   const birth = coerceDigits(line2.slice(13, 19));
   const birthCheck = coerceDigits(line2.slice(19, 20));

@@ -107,35 +107,6 @@
   line-height: 1.45;
 }
 
-.vk-examples {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
-  gap: 10px;
-  margin-top: 12px;
-}
-.vk-passport {
-  margin: 0;
-  padding: 8px;
-  border: 1px solid #dde4e2;
-  border-radius: 12px;
-  background: #fff;
-}
-.vk-passport.is-ok { border-color: #0b5351; }
-.vk-passport > svg { display: block; width: 100%; height: auto; }
-.vk-passport.is-blur > svg { filter: blur(1.6px); }
-.vk-passport figcaption svg { flex: none; }
-.vk-passport figcaption {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin-top: 6px;
-  font-size: 13px;
-  font-weight: 600;
-  color: #0f1c1d;
-}
-.vk-passport.is-ok figcaption { color: #1e7a4c; }
-.vk-passport:not(.is-ok) figcaption { color: #9a5800; }
-
 .vk-chips {
   display: flex;
   flex-wrap: wrap;
