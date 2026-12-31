@@ -159,6 +159,21 @@ test("permanent consented accounts continue to the requested journey path", asyn
   await expect(page).toHaveURL(/\/expediente$/);
 });
 
+test("unknown routes show a Spanish not-found page", async ({ page }) => {
+  const response = await page.goto("/esta-ruta-no-existe");
+  expect(response?.status()).toBe(404);
+  await expect(page.getByRole("heading", { name: "No encontramos esta página" })).toBeVisible();
+  await expect(page.getByText("This page could not be found")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Ir al inicio" })).toHaveAttribute("href", "/");
+  await expect(page.getByRole("link", { name: "Diagnóstico gratis" })).toHaveAttribute("href", "/escaner");
+});
+
+test("landing names payment methods without Bold", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByText("Pagas con PSE, Nequi, Botón Bancolombia o tarjeta.")).toBeVisible();
+  await expect(page.getByText("Bold")).toHaveCount(0);
+});
+
 test("seguir sin guardar returns to the safe next path", async ({ page }) => {
   await page.goto("/cuenta?next=//evil.com");
   await page.getByRole("link", { name: "Seguir sin guardar" }).click();

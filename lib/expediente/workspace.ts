@@ -235,6 +235,17 @@ export async function transitionStatus(
   return result.data as ApplicationRecord;
 }
 
+export async function reopenUnpaidDs160(
+  admin: AdminClient,
+  applicationId: string,
+): Promise<ApplicationRecord | null> {
+  const result = await admin.rpc("reopen_unpaid_ds160", {
+    p_application_id: applicationId,
+  });
+  if (result.error || !result.data) return null;
+  return result.data as ApplicationRecord;
+}
+
 export async function ensureExpedienteStatus(admin: AdminClient, application: ApplicationRecord) {
   if (application.status !== "escaner") return application;
   const transitioned = await transitionStatus(admin, application.id, "escaner", "expediente");

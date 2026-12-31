@@ -378,6 +378,34 @@ test("wizard saves only the field that changed", async ({ page }) => {
   expect(puts.at(-1)).toEqual({ answers: { surnames: "ZAPATA" } });
 });
 
+test("revision hides payment when the server says the dossier is not ready", async ({ page }) => {
+  await page.route("**/api/expediente", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        activeTravelerId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+        readyForCheckout: false,
+        active: {
+          travelerId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+          status: "ds160_listo",
+          canReadAnswers: true,
+          answers: {},
+          prefills: { mrz: {}, scanner: {} },
+          progress: { chapters_done: 0, chapters_total: 10, chapters: {} },
+          flags: [],
+          readyForCheckout: false,
+        },
+        pricing: { serviceTotalCop: 199000 },
+      }),
+    });
+  });
+  await page.goto("/expediente/revision");
+  await expect(page.getByRole("heading", { name: "Revisa tu expediente antes de seguir" })).toBeVisible();
+  await expect(page.getByText("Expediente listo. Ya puedes pasar al pago.")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /Ir a pagar/ })).toHaveCount(0);
+});
+
 test("revision blocks ds160_listo when required fields are missing", async ({ page }) => {
   await page.goto("/expediente/revision");
   await expect(page.getByRole("heading", { name: "Revisa tu expediente antes de seguir" })).toBeVisible();
