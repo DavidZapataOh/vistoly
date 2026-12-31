@@ -56,6 +56,8 @@ export interface Ds160Field {
   doesNotApply?: boolean;
   /** Answer used while the traveler has not given another one. The field gets no question of its own. */
   assumed?: string;
+  /** Ask a field that has an assumed answer when any of these answers uses letters outside the Latin alphabet. */
+  askIfNonLatin?: string[];
   /** When true, a blank answer is allowed and goes to the DS-160 as Does Not Apply. */
   blankDoesNotApply?: boolean;
   /** When true, the person may choose No lo sé. Maps to DS-160 Do Not Know. */

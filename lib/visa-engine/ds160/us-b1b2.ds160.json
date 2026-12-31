@@ -98,7 +98,10 @@
         "ds160": "Full Name in Native Alphabet",
         "ceacPage": "personal-1"
       },
-      "doesNotApply": true
+      "doesNotApply": true,
+      "blankDoesNotApply": true,
+      "assumed": "DOES_NOT_APPLY",
+      "askIfNonLatin": ["surnames", "givenNames"]
     },
     {
       "required": true,

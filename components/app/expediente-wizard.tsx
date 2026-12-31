@@ -520,7 +520,7 @@ function FieldControl({
           onChange(field.type === "number" ? (event.target.value === "" ? null : Number(event.target.value)) : event.target.value)
         }
       />
-      {field.blankDoesNotApply ? <p className="ex-field-note">Si no lo sabes, déjalo en blanco.</p> : null}
+      {field.id === "homePostal" ? <p className="ex-field-note">Si no lo sabes, déjalo en blanco.</p> : null}
       {dna}
       {error ? (
         <p id={`${field.id}-error`} className="ex-field-error" role="alert">

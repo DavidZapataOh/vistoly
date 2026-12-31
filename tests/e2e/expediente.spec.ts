@@ -142,17 +142,13 @@ test("partial answers do not complete a chapter", async ({ page }) => {
 });
 
 test("No aplica is an explicit answer for a field that may not apply", async ({ page }) => {
-  await page.goto("/expediente/pasaporte-personal");
-  await page.getByLabel("Apellidos").fill("Lopez");
+  await page.goto("/expediente/pasaporte-personal?pregunta=nationalId");
+  await expect(page.getByRole("heading", { name: "Número de cédula" })).toBeVisible();
   await page.getByRole("button", { name: "Continuar" }).click();
-  await page.getByLabel("Nombres").fill("Ana");
-  await page.getByRole("button", { name: "Continuar" }).click();
-  await expect(page.getByRole("heading", { name: "Nombre completo en alfabeto nativo" })).toBeVisible();
-  await page.getByRole("button", { name: "Continuar" }).click();
-  await expect(page.locator("#fullNameNative-error")).toContainText("No aplica");
+  await expect(page.locator("#nationalId-error")).toContainText("No aplica");
   await page.getByRole("button", { name: "No aplica" }).click();
   await page.getByRole("button", { name: "Continuar" }).click();
-  await expect(page.getByRole("heading", { name: "Sexo" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "¿Tienes otra nacionalidad?" })).toBeVisible();
 });
 
 test("birth place asks country first and finds municipalities without accents", async ({ page }) => {
@@ -160,8 +156,6 @@ test("birth place asks country first and finds municipalities without accents", 
   await page.getByLabel("Apellidos").fill("Lopez");
   await page.getByRole("button", { name: "Continuar" }).click();
   await page.getByLabel("Nombres").fill("Ana");
-  await page.getByRole("button", { name: "Continuar" }).click();
-  await page.getByRole("button", { name: "No aplica" }).click();
   await page.getByRole("button", { name: "Continuar" }).click();
   await page.getByRole("button", { name: "Femenino" }).click();
   await page.getByRole("button", { name: "Continuar" }).click();
@@ -172,7 +166,7 @@ test("birth place asks country first and finds municipalities without accents", 
 
   await expect(page.getByRole("heading", { name: "Lugar de nacimiento" })).toBeVisible();
   await expect(page.getByText("Colombia")).toBeVisible();
-  await expect(page.locator(".ex-q-progress span.on")).toHaveCount(6);
+  await expect(page.locator(".ex-q-progress span.on")).toHaveCount(5);
   await expect(page.getByRole("button", { name: "Cambiar" })).toBeVisible();
   await page.getByRole("combobox", { name: "Ciudad de nacimiento" }).fill("bogota");
   await page.getByRole("option", { name: "Bogotá, D.C." }).click();
@@ -207,7 +201,6 @@ test("birth place save status settles and default country does not fill progress
           answers: {
             surnames: "LOPEZ",
             givenNames: "ANA",
-            fullNameNative: "__NO_APLICA__",
             sex: "F",
             maritalStatus: "single",
             birthDate: "1990-04-12",
@@ -221,7 +214,7 @@ test("birth place save status settles and default country does not fill progress
   await page.goto("/expediente/pasaporte-personal?pregunta=birthCountry");
   await expect(page.getByRole("heading", { name: "Lugar de nacimiento" })).toBeVisible();
   await expect(page.locator(".ex-autosave")).toHaveText("Guardado automático", { timeout: 5000 });
-  await expect(page.locator(".ex-q-progress span.on")).toHaveCount(6);
+  await expect(page.locator(".ex-q-progress span.on")).toHaveCount(5);
   await expect(page.locator(".ex-progress-rail")).toHaveAttribute("aria-valuenow", /\d+/);
 });
 
@@ -499,7 +492,7 @@ test("revision blocks ds160_listo when required fields are missing", async ({ pa
 
 test("revision never offers payment next to an unanswered No aplica field", async ({ page }) => {
   const complete = completeDs160Answers();
-  let answers: Record<string, unknown> = { ...complete, fullNameNative: "" };
+  let answers: Record<string, unknown> = { ...complete, nationalId: "" };
   await page.route("**/api/expediente", async (route) => {
     await route.fulfill({
       status: 200,
@@ -517,9 +510,9 @@ test("revision never offers payment next to an unanswered No aplica field", asyn
   await expect(page.locator(".ex-review-summary")).not.toContainText("100%");
   await expect(page.getByRole("link", { name: /Ir a pagar/ })).toHaveCount(0);
   await page.getByRole("button", { name: "Falta 1 dato" }).click();
-  await expect(page.getByRole("link", { name: "Nombre completo en alfabeto nativo" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Número de cédula" })).toBeVisible();
 
-  answers = { ...complete, fullNameNative: "DOES_NOT_APPLY" };
+  answers = { ...complete, nationalId: "DOES_NOT_APPLY" };
   await page.reload();
   await expect(page.locator(".ex-review-summary")).toContainText("100%");
   await expect(page.getByRole("link", { name: /Ir a pagar/ })).toBeVisible();
