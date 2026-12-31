@@ -76,6 +76,19 @@ export async function cryptoShredAccount(
     if (applicationsError) {
       throw new AccountDeletionError("application_scrub_failed");
     }
+    const { error: membershipError } = await admin.from("group_members").delete().in("traveler_id", travelerIds);
+    if (membershipError) {
+      throw new AccountDeletionError("membership_delete_failed");
+    }
+  }
+
+  const { error: inviteError } = await admin
+    .from("group_invites")
+    .update({ revoked_at: now, invited_label: null })
+    .eq("invited_by", userId)
+    .is("revoked_at", null);
+  if (inviteError) {
+    throw new AccountDeletionError("invite_revoke_failed");
   }
 
   const { error: radarError } = await admin

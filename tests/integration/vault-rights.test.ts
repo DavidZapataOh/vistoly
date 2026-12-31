@@ -96,6 +96,8 @@ describe("vault data-subject rights", () => {
 
     const exported = await exportSubjectData(asAdminClient(memory) as never, USER);
     expect(exported.profile.email).toBe("ana@example.com");
+    expect(exported.orders).toEqual([]);
+    expect(exported.radarSubscriptions).toEqual([]);
     expect(exported.travelers).toHaveLength(1);
     expect(exported.vaultDocuments).toHaveLength(1);
     expect(exported.vaultDocuments[0]?.content).toEqual({ passportNumber: "L898902C3" });
@@ -189,6 +191,7 @@ describe("vault data-subject rights", () => {
     expect(memory.storage.size).toBe(0);
     expect(memory.tables.consent_logs).toHaveLength(1);
     expect(memory.tables.profiles[0]?.email).toBeNull();
+    expect(memory.tables.profiles[0]?.phone_enc).toBeNull();
     expect(() => decryptWithDek(cipher, dek)).not.toThrow();
     expect(memory.tables.travelers[0]?.dek_wrapped).toBeNull();
     await expect(provider.unwrapDek(wrapped.wrapped, { travelerId: TRAVELER })).resolves.toBeInstanceOf(Buffer);
@@ -325,5 +328,144 @@ describe("vault retention", () => {
     expect(result.deleted).toBe(2);
     expect(result.skippedKeepVault).toBe(1);
     expect(memory.storage.size).toBe(0);
+  });
+
+  it("exports phone, orders, payments, membership, and radar without AIS secrets", async () => {
+    const provider = createEnvKeyProvider();
+    const dek = generateDek();
+    const wrapped = await provider.wrapDek(dek, { travelerId: TRAVELER });
+    const phoneCipher = serializeCipher(encryptWithDek("+573001112233", dek, 1));
+    const groupId = "a2222222-2222-2222-2222-222222222222";
+    const orderId = "a3333333-3333-3333-3333-333333333333";
+    const memory = createMemoryAdmin({
+      profiles: [{ id: USER, email: "ana@example.com", phone_enc: phoneCipher, created_at: "2026-01-01T00:00:00.000Z" }],
+      travelers: [
+        {
+          id: TRAVELER,
+          owner_id: USER,
+          country_origin: "CO",
+          dek_wrapped: wrapped.wrapped,
+          dek_provider: "env",
+          dek_version: 1,
+          keep_vault: false,
+          deleted_at: null,
+          created_at: "2026-01-01T00:00:00.000Z",
+        },
+      ],
+    });
+    memory.tables.travel_groups.push({
+      id: groupId,
+      owner_id: USER,
+      agency_id: null,
+      attributed_at: null,
+      radar_paid_at: null,
+      created_at: "2026-01-01T00:00:00.000Z",
+    });
+    memory.tables.group_members.push({
+      group_id: groupId,
+      traveler_id: TRAVELER,
+      role: "titular",
+      is_minor: false,
+      guardian_traveler_id: null,
+    });
+    memory.tables.orders.push({
+      id: orderId,
+      group_id: groupId,
+      kind: "ds160",
+      amount_cop: 199000,
+      people_count: 1,
+      reference: "vis_export",
+      status: "pagado",
+      provider: "bold",
+      created_at: "2026-01-02T00:00:00.000Z",
+    });
+    memory.tables.payments.push({
+      id: "pay-1",
+      order_id: orderId,
+      provider_tx_id: "bold-secret-tx",
+      status: "APPROVED",
+      amount_in_cents: 19900000,
+      raw_event_id: "evt-secret",
+      provider: "bold",
+      created_at: "2026-01-02T00:00:00.000Z",
+    });
+    memory.tables.radar_subscriptions.push({
+      id: "radar-1",
+      group_id: groupId,
+      owner_id: USER,
+      status: "active",
+      mode: "alert_only",
+      current_appointment_date: "2027-06-01",
+      target_min_date: "2027-01-01",
+      target_max_date: "2027-05-01",
+      last_verified_date: null,
+      pending_slot_date: null,
+      ais_email_enc: "ais-email-secret",
+      ais_password_enc: "ais-password-secret",
+      created_at: "2026-01-03T00:00:00.000Z",
+      updated_at: "2026-01-03T00:00:00.000Z",
+    });
+
+    const exported = await exportSubjectData(asAdminClient(memory) as never, USER);
+    expect(exported.profile.phone).toBe("+573001112233");
+    expect(exported.orders).toHaveLength(1);
+    expect(exported.orders[0]?.amountCop).toBe(199000);
+    expect(exported.payments).toHaveLength(1);
+    expect(exported.memberships).toHaveLength(1);
+    expect(exported.radarSubscriptions[0]?.status).toBe("active");
+    expect(JSON.stringify(exported)).not.toContain("ais-password-secret");
+    expect(JSON.stringify(exported)).not.toContain("bold-secret-tx");
+  });
+
+  it("removes membership and keeps paid orders when the account is deleted", async () => {
+    const provider = createEnvKeyProvider();
+    const dek = generateDek();
+    const wrapped = await provider.wrapDek(dek, { travelerId: TRAVELER });
+    const groupId = "a2222222-2222-2222-2222-222222222222";
+    const memory = createMemoryAdmin({
+      profiles: [{ id: USER, email: "ana@example.com" }],
+      travelers: [
+        {
+          id: TRAVELER,
+          owner_id: USER,
+          dek_wrapped: wrapped.wrapped,
+          dek_provider: "env",
+          dek_version: 1,
+          keep_vault: true,
+          deleted_at: null,
+        },
+      ],
+    });
+    memory.tables.travel_groups.push({ id: groupId, owner_id: USER });
+    memory.tables.group_members.push({
+      group_id: groupId,
+      traveler_id: TRAVELER,
+      role: "titular",
+      is_minor: false,
+    });
+    memory.tables.group_invites.push({
+      id: "inv-1",
+      group_id: groupId,
+      invited_by: USER,
+      token_hash: "hash",
+      invited_label: "Pareja",
+      revoked_at: null,
+    });
+    memory.tables.orders.push({
+      id: "ord-1",
+      group_id: groupId,
+      kind: "ds160",
+      amount_cop: 199000,
+      people_count: 1,
+      reference: "vis_keep",
+      status: "pagado",
+    });
+
+    await cryptoShredAccount(asAdminClient(memory) as never, USER);
+    expect(memory.tables.group_members).toHaveLength(0);
+    expect(memory.tables.group_invites[0]?.revoked_at).toBeTruthy();
+    expect(memory.tables.group_invites[0]?.invited_label).toBeNull();
+    expect(memory.tables.orders[0]?.status).toBe("pagado");
+    expect(memory.tables.travelers[0]?.dek_wrapped).toBeNull();
   });
 });
