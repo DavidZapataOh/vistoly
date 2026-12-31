@@ -202,10 +202,10 @@ Crons in `vercel.json`. WhatsApp templates include `radar_slot_found` and `radar
 
 `npm run test:coverage` after the new tests:
 
-- Statements 68.13% (4829/7087)
-- Branches 58.80% (3199/5440)
-- Functions 76.31% (770/1009)
-- Lines 70.94% (4454/6278)
+- Statements 70.52% (4998/7087)
+- Branches 60.51% (3292/5440)
+- Functions 78.19% (789/1009)
+- Lines 73.41% (4609/6278)
 
 100% line/branch on `lib/`, `app/api/`, webhooks, and jobs is not reached. The largest remaining gaps are live AIS transport branches, message drain, Supabase browser/server clients, OCR/preprocess, and several route success paths that need a signed-in memory fixture. Every page route in the public set is exercised by Playwright on desktop 1440x900 and mobile 390x844.
 
