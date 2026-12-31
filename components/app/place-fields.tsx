@@ -122,9 +122,9 @@ export function PlaceFields({
 
   useEffect(() => {
     if (!storedCountry) onPatch({ [group.countryId]: "COL" });
-    // Prefill Colombia once when the place step opens.
+    // Prefill Colombia when the step opens, and again when saved answers arrive without a country.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [group.countryId, storedCountry]);
+  }, [group.countryId, storedCountry, answers]);
 
   const countryMatches = useMemo(() => searchCountries(countries, countryQuery), [countries, countryQuery]);
   const placeMatches = useMemo(() => searchPlaces(places, cityQuery), [places, cityQuery]);
