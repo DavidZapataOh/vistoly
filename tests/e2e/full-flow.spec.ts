@@ -272,13 +272,15 @@ test("radar mandate, mock earlier slot, and one-time COP 100.000 charge stay exp
   });
 
   await page.goto("/radar");
-  await expect(page.getByRole("heading", { name: "Vigila un cupo más cercano, en tu propia cuenta" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Vigila un cupo más cercano" })).toBeVisible();
+  await page.locator("details.vk-disclosure summary", { hasText: "Leer mandato completo" }).click();
   await expect(page.getByText(/COP 100\.000 por grupo/).first()).toBeVisible();
   await expect(page.locator('input[type="checkbox"]')).not.toBeChecked();
-  await page.getByLabel("Fecha actual de la cita").fill("2027-06-15");
+  await expect(page.getByLabel("Fecha actual de la cita")).toHaveAttribute("placeholder", "dd/mm/aaaa");
+  await page.getByLabel("Fecha actual de la cita").fill("15/06/2027");
   await page.getByLabel("Número de programación AIS").fill("12345678");
-  await page.getByLabel("Desde").fill("2027-01-10");
-  await page.getByLabel("Hasta").fill("2027-05-01");
+  await page.getByLabel("Desde").fill("10/01/2027");
+  await page.getByLabel("Hasta").fill("01/05/2027");
   await page.getByLabel("Correo de AIS").fill("viajero@correo.com");
   await page.getByLabel("Contraseña de AIS").fill("AisSecret!99");
   await page.locator('input[type="checkbox"]').check();

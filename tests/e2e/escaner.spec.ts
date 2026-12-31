@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { grantPermanentE2eSession } from "../helpers/e2e-session";
 
 test("scanner consul helper expands as a disclosure", async ({ page }) => {
   await page.goto("/escaner");
@@ -47,6 +48,13 @@ async function completeScan(page: Page) {
   await choose(page, "Es mi primera vez aplicando");
   await page.getByRole("button", { name: /Ver mi diagnóstico/ }).click();
 }
+
+test("signed-in scanner says answers are saved to the account", async ({ page }) => {
+  await grantPermanentE2eSession(page, true);
+  await page.goto("/escaner");
+  await expect(page.getByText("Tus respuestas se guardan en tu cuenta.")).toBeVisible();
+  await expect(page.getByText("Tus respuestas se quedan en este navegador hasta que decidas guardarlas.")).toHaveCount(0);
+});
 
 test("full 9-step scan reaches the editorial diagnostic", async ({ page }) => {
   const writes: string[] = [];

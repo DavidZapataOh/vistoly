@@ -7,7 +7,7 @@ import { StepRail } from "@/components/app/visual-kit";
 import { OutcomePanel } from "@/components/app/outcome-panel";
 import { VaultPrivacyPanel } from "@/components/app/vault-privacy-panel";
 import { Logo } from "@/components/marketing/shared";
-import { isAnonymousSession, isPermanentAccount, sessionUserId } from "@/lib/auth/account-session";
+import { isAnonymousSession, isPermanentAccount, maskEmail, sessionEmail, sessionUserId } from "@/lib/auth/account-session";
 import { readE2eSession } from "@/lib/auth/e2e-session";
 import { canEnterPaidJourney, continuesPaidJourney } from "@/lib/auth/journey";
 import { sanitizeNextPath } from "@/lib/auth/next-path";
@@ -73,6 +73,7 @@ export default async function CuentaPage({
   const nextPath = sanitizeNextPath(params.next);
   const claims = await loadAccountClaims();
   const permanent = isPermanentAccount(claims);
+  const email = sessionEmail(claims);
   const userId = sessionUserId(claims);
   const consented = userId ? await loadPersonalConsent(userId) : false;
   const journey = continuesPaidJourney(nextPath);
@@ -145,6 +146,7 @@ export default async function CuentaPage({
             <p className="mt-3 max-w-[42ch] text-[17px] leading-relaxed text-tinta-2">
               Revisa tu bóveda, descarga tus datos o elimina la cuenta cuando lo decidas.
             </p>
+            {email ? <p className="mt-3 text-[16px] text-tinta-2">{maskEmail(email)}</p> : null}
             <OutcomePanel />
             <VaultPrivacyPanel />
             <SignOutButton />

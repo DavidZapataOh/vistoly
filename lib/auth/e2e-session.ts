@@ -20,6 +20,7 @@ export async function readE2eSession(): Promise<{
     claims: {
       sub: "e2e-session-user",
       is_anonymous: account === "anonymous",
+      email: account === "permanent" ? "viajero@correo.com" : undefined,
     },
     consented: store.get(E2E_CONSENT_COOKIE)?.value === "1",
   };

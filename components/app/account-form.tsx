@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { FormEvent, useMemo, useState } from "react";
+import { FormEvent, useMemo, useState, useSyncExternalStore } from "react";
 import { GoogleMark } from "@/components/app/google-mark";
 import { PersonalConsentField } from "@/components/app/personal-consent-field";
 import { MAGIC_LINK_SENT_COPY, magicLinkErrorCopy } from "@/lib/auth/email-sign-in";
@@ -65,14 +65,33 @@ export function AccountForm({
     process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
   );
   const continueHref = useMemo(() => sanitizeNextPath(nextPath), [nextPath]);
+  const explicitNext = Boolean(nextPath?.trim());
   const journey = continuesPaidJourney(continueHref);
   const skipHref = journey ? "/resultado" : continueHref;
   const resendLink = errorCode === "expired" || errorCode === "invalid" || errorCode === "missing";
+  const hasDiagnosis = useSyncExternalStore(
+    () => () => undefined,
+    () => {
+      try {
+        const raw = window.localStorage.getItem("vistoly.scan.v1");
+        if (!raw) return false;
+        const parsed = JSON.parse(raw) as { answers?: Record<string, unknown> };
+        return Boolean(parsed.answers && Object.keys(parsed.answers).length > 0);
+      } catch {
+        return false;
+      }
+    },
+    () => false,
+  );
+  const diagnosisContext =
+    hasDiagnosis || (explicitNext && (continueHref === "/resultado" || continueHref.startsWith("/escaner")));
   const primaryLabel = resendLink
     ? "Pedir otro enlace"
     : journey
       ? "Continuar a mi expediente"
-      : "Guardar mi diagnóstico";
+      : diagnosisContext
+        ? "Guardar mi diagnóstico"
+        : "Recibir enlace de acceso";
 
   const redirectTo = useMemo(() => {
     if (typeof window === "undefined") return "";
