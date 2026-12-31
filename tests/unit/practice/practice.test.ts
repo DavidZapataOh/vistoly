@@ -54,6 +54,41 @@ describe("interview practice", () => {
     expect(`${result.verdict} ${result.reasonEs} ${result.tipEs}`).not.toMatch(/\d+\s*%|aprobaci[oó]n/i);
   });
 
+  it("flags empty, contradictory, and overlong interview answers", () => {
+    expect(evaluatePracticeAnswer({ questionId: "stay", answer: "   ", answers }).reasonEs).toMatch(/vacía/);
+    expect(
+      evaluatePracticeAnswer({
+        questionId: "companions",
+        answer: "Viajo con mi esposa y mi hijo.",
+        answers,
+      }).reasonEs,
+    ).toMatch(/solo/);
+    expect(
+      evaluatePracticeAnswer({
+        questionId: "payer",
+        answer: "El anfitrión paga todo el viaje.",
+        answers,
+      }).reasonEs,
+    ).toMatch(/tú pagas/);
+    expect(
+      evaluatePracticeAnswer({
+        questionId: "purpose",
+        answer: "Voy a trabajar y buscar empleo.",
+        answers,
+      }).reasonEs,
+    ).toMatch(/turismo/);
+    const refused = completeDs160Answers({ ...answers, visaRefused: "yes" });
+    expect(
+      evaluatePracticeAnswer({
+        questionId: "history",
+        answer: "Nunca me han negado la visa.",
+        answers: refused,
+      }).reasonEs,
+    ).toMatch(/negada/);
+    const long = Array.from({ length: 90 }, () => "turismo").join(" ");
+    expect(evaluatePracticeAnswer({ questionId: "purpose", answer: long, answers }).reasonEs).toMatch(/larga/);
+  });
+
   it("falls back to deterministic cards when the AI gateway is unset or fails", async () => {
     delete process.env.AI_GATEWAY_API_KEY;
     const skipped = await buildPracticeCards(answers);
