@@ -428,7 +428,7 @@
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "mailingSame",
       "chapter": "direccion-contacto",
-      "labelEs": "¿La dirección postal es la misma?",
+      "labelEs": "¿Recibes cartas y paquetes en tu casa?",
       "type": "yesno",
       "options": [
         {
