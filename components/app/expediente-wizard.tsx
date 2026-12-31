@@ -492,7 +492,7 @@ function FieldControl({
           onChange(field.type === "number" ? (event.target.value === "" ? null : Number(event.target.value)) : event.target.value)
         }
       />
-      {field.blankDoesNotApply ? <p className="ex-field-note">Si no lo sabes, déjalo en blanco. En el DS-160 marcarás la casilla “Does Not Apply” (No aplica).</p> : null}
+      {field.blankDoesNotApply ? <p className="ex-field-note">Si no lo sabes, déjalo en blanco y continúa.</p> : null}
       {dna}
       {error ? (
         <p id={`${field.id}-error`} className="ex-field-error" role="alert">
