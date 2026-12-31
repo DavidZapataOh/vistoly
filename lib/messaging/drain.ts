@@ -148,6 +148,14 @@ async function claimBatch(
       const rightPriority = RADAR_TEMPLATES.has(right.template_key) ? 0 : 1;
       return leftPriority - rightPriority;
     });
+    const claimedUntil = new Date(now.getTime() + 120_000).toISOString();
+    for (const row of rows) {
+      await admin
+        .from("message_log")
+        .update({ claimed_by: worker, claimed_until: claimedUntil })
+        .eq("id", row.id)
+        .in("status", ["queued", "failed"]);
+    }
     return rows;
   }
   return (claimedResult.data ?? []).map((row) => ({

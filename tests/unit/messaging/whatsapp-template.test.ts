@@ -1,7 +1,12 @@
 import { randomBytes } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { asAdminClient, createMemoryAdmin } from "../../helpers/memory-admin";
-import { sendWhatsAppTemplate } from "@/lib/messaging/whatsapp";
+import {
+  normalizePhoneE164,
+  readOwnerPhone,
+  sendWhatsAppInteractiveButtons,
+  sendWhatsAppTemplate,
+} from "@/lib/messaging/whatsapp";
 
 vi.mock("server-only", () => ({}));
 
@@ -56,6 +61,23 @@ describe("sendWhatsAppTemplate", () => {
     expect(payload.type).toBe("template");
     expect(payload.template.name).toBe("radar_slot_found");
     expect(payload.template.language.code).toBe("es");
+    expect(normalizePhoneE164("+1 415 555 0100")).toBe("+14155550100");
+    expect(readOwnerPhone(null)).toBeNull();
+    expect(readOwnerPhone("3001112233")).toBe("+573001112233");
+
+    const interactive = await sendWhatsAppInteractiveButtons({
+      admin: asAdminClient(memory) as never,
+      userId: USER,
+      email: "ana@example.com",
+      phone: "573001112233",
+      templateKey: "radar_slot_found",
+      subject: "Hay un cupo",
+      text: "Encontramos un cupo.",
+      now: NOW,
+      fetchImpl: (async () => new Response("{}", { status: 200 })) as typeof fetch,
+    });
+    expect(interactive).toEqual({ channel: "whatsapp", status: "sent" });
+
     expect(payload.template.components).toEqual([
       {
         type: "body",

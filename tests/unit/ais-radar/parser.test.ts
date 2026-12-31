@@ -55,6 +55,33 @@ describe("AIS radar parser", () => {
       AisParserError,
     );
     expect(() => parseCsrfToken("<html><body>no token</body></html>")).toThrow(AisParserError);
+    expect(() => parseDaysJson("")).toThrow(AisParserError);
+    expect(() => parseDaysJson(JSON.stringify({ date: "2026-04-09" }))).toThrow(AisParserError);
+    expect(() => parseDaysJson(JSON.stringify(["bad"]))).toThrow(AisParserError);
+    expect(() => parseDaysJson(JSON.stringify([{ date: "09-04-2026", business_day: true }]))).toThrow(AisParserError);
+    expect(() => parseDaysJson(JSON.stringify([{ date: "2026-04-09", business_day: "yes" }]))).toThrow(AisParserError);
+    expect(() => parseTimesJson(JSON.stringify([]))).toThrow(AisParserError);
+    expect(() => parseTimesJson(JSON.stringify({ available_times: ["08:00"] }))).toThrow(AisParserError);
+    expect(() => parseTimesJson(JSON.stringify({ available_times: ["08:00"], business_times: ["8:00"] }))).toThrow(
+      AisParserError,
+    );
+    expect(() => parseContinueActionsGroupUrl("", "https://ais.usvisa-info.com")).toThrow(AisParserError);
+    expect(() =>
+      parseContinueActionsGroupUrl("<html>Just a moment... cf-browser-verification</html>", "https://ais.usvisa-info.com"),
+    ).toThrow(AisParserError);
+    expect(() =>
+      parseContinueActionsGroupUrl('<form action="/users/sign_in"><input name="user[password]"></form>', "https://ais.usvisa-info.com"),
+    ).toThrow(AisParserError);
+    expect(() =>
+      parseContinueActionsGroupUrl('<a href="https://evil.example/groups/1">grupo</a>', "https://ais.usvisa-info.com"),
+    ).toThrow(AisParserError);
+    expect(() => parseConfirmedAppointment('<form action="/users/sign_in"><input name="user[password]"></form>')).toThrow(
+      AisParserError,
+    );
+    expect(() => parseConfirmedAppointment("<html><body>sin cita</body></html>")).toThrow(AisParserError);
+    expect(() =>
+      parseAppointmentForm('<meta name="csrf-token" content="csrf"><html></html>'),
+    ).toThrow(AisParserError);
   });
 
   it("reads a confirmed date only from explicit AIS appointment markers", () => {

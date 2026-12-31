@@ -149,6 +149,90 @@ describe("vault data-subject rights", () => {
     });
   });
 
+  it("labels PNG, WebP, and unknown passport images and drops unreadable ciphertext", async () => {
+    const provider = createEnvKeyProvider();
+    const dek = generateDek();
+    const wrapped = await provider.wrapDek(dek, { travelerId: TRAVELER });
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const webp = Buffer.concat([Buffer.from("RIFF"), Buffer.alloc(4), Buffer.from("WEBP"), Buffer.from("xxxx")]);
+    const unknown = Buffer.from("not-an-image");
+    const memory = createMemoryAdmin({
+      profiles: [{ id: USER, email: "ana@example.com", phone_enc: "not-a-cipher" }],
+      travelers: [
+        {
+          id: TRAVELER,
+          owner_id: USER,
+          country_origin: "CO",
+          dek_wrapped: wrapped.wrapped,
+          dek_provider: "env",
+          dek_version: 1,
+          keep_vault: false,
+          deleted_at: null,
+          created_at: "2026-01-01T00:00:00.000Z",
+        },
+      ],
+      documents: [
+        {
+          id: "png",
+          traveler_id: TRAVELER,
+          kind: "passport_image",
+          ciphertext: null,
+          storage_path: "png.bin",
+          expires_at: null,
+          created_at: "2026-01-01T00:00:00.000Z",
+        },
+        {
+          id: "webp",
+          traveler_id: TRAVELER,
+          kind: "passport_image",
+          ciphertext: null,
+          storage_path: "webp.bin",
+          expires_at: null,
+          created_at: "2026-01-01T00:00:00.000Z",
+        },
+        {
+          id: "raw",
+          traveler_id: TRAVELER,
+          kind: "passport_image",
+          ciphertext: null,
+          storage_path: "raw.bin",
+          expires_at: null,
+          created_at: "2026-01-01T00:00:00.000Z",
+        },
+        {
+          id: "bad",
+          traveler_id: TRAVELER,
+          kind: "passport_fields",
+          ciphertext: "not-json",
+          storage_path: null,
+          expires_at: null,
+          created_at: "2026-01-01T00:00:00.000Z",
+        },
+      ],
+      applications: [
+        {
+          id: "app-bad",
+          traveler_id: TRAVELER,
+          group_id: "group",
+          status: "expediente",
+          answers_enc: "broken",
+          ds160_enc: "broken",
+          created_at: "2026-01-01T00:00:00.000Z",
+        },
+      ],
+    });
+    memory.storage.set("png.bin", encryptBytes(png, dek));
+    memory.storage.set("webp.bin", encryptBytes(webp, dek));
+    memory.storage.set("raw.bin", encryptBytes(unknown, dek));
+
+    const exported = await exportSubjectData(asAdminClient(memory) as never, USER);
+    const mimes = exported.vaultDocuments.map((row) => row.image?.mimeType ?? null);
+    expect(mimes).toEqual(expect.arrayContaining(["image/png", "image/webp", "application/octet-stream"]));
+    expect(exported.vaultDocuments.find((row) => row.id === "bad")?.content).toBeNull();
+    expect(exported.applications[0]?.answers).toBeNull();
+    expect(exported.profile.phone).toBeNull();
+  });
+
   it("crypto-shreds the traveler DEK so ciphertext can no longer be decrypted", async () => {
     const provider = createEnvKeyProvider();
     const dek = generateDek();

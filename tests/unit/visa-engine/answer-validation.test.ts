@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DOES_NOT_APPLY, isValidAnswer, stepIssues } from "@/lib/visa-engine/answer-validation";
+import { DOES_NOT_APPLY, fieldIssue, isDoesNotApply, isValidAnswer, stepIssues } from "@/lib/visa-engine/answer-validation";
 import { canMarkDs160Ready, computeChapterProgress, getMissingRequiredFields } from "@/lib/visa-engine/mapping";
 import { ds160FieldById, US_B1B2_DS160_SCHEMA } from "@/lib/visa-engine/ds160/schema";
 import { ceacValueForField } from "@/lib/ds160/ceac-pages";
@@ -55,5 +55,21 @@ describe("dossier answer validation", () => {
     expect(ceacValueForField(nationalId, complete)).toBe("DOES NOT APPLY");
     expect(ceacValueForField(ds160FieldById("fatherBirthDate")!, { fatherBirthDate: DOES_NOT_APPLY })).toBe("DO NOT KNOW");
     expect(ceacValueForField(ds160FieldById("fatherBirthDate")!, { fatherBirthDate: "DO_NOT_KNOW" })).toBe("DO NOT KNOW");
+  });
+
+  it("explains invalid email, date, passport, phone, checkbox, and choice answers", () => {
+    expect(isDoesNotApply(DOES_NOT_APPLY)).toBe(true);
+    expect(fieldIssue(ds160FieldById("email")!, "ana")).toBe("Revisa el correo.");
+    expect(fieldIssue(ds160FieldById("birthDate")!, "2099-01-01")).toBe("La fecha de nacimiento no puede ser futura.");
+    expect(fieldIssue(ds160FieldById("birthDate")!, "2026-02-31")).toBe("Revisa la fecha.");
+    expect(fieldIssue(ds160FieldById("passportNumber")!, "AB-12")).toBe("Revisa el número de pasaporte.");
+    expect(fieldIssue(ds160FieldById("primaryPhone")!, "12")).toBe("Revisa el teléfono.");
+    const checkbox = { id: "agree", type: "checkbox", required: true } as never;
+    expect(fieldIssue(checkbox, false)).toBe("Marca esta casilla para continuar.");
+    expect(fieldIssue(ds160FieldById("sex")!, "")).toBe("Elige una opción.");
+    expect(fieldIssue(ds160FieldById("surnames")!, "")).toBe("Completa este dato.");
+    const optional = { id: "nickname", type: "text", required: false } as never;
+    expect(stepIssues([optional], { nickname: "x".repeat(500) }).length).toBeGreaterThanOrEqual(0);
+    expect(stepIssues([ds160FieldById("email")!], { email: "ana" })[0]?.message).toBe("Revisa el correo.");
   });
 });

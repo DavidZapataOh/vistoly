@@ -116,5 +116,20 @@ export function validateScanPayload(input: unknown): { ok: true; answers: ScanAn
     }
   }
 
+  const enumChecks: Array<[string, readonly string[]]> = [
+    ["purpose", PURPOSE_VALUES],
+    ["companion", COMPANION_VALUES],
+    ["occupation", OCCUPATION_VALUES],
+    ["tenure", TENURE_VALUES],
+    ["funding", FUNDING_VALUES],
+    ["travelHistory", TRAVEL_HISTORY_VALUES],
+    ["visaHistory", VISA_HISTORY_VALUES],
+  ];
+  for (const [key, allowed] of enumChecks) {
+    if (key in raw && raw[key] !== undefined && raw[key] !== null && !isOneOf(raw[key], allowed)) {
+      return { ok: false, error: `${key} no es una respuesta válida` };
+    }
+  }
+
   return { ok: true, answers: parseScanAnswers(raw) };
 }

@@ -1,6 +1,6 @@
 type Row = Record<string, unknown>;
 
-type Filter = { column: string; op: "eq" | "in" | "is" | "gt" | "lte" | "lt"; value: unknown };
+type Filter = { column: string; op: "eq" | "in" | "is" | "gt" | "lte" | "lt" | "contains" | "not"; value: unknown };
 
 function matches(row: Row, filters: Filter[]): boolean {
   return filters.every((filter) => {
@@ -11,6 +11,17 @@ function matches(row: Row, filters: Filter[]): boolean {
     if (filter.op === "gt") return String(current ?? "") > String(filter.value ?? "");
     if (filter.op === "lte") return String(current ?? "") <= String(filter.value ?? "");
     if (filter.op === "lt") return String(current ?? "") < String(filter.value ?? "");
+    if (filter.op === "not") {
+      const [operator, expected] = Array.isArray(filter.value) ? filter.value : ["eq", filter.value];
+      if (operator === "is") return current !== (expected === "null" ? null : expected);
+      return current !== expected;
+    }
+    if (filter.op === "contains") {
+      if (!current || typeof current !== "object" || !filter.value || typeof filter.value !== "object") return false;
+      return Object.entries(filter.value as Record<string, unknown>).every(
+        ([key, value]) => (current as Record<string, unknown>)[key] === value,
+      );
+    }
     return true;
   });
 }
@@ -61,6 +72,7 @@ export function createMemoryAdmin(seed?: {
   const storage = new Map<string, Buffer>();
   const authState = { deleted: false, banned: false };
   const failOn = seed?.failOn ?? [];
+  const memoryState = { rateLimitAllowed: true, markOrderPaidFails: false };
 
   function tableFailure(table: string, op: "select" | "insert" | "update" | "delete" | "upsert") {
     const normalized = op === "upsert" ? "insert" : op;
@@ -205,10 +217,14 @@ export function createMemoryAdmin(seed?: {
     let limitCount: number | null = null;
     let rangeFrom: number | null = null;
     let rangeTo: number | null = null;
+    let countExact = false;
+    let headOnly = false;
     const orderings: { column: string; ascending: boolean }[] = [];
 
     const builder = {
-      select() {
+      select(_columns?: string, options?: { count?: string; head?: boolean }) {
+        countExact = options?.count === "exact";
+        headOnly = options?.head === true;
         return builder;
       },
       insert(value: Row | Row[]) {
@@ -242,6 +258,10 @@ export function createMemoryAdmin(seed?: {
         filters.push({ column, op: "is", value });
         return builder;
       },
+      not(column: string, operator: string, value: unknown) {
+        filters.push({ column, op: "not", value: [operator, value] });
+        return builder;
+      },
       gt(column: string, value: unknown) {
         filters.push({ column, op: "gt", value });
         return builder;
@@ -252,6 +272,10 @@ export function createMemoryAdmin(seed?: {
       },
       lt(column: string, value: unknown) {
         filters.push({ column, op: "lt", value });
+        return builder;
+      },
+      contains(column: string, value: unknown) {
+        filters.push({ column, op: "contains", value });
         return builder;
       },
       or() {
@@ -272,23 +296,24 @@ export function createMemoryAdmin(seed?: {
       },
       async maybeSingle() {
         const result = await execute();
-        return { data: result.data[0] ?? null, error: result.error };
+        return { data: result.data?.[0] ?? null, error: result.error };
       },
       async single() {
         const result = await execute();
+        const row = result.data?.[0] ?? null;
         return {
-          data: result.data[0] ?? null,
-          error: result.error ?? (result.data[0] ? null : { message: "not found" }),
+          data: row,
+          error: result.error ?? (row ? null : { message: "not found" }),
         };
       },
-      then(resolve: (value: { data: Row[]; error: { message: string } | null }) => unknown) {
+      then(resolve: (value: { data: Row[] | null; error: { message: string } | null; count?: number | null }) => unknown) {
         return execute().then((result) => resolve(result));
       },
     };
 
-    async function execute(): Promise<{ data: Row[]; error: { message: string } | null }> {
+    async function execute(): Promise<{ data: Row[] | null; error: { message: string } | null; count?: number | null }> {
       const failure = tableFailure(table, mode);
-      if (failure) return { data: [], error: failure };
+      if (failure) return { data: [], error: failure, count: null };
       const rows = tables[table] ?? [];
       if (mode === "insert" || mode === "upsert") {
         const incoming = Array.isArray(payload) ? payload : [payload ?? {}];
@@ -365,7 +390,7 @@ export function createMemoryAdmin(seed?: {
       }
       if (limitCount !== null) selected = selected.slice(0, limitCount);
       if (rangeFrom !== null && rangeTo !== null) selected = selected.slice(rangeFrom, rangeTo + 1);
-      return { data: selected, error: null };
+      return { data: headOnly ? null : selected, error: null, count: countExact ? selected.length : null };
     }
 
     return builder;
@@ -398,6 +423,7 @@ export function createMemoryAdmin(seed?: {
 
   async function rpc(fn: string, args: Record<string, string | number | boolean>) {
     if (fn === "mark_order_paid") {
+      if (memoryState.markOrderPaidFails) return { data: null, error: { message: "mark_order_paid failed" } };
       const order = (tables.orders ?? []).find((row) => row.id === args.p_order_id);
       if (!order) return { data: null, error: { message: "pedido no encontrado" } };
       if (order.status === "pagado") return { data: "already_paid", error: null };
@@ -516,7 +542,7 @@ export function createMemoryAdmin(seed?: {
       };
     }
     if (fn === "consume_rate_limit") {
-      return { data: true, error: null };
+      return { data: memoryState.rateLimitAllowed, error: null };
     }
     if (fn === "try_acquire_drain_lease") {
       return { data: true, error: null };
@@ -537,8 +563,40 @@ export function createMemoryAdmin(seed?: {
     if (fn === "expire_pending_radar_slots") {
       return { data: null, error: { message: "rpc_unavailable_in_memory" } };
     }
-    if (fn === "claim_due_radar_subscriptions" || fn === "release_radar_claim" || fn === "claim_background_jobs") {
-      return { data: null, error: { message: "rpc_unavailable_in_memory" } };
+    if (fn === "claim_due_radar_subscriptions") {
+      const now = Date.parse(String(args.p_now ?? new Date().toISOString()));
+      const limit = Number(args.p_limit ?? 20);
+      const due = (tables.radar_subscriptions ?? [])
+        .filter((row) => {
+          if (row.status !== "active" && row.status !== "cooldown") return false;
+          if (row.status === "cooldown" && row.cooldown_until && Date.parse(String(row.cooldown_until)) > now) return false;
+          if (row.next_check_at && Date.parse(String(row.next_check_at)) > now) return false;
+          return true;
+        })
+        .slice(0, limit)
+        .map((row) => ({ id: row.id }));
+      return { data: due, error: null };
+    }
+    if (fn === "release_radar_claim") {
+      return { data: null, error: null };
+    }
+    if (fn === "claim_background_jobs") {
+      const now = Date.now();
+      const limit = Number(args.p_limit ?? 8);
+      const worker = String(args.p_worker ?? "jobs");
+      const due = (tables.background_jobs ?? [])
+        .filter((row) => {
+          if (row.status !== "queued" && row.status !== "failed") return false;
+          if (row.run_after && Date.parse(String(row.run_after)) > now) return false;
+          return true;
+        })
+        .slice(0, limit);
+      for (const row of due) {
+        row.status = "running";
+        row.locked_by = worker;
+        row.attempts = Number(row.attempts ?? 0) + 1;
+      }
+      return { data: due, error: null };
     }
     if (fn === "count_due_radar_subscriptions") {
       return { data: 0, error: null };
@@ -578,6 +636,34 @@ export function createMemoryAdmin(seed?: {
       return { data: due, error: null };
     }
     if (fn === "create_or_get_ds160_order") {
+      const groupId = String(args.p_group_id ?? "");
+      const existing = (tables.orders ?? []).find(
+        (row) => row.group_id === groupId && row.kind === "ds160" && (row.status === "pendiente" || row.status === "pagado"),
+      );
+      if (existing?.status === "pagado") {
+        return {
+          data: {
+            status: "already_paid",
+            order_id: existing.id,
+            reference: existing.reference,
+            amount_cop: existing.amount_cop,
+            payment_link: existing.payment_link ?? null,
+          },
+          error: null,
+        };
+      }
+      if (existing) {
+        return {
+          data: {
+            status: "pending",
+            order_id: existing.id,
+            reference: existing.reference,
+            amount_cop: existing.amount_cop,
+            payment_link: existing.payment_link ?? null,
+          },
+          error: null,
+        };
+      }
       return { data: null, error: { message: "rpc_unavailable_in_memory" } };
     }
     if (fn === "consume_rate_limit") {
@@ -656,6 +742,18 @@ export function createMemoryAdmin(seed?: {
     tables,
     storage,
     authState,
+    get rateLimitAllowed() {
+      return memoryState.rateLimitAllowed;
+    },
+    set rateLimitAllowed(value: boolean) {
+      memoryState.rateLimitAllowed = value;
+    },
+    get markOrderPaidFails() {
+      return memoryState.markOrderPaidFails;
+    },
+    set markOrderPaidFails(value: boolean) {
+      memoryState.markOrderPaidFails = value;
+    },
     from,
     rpc,
     storageApi: {

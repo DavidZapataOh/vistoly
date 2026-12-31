@@ -8,6 +8,13 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["tests/unit/**/*.test.ts", "tests/integration/**/*.test.ts"],
+    coverage: {
+      provider: "v8",
+      reporter: ["text", "json-summary", "html"],
+      reportsDirectory: "coverage",
+      include: ["lib/**/*.ts", "app/api/**/*.ts", "app/a/**/*.ts", "app/auth/**/*.ts"],
+      exclude: ["**/*.d.ts", "lib/db/types.ts"],
+    },
   },
   resolve: {
     alias: {

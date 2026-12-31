@@ -1,0 +1,42 @@
+name: Visual snapshots
+
+on:
+  workflow_dispatch:
+    inputs:
+      update_snapshots:
+        description: Regenerate Playwright screenshot baselines
+        type: boolean
+        default: false
+  pull_request:
+    paths:
+      - "tests/visual/**"
+      - "app/**"
+      - "components/**"
+      - "playwright.config.ts"
+      - ".github/workflows/visual-snapshots.yml"
+
+jobs:
+  visual:
+    runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.1-noble
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - name: Compare visual baselines
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.update_snapshots != true }}
+        run: npx playwright test tests/visual --project=desktop --project=mobile
+      - name: Update visual baselines
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.update_snapshots == true }}
+        run: npx playwright test tests/visual --project=desktop --project=mobile --update-snapshots
+      - name: Upload baselines
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-baselines
+          path: tests/visual/baselines
+          if-no-files-found: warn

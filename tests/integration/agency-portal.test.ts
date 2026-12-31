@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { asAdminClient, createMemoryAdmin } from "../helpers/memory-admin";
-import { assertZeroPiiProgress, clientCodeForGroup } from "@/lib/agencies/portal";
+import { assertZeroPiiProgress, clientCodeForGroup, loadAgencyPortal, onboardAgency, updateAgencyProfile } from "@/lib/agencies/portal";
 
 vi.mock("server-only", () => ({}));
 
@@ -36,6 +36,25 @@ describe("agency portal", () => {
         { id: USER_B, email: "b@example.com" },
       ],
     });
+  });
+
+  it("rejects incomplete agency onboarding before writing a row", async () => {
+    const admin = asAdminClient(memoryRef.current!) as never;
+    await expect(onboardAgency(admin, USER_A, "a@example.com", { name: "X", rntNumber: "1234" })).resolves.toMatchObject({
+      ok: false,
+      status: 400,
+    });
+    await expect(
+      onboardAgency(admin, USER_A, "a@example.com", { name: "Viajes Andes", rntNumber: "12345", referralCode: "!!" }),
+    ).resolves.toMatchObject({ ok: false, status: 400 });
+    await expect(
+      onboardAgency(admin, USER_A, "a@example.com", {
+        name: "Viajes Andes",
+        rntNumber: "12345",
+        brandAccentHex: "blue",
+      }),
+    ).resolves.toMatchObject({ ok: false, status: 400 });
+    expect(memoryRef.current!.tables.agencies).toHaveLength(0);
   });
 
   it("onboards an agency after RNT validation", async () => {
@@ -138,5 +157,114 @@ describe("agency portal", () => {
     };
     expect(portalB.agency.referralCode).toBe("AGENCIAB");
     expect(portalB.clients).toHaveLength(0);
+  });
+});
+
+describe("agency onboarding rules", () => {
+  it("rejects invalid onboarding and registers a valid agency", async () => {
+    const memory = createMemoryAdmin({ profiles: [{ id: USER_A, email: "agencia@example.com" }] });
+    const admin = asAdminClient(memory) as never;
+
+    const empty = await loadAgencyPortal(admin, USER_A, "https://vistoly.test");
+    expect(empty.ok).toBe(true);
+    if (empty.ok) expect(empty.needsOnboarding).toBe(true);
+
+    await expect(
+      onboardAgency(admin, USER_A, "agencia@example.com", { name: "A", rntNumber: "1234" }),
+    ).resolves.toMatchObject({ ok: false, status: 400 });
+    await expect(
+      onboardAgency(admin, USER_A, "agencia@example.com", { name: "Viajes Andes", rntNumber: "12" }),
+    ).resolves.toMatchObject({ ok: false, status: 400 });
+
+    const created = await onboardAgency(admin, USER_A, "agencia@example.com", {
+      name: "Viajes Andes",
+      rntNumber: "12345",
+      referralCode: "ANDES1",
+      brandAccentHex: "#112233",
+    });
+    expect(created.ok).toBe(true);
+    expect(memory.tables.agencies).toHaveLength(1);
+
+    const again = await onboardAgency(admin, USER_A, "agencia@example.com", {
+      name: "Otra",
+      rntNumber: "99999",
+    });
+    expect(again).toMatchObject({ ok: false, status: 409 });
+
+    const updated = await updateAgencyProfile(admin, USER_A, { name: "Viajes Andes SAS" });
+    expect(updated.ok).toBe(true);
+    expect(memory.tables.agencies[0]?.name).toBe("Viajes Andes SAS");
+
+    await expect(updateAgencyProfile(admin, USER_A, { name: "X" })).resolves.toMatchObject({ ok: false, status: 400 });
+    await expect(updateAgencyProfile(admin, USER_A, { brandAccentHex: "red" })).resolves.toMatchObject({
+      ok: false,
+      status: 400,
+    });
+    await expect(updateAgencyProfile(admin, USER_B, { name: "Otra agencia" })).resolves.toMatchObject({
+      ok: false,
+      status: 404,
+    });
+
+    const agencyId = memory.tables.agencies[0]?.id as string;
+    memory.tables.travel_groups.push({
+      id: "group-client",
+      owner_id: USER_B,
+      agency_id: agencyId,
+      attributed_at: "2026-12-01T00:00:00.000Z",
+      radar_paid_at: null,
+      created_at: "2026-12-01T00:00:00.000Z",
+    });
+    memory.tables.group_members.push({
+      group_id: "group-client",
+      traveler_id: "traveler-client",
+      role: "titular",
+    });
+    memory.tables.applications.push({
+      id: "app-client",
+      group_id: "group-client",
+      traveler_id: "traveler-client",
+      status: "expediente",
+      ds160_progress: { chapters_done: 5, chapters_total: 10 },
+      last_activity_at: "2026-12-10T00:00:00.000Z",
+    });
+    const portal = await loadAgencyPortal(admin, USER_A, "https://vistoly.test");
+    expect(portal.ok).toBe(true);
+    if (portal.ok && !portal.needsOnboarding) {
+      expect(portal.clients).toHaveLength(1);
+      expect(portal.clients[0]?.completionPercent).toBe(50);
+      expect(portal.kpis.attributedClients).toBe(1);
+    }
+
+    memory.tables.agency_commissions.push(
+      {
+        id: "comm-1",
+        agency_id: agencyId,
+        order_id: "order-1",
+        group_id: "group-client",
+        order_amount_cop: 199000,
+        commission_rate_bps: 2000,
+        commission_cop: 39800,
+        status: "pending",
+        created_at: "2026-12-11T00:00:00.000Z",
+      },
+      {
+        id: "comm-void",
+        agency_id: agencyId,
+        order_id: "order-2",
+        group_id: "group-client",
+        order_amount_cop: 199000,
+        commission_rate_bps: 2000,
+        commission_cop: 39800,
+        status: "void",
+        created_at: "2026-12-12T00:00:00.000Z",
+      },
+    );
+    memory.tables.applications[memory.tables.applications.length - 1]!.status = "aprobada";
+    const paidPortal = await loadAgencyPortal(admin, USER_A, "https://vistoly.test");
+    expect(paidPortal.ok).toBe(true);
+    if (paidPortal.ok && !paidPortal.needsOnboarding) {
+      expect(paidPortal.kpis.commissionTotalCop).toBe(39800);
+      expect(paidPortal.clients[0]?.stage).toBe("aprobada");
+    }
   });
 });
