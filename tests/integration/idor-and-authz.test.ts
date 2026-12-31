@@ -96,7 +96,6 @@ describe("authorization and IDOR guards", () => {
     expect(quoted.status).toBe(404);
 
     process.env.BOLD_ALLOW_LOCAL_SIMULATION = "true";
-    process.env.NODE_ENV = "test";
     const checkout = await import("@/app/api/checkout/route");
     const paid = await checkout.POST(
       new Request("http://localhost/api/checkout", {
