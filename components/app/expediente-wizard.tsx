@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ExpedienteShell } from "@/components/app/expediente-shell";
 import { clientChapters, clientFieldsForChapter } from "@/lib/expediente/client-schema";
 import { withViajero } from "@/lib/expediente/viajero";
@@ -26,6 +26,7 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
   const [canEdit, setCanEdit] = useState(true);
   const [autosave, setAutosave] = useState<"idle" | "saving" | "saved" | null>(null);
   const [sessionNote, setSessionNote] = useState<string | null>(null);
+  const saveChain = useRef(Promise.resolve());
 
   const fields = clientFieldsForChapter(chapter.id, answers);
   const field = fields[Math.min(step, Math.max(fields.length - 1, 0))];
@@ -66,14 +67,14 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
     };
   }, [requestedViajero]);
 
-  async function persist(next: Ds160Answers) {
+  async function persist(patch: Ds160Answers) {
     if (!travelerId || !canEdit) return;
     setAutosave("saving");
     try {
       const response = await fetch(`/api/expediente/${travelerId}/answers`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ answers: next }),
+        body: JSON.stringify({ answers: patch }),
       });
       if (await redirectIfPersonalConsentRequired(response, "/expediente")) return;
       if (!response.ok) {
@@ -89,7 +90,7 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
   function updateValue(id: string, value: Ds160AnswerValue) {
     const next = { ...answers, [id]: value };
     setAnswers(next);
-    void persist(next);
+    saveChain.current = saveChain.current.then(() => persist({ [id]: value }));
   }
 
   function goNext() {

@@ -14,7 +14,9 @@ export function continuesPaidJourney(nextPath: string): boolean {
     nextPath === "/practica" ||
     nextPath.startsWith("/practica?") ||
     nextPath === "/checkout" ||
-    nextPath.startsWith("/checkout?")
+    nextPath.startsWith("/checkout?") ||
+    nextPath === "/radar" ||
+    nextPath.startsWith("/radar?")
   );
 }
 

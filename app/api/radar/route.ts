@@ -4,6 +4,7 @@ import { activateRadar, loadRadarState, patchRadar, revokeRadar } from "@/lib/ai
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireUserId } from "@/lib/vault/session";
 import { consumeRateLimit } from "@/lib/security/rate-limit";
+import { hasPersonalDataConsent } from "@/lib/vault/personal-consent";
 
 export const runtime = "nodejs";
 
@@ -29,6 +30,9 @@ export async function GET() {
     const session = await requireUserId();
     if (!session.ok) return session.response;
     const admin = createAdminClient();
+    if (!(await hasPersonalDataConsent(admin, session.userId))) {
+      return NextResponse.json({ error: "consent_required" }, { status: 403 });
+    }
     const state = await loadRadarState(admin, session.userId);
     return NextResponse.json(stripSecrets(state as unknown as Record<string, unknown>));
   } catch (error) {
@@ -49,6 +53,9 @@ export async function POST(request: Request) {
     }
 
     const admin = createAdminClient();
+    if (!(await hasPersonalDataConsent(admin, session.userId))) {
+      return NextResponse.json({ error: "consent_required" }, { status: 403 });
+    }
     const allowed = await consumeRateLimit(admin, `radar-activate:${session.userId}`, 10, 60);
     if (!allowed) {
       return NextResponse.json({ error: "Demasiados intentos. Espera un minuto." }, { status: 429 });
@@ -79,6 +86,9 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: "Cuerpo inválido" }, { status: 400 });
     }
     const admin = createAdminClient();
+    if (!(await hasPersonalDataConsent(admin, session.userId))) {
+      return NextResponse.json({ error: "consent_required" }, { status: 403 });
+    }
     const result = await patchRadar(admin, session.userId, body);
     if (!result.ok) {
       return NextResponse.json({ error: result.error }, { status: result.status });
