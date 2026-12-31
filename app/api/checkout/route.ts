@@ -69,6 +69,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "No se pudo verificar el desafío antiabuso" }, { status: 403 });
     }
     let groupId = typeof body.groupId === "string" ? body.groupId : "";
+    if (groupId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(groupId)) {
+      return NextResponse.json({ error: "groupId inválido" }, { status: 400 });
+    }
 
     if (!groupId) {
       const { data: group } = await admin

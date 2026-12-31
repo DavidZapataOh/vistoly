@@ -87,7 +87,7 @@ export async function attributeGroupIfNeeded(
 
   const { data: group } = await admin
     .from("travel_groups")
-    .select("id, agency_id, attributed_at")
+    .select("id, owner_id, agency_id, attributed_at")
     .eq("id", groupId)
     .maybeSingle();
   if (!group) return { attributed: false as const };
@@ -95,6 +95,14 @@ export async function attributeGroupIfNeeded(
 
   const agency = await lookupActiveAgencyByCode(admin, code);
   if (!agency) return { attributed: false as const };
+
+  const { data: membership } = await admin
+    .from("agency_members")
+    .select("agency_id, user_id")
+    .eq("agency_id", agency.id)
+    .eq("user_id", group.owner_id)
+    .maybeSingle();
+  if (membership) return { attributed: false as const, selfReferral: true as const };
 
   const attributedAt = new Date().toISOString();
   const { error } = await admin

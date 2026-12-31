@@ -5,6 +5,7 @@ import { buildGroupQuote } from "@/lib/payments/orders";
 import { PricingError } from "@/lib/payments/pricing";
 import { captureHandledServerError } from "@/lib/observability/route-error";
 import { requireUserId } from "@/lib/vault/session";
+import { hasPersonalDataConsent } from "@/lib/vault/personal-consent";
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -34,6 +35,9 @@ export async function POST(request: Request) {
     if (!session.ok) return session.response;
     const userId = session.userId;
     const admin = createAdminClient();
+    if (!(await hasPersonalDataConsent(admin, userId))) {
+      return NextResponse.json({ error: "consent_required" }, { status: 403 });
+    }
 
     const { data: group, error: groupError } = await admin
       .from("travel_groups")
