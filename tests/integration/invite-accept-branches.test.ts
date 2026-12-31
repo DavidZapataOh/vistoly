@@ -46,4 +46,19 @@ describe("invite acceptance branches", () => {
     expect(expired).toMatchObject({ ok: false, status: 410 });
     expect(hashInviteToken(created.token)).toBe(memory.tables.group_invites[0]?.token_hash);
   });
+
+  it("lets a guest accept a live invite and join as a companion", async () => {
+    process.env.VAULT_MASTER_KEY_ENV = (await import("node:crypto")).randomBytes(32).toString("base64");
+    const admin = asAdminClient(memory) as never;
+    const created = await createGroupInvite(admin, OWNER, { invitedLabel: "Hermana" });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const accepted = await acceptGroupInvite(admin, GUEST, "guest@example.com", created.token);
+    expect(accepted.ok).toBe(true);
+    expect(memory.tables.group_members.some((row) => row.group_id === GROUP && row.role === "acompanante")).toBe(true);
+    expect(memory.tables.group_invites[0]?.accepted_by).toBe(GUEST);
+
+    const again = await acceptGroupInvite(admin, GUEST, "guest@example.com", created.token);
+    expect(again).toMatchObject({ ok: false, status: 409 });
+  });
 });
