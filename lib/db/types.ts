@@ -976,6 +976,10 @@ export interface Database {
           interview_reported_at: string | null;
         };
       };
+      anonymous_user_has_protected_data: {
+        Args: { p_user_id: string };
+        Returns: boolean;
+      };
       list_stale_anonymous_user_ids: {
         Args: { p_before: string; p_limit?: number };
         Returns: { id: string }[];

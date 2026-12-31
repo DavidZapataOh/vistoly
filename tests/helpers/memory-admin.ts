@@ -685,6 +685,14 @@ export function createMemoryAdmin(seed?: {
             if (!bytes) return { data: null, error: { message: "missing" } };
             return { data: new Blob([Uint8Array.from(bytes)]), error: null };
           },
+          async list(prefix = "") {
+            const failure = storageFailure("download");
+            if (failure) return { data: null, error: failure };
+            const data = [...storage.keys()]
+              .filter((path) => path.startsWith(prefix))
+              .map((path) => ({ name: path }));
+            return { data, error: null };
+          },
         };
       },
     },
