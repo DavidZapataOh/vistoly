@@ -150,6 +150,44 @@ describe("radar validation, copilot lock, and deferred drain", () => {
     expect(memory.tables.message_log[0]?.status).toBe("queued");
   });
 
+  it("returns 429 when checkout is rate limited and runs a reconcile job", async () => {
+    const memory = memoryRef.current!;
+    memory.rateLimitAllowed = false;
+    const checkout = await import("@/app/api/checkout/route");
+    const limited = await checkout.POST(
+      new Request("http://localhost/api/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      }),
+    );
+    expect(limited.status).toBe(429);
+
+    memory.rateLimitAllowed = true;
+    memory.tables.background_jobs.push({
+      id: "job-recon",
+      kind: "reconcile_payments",
+      status: "queued",
+      attempts: 0,
+      max_attempts: 3,
+      run_after: "2020-01-01T00:00:00.000Z",
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ ok: true }), { status: 200 })),
+    );
+    const { GET } = await import("@/app/api/cron/jobs/route");
+    const response = await GET(
+      new Request("http://localhost/api/cron/jobs", {
+        headers: { authorization: "Bearer cron-secret" },
+      }),
+    );
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { jobs: Array<{ kind: string; status: string }> };
+    expect(body.jobs.some((job) => job.kind === "reconcile_payments" && job.status === "succeeded")).toBe(true);
+    vi.unstubAllGlobals();
+  });
+
   it("skips reconcile when Bold is not configured", async () => {
     delete process.env.BOLD_WEBHOOK_SECRET;
     const { GET } = await import("@/app/api/cron/reconcile-payments/route");

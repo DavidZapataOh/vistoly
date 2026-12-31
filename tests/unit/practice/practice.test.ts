@@ -42,6 +42,50 @@ describe("interview practice", () => {
     expect(evaluationHasBannedCopy(result)).toBe(false);
   });
 
+  it("accepts a partial fact match and flags companion, payer, and purpose contradictions", () => {
+    const partial = evaluatePracticeAnswer({
+      questionId: "purpose",
+      answer: "Viajo por turismo y vacaciones a Estados Unidos.",
+      answers,
+    });
+    expect(partial.verdict).toBe("Clara");
+
+    const accompanied = evaluatePracticeAnswer({
+      questionId: "companions",
+      answer: "Viajo solo, sin acompañantes.",
+      answers: completeDs160Answers({ ...answers, travelingWithOthers: "yes", companionName: "Luis" }),
+    });
+    expect(accompanied.verdict).toBe("Genera dudas");
+
+    const hostPaid = evaluatePracticeAnswer({
+      questionId: "payer",
+      answer: "Yo pago el viaje con mis ahorros.",
+      answers: completeDs160Answers({ ...answers, payer: "host_us" }),
+    });
+    expect(hostPaid.reasonEs).toContain("anfitrión");
+
+    const business = evaluatePracticeAnswer({
+      questionId: "purpose",
+      answer: "Voy de paseo familiar y solo vacaciones.",
+      answers: completeDs160Answers({ ...answers, tripPurpose: "business" }),
+    });
+    expect(business.verdict).toBe("Genera dudas");
+
+    const short = evaluatePracticeAnswer({
+      questionId: "purpose",
+      answer: "No sé",
+      answers,
+    });
+    expect(short.verdict).toBe("Genera dudas");
+
+    const vague = evaluatePracticeAnswer({
+      questionId: "purpose",
+      answer: "Quiero conocer lugares nuevos y descansar un poco este año.",
+      answers,
+    });
+    expect(vague.verdict).toBe("Genera dudas");
+  });
+
   it("returns Genera dudas when the answer contradicts the DS-160 stay length", () => {
     const result = evaluatePracticeAnswer({
       questionId: "stay",

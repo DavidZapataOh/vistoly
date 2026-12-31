@@ -65,4 +65,45 @@ describe("follow-up sequences", () => {
     expect(second.vatAlert.emitted).toBe(false);
     expect(memory.tables.event_logs.filter((row) => row.type === "vat_threshold_80_alert")).toHaveLength(1);
   });
+
+  it("records an unsubscribed marketing sequence and skips a profile without email", async () => {
+    const unsubscribed = createMemoryAdmin({
+      profiles: [{ id: "user-1", email: "ana@example.com" }],
+      travelers: [{ id: "traveler-1", owner_id: "user-1", deleted_at: null }],
+      applications: [
+        {
+          id: "app-1",
+          traveler_id: "traveler-1",
+          status: "expediente",
+          created_at: "2026-12-10T15:00:00.000Z",
+        },
+      ],
+      consents: [
+        {
+          id: "c1",
+          subject_id: "user-1",
+          purpose: "marketing",
+          granted: false,
+          created_at: "2026-12-01T00:00:00.000Z",
+        },
+      ],
+    });
+    await runFollowUpSequences(asAdminClient(unsubscribed) as never, bogota("2026-12-14T10:00:00"));
+    expect(unsubscribed.tables.message_log.some((row) => row.status === "unsubscribed")).toBe(true);
+
+    const noEmail = createMemoryAdmin({
+      profiles: [{ id: "user-2", email: null }],
+      travelers: [{ id: "traveler-2", owner_id: "user-2", deleted_at: null }],
+      applications: [
+        {
+          id: "app-2",
+          traveler_id: "traveler-2",
+          status: "ds160_listo",
+          created_at: "2026-12-10T15:00:00.000Z",
+        },
+      ],
+    });
+    await runFollowUpSequences(asAdminClient(noEmail) as never, bogota("2026-12-14T10:00:00"));
+    expect(noEmail.tables.message_log.some((row) => row.status === "skipped")).toBe(true);
+  });
 });

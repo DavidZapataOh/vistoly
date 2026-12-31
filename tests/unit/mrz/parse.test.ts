@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { computeCheckDigit, parseMrzDate, verifyCheckDigit } from "@/lib/mrz/icao9303";
-import { buildTd3Lines, parseTd3 } from "@/lib/mrz/parse";
+import { allChecksPassed, buildTd3Lines, parseTd3 } from "@/lib/mrz/parse";
 
 const ICAO_LINE_1 = "P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<";
 const ICAO_LINE_2 = "L898902C36UTO7408122F1204159ZE184226B<<<<<10";
@@ -138,5 +138,40 @@ describe("TD3 parser", () => {
     expect(result.checks?.composite).toBe(true);
     expect(result.fields?.personalNumber).toBe("");
     expect(result.fields?.personalNumberCheck).toBe("<");
+  });
+
+  it("rejects a passport MRZ with invalid identity fields and an unspecified sex", () => {
+    const [line1, line2] = buildTd3Lines({
+      issuingState: "COL",
+      surnames: "PEREZ",
+      givenNames: "ANA",
+      passportNumber: "AB1234567",
+      nationality: "COL",
+      birthDateRaw: "900101",
+      sex: "F",
+      expiryDateRaw: "300101",
+    });
+    const broken = parseTd3(
+      [`V<${line1.slice(2, 5)}${"<".repeat(39)}`, `${"<".repeat(9)}${line2.slice(9, 20)}Z${line2.slice(21)}`],
+      NOW,
+    );
+    expect(broken.ok).toBe(false);
+    expect(broken.errors).toEqual(
+      expect.arrayContaining([
+        "Document code is not a passport",
+        "Surnames are missing",
+        "Passport number is missing",
+        "Sex field is invalid",
+      ]),
+    );
+    const unspecified = parseTd3([line1, `${line2.slice(0, 20)}X${line2.slice(21)}`], NOW);
+    expect(unspecified.fields?.sex).toBe("X");
+    expect(allChecksPassed({
+      passportNumber: true,
+      birthDate: true,
+      expiryDate: true,
+      personalNumber: true,
+      composite: false,
+    })).toBe(false);
   });
 });

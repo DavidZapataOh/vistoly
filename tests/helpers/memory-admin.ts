@@ -1,6 +1,6 @@
 type Row = Record<string, unknown>;
 
-type Filter = { column: string; op: "eq" | "in" | "is" | "gt" | "lte" | "lt" | "contains"; value: unknown };
+type Filter = { column: string; op: "eq" | "in" | "is" | "gt" | "lte" | "lt" | "contains" | "not"; value: unknown };
 
 function matches(row: Row, filters: Filter[]): boolean {
   return filters.every((filter) => {
@@ -11,6 +11,11 @@ function matches(row: Row, filters: Filter[]): boolean {
     if (filter.op === "gt") return String(current ?? "") > String(filter.value ?? "");
     if (filter.op === "lte") return String(current ?? "") <= String(filter.value ?? "");
     if (filter.op === "lt") return String(current ?? "") < String(filter.value ?? "");
+    if (filter.op === "not") {
+      const [operator, expected] = Array.isArray(filter.value) ? filter.value : ["eq", filter.value];
+      if (operator === "is") return current !== (expected === "null" ? null : expected);
+      return current !== expected;
+    }
     if (filter.op === "contains") {
       if (!current || typeof current !== "object" || !filter.value || typeof filter.value !== "object") return false;
       return Object.entries(filter.value as Record<string, unknown>).every(
@@ -67,6 +72,7 @@ export function createMemoryAdmin(seed?: {
   const storage = new Map<string, Buffer>();
   const authState = { deleted: false, banned: false };
   const failOn = seed?.failOn ?? [];
+  const memoryState = { rateLimitAllowed: true };
 
   function tableFailure(table: string, op: "select" | "insert" | "update" | "delete" | "upsert") {
     const normalized = op === "upsert" ? "insert" : op;
@@ -211,10 +217,14 @@ export function createMemoryAdmin(seed?: {
     let limitCount: number | null = null;
     let rangeFrom: number | null = null;
     let rangeTo: number | null = null;
+    let countExact = false;
+    let headOnly = false;
     const orderings: { column: string; ascending: boolean }[] = [];
 
     const builder = {
-      select() {
+      select(_columns?: string, options?: { count?: string; head?: boolean }) {
+        countExact = options?.count === "exact";
+        headOnly = options?.head === true;
         return builder;
       },
       insert(value: Row | Row[]) {
@@ -246,6 +256,10 @@ export function createMemoryAdmin(seed?: {
       },
       is(column: string, value: unknown) {
         filters.push({ column, op: "is", value });
+        return builder;
+      },
+      not(column: string, operator: string, value: unknown) {
+        filters.push({ column, op: "not", value: [operator, value] });
         return builder;
       },
       gt(column: string, value: unknown) {
@@ -282,23 +296,24 @@ export function createMemoryAdmin(seed?: {
       },
       async maybeSingle() {
         const result = await execute();
-        return { data: result.data[0] ?? null, error: result.error };
+        return { data: result.data?.[0] ?? null, error: result.error };
       },
       async single() {
         const result = await execute();
+        const row = result.data?.[0] ?? null;
         return {
-          data: result.data[0] ?? null,
-          error: result.error ?? (result.data[0] ? null : { message: "not found" }),
+          data: row,
+          error: result.error ?? (row ? null : { message: "not found" }),
         };
       },
-      then(resolve: (value: { data: Row[]; error: { message: string } | null }) => unknown) {
+      then(resolve: (value: { data: Row[] | null; error: { message: string } | null; count?: number | null }) => unknown) {
         return execute().then((result) => resolve(result));
       },
     };
 
-    async function execute(): Promise<{ data: Row[]; error: { message: string } | null }> {
+    async function execute(): Promise<{ data: Row[] | null; error: { message: string } | null; count?: number | null }> {
       const failure = tableFailure(table, mode);
-      if (failure) return { data: [], error: failure };
+      if (failure) return { data: [], error: failure, count: null };
       const rows = tables[table] ?? [];
       if (mode === "insert" || mode === "upsert") {
         const incoming = Array.isArray(payload) ? payload : [payload ?? {}];
@@ -375,7 +390,7 @@ export function createMemoryAdmin(seed?: {
       }
       if (limitCount !== null) selected = selected.slice(0, limitCount);
       if (rangeFrom !== null && rangeTo !== null) selected = selected.slice(rangeFrom, rangeTo + 1);
-      return { data: selected, error: null };
+      return { data: headOnly ? null : selected, error: null, count: countExact ? selected.length : null };
     }
 
     return builder;
@@ -526,7 +541,7 @@ export function createMemoryAdmin(seed?: {
       };
     }
     if (fn === "consume_rate_limit") {
-      return { data: true, error: null };
+      return { data: memoryState.rateLimitAllowed, error: null };
     }
     if (fn === "try_acquire_drain_lease") {
       return { data: true, error: null };
@@ -684,6 +699,12 @@ export function createMemoryAdmin(seed?: {
     tables,
     storage,
     authState,
+    get rateLimitAllowed() {
+      return memoryState.rateLimitAllowed;
+    },
+    set rateLimitAllowed(value: boolean) {
+      memoryState.rateLimitAllowed = value;
+    },
     from,
     rpc,
     storageApi: {
