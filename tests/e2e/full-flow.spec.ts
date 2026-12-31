@@ -209,6 +209,7 @@ test("sensitive consent, passport, expediente, ds160, and Bold sandbox checkout 
 });
 
 test("radar mandate, mock earlier slot, and one-time COP 100.000 charge stay explicit", async ({ page }) => {
+  await grantPermanentE2eSession(page);
   let radarState: Record<string, unknown> = {
     groupId: "group-1",
     radarPaidAt: null,

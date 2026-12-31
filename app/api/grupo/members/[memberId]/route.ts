@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { isUuid } from "@/lib/vault/consent";
 import { requireUserId } from "@/lib/vault/session";
 import { removeGroupMember } from "@/lib/expediente/service";
+import { hasPersonalDataConsent } from "@/lib/vault/personal-consent";
 
 export async function DELETE(
   _request: Request,
@@ -19,6 +20,9 @@ export async function DELETE(
     }
 
     const admin = createAdminClient();
+    if (!(await hasPersonalDataConsent(admin, session.userId))) {
+      return NextResponse.json({ error: "consent_required" }, { status: 403 });
+    }
     const removed = await removeGroupMember(admin, session.userId, session.email, memberId);
     if (!removed.ok) {
       return NextResponse.json({ error: removed.error }, { status: removed.status });

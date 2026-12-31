@@ -10,6 +10,7 @@ describe("paid journey access", () => {
     expect(continuesPaidJourney("/ds160")).toBe(true);
     expect(continuesPaidJourney("/practica")).toBe(true);
     expect(continuesPaidJourney("/checkout")).toBe(true);
+    expect(continuesPaidJourney("/radar")).toBe(true);
     expect(continuesPaidJourney("/resultado")).toBe(false);
     expect(continuesPaidJourney("/escaner")).toBe(false);
   });

@@ -4,6 +4,7 @@ import { confirmRadarSlot } from "@/lib/ais-radar/service";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireUserId } from "@/lib/vault/session";
 import { consumeRateLimit } from "@/lib/security/rate-limit";
+import { hasPersonalDataConsent } from "@/lib/vault/personal-consent";
 
 export const runtime = "nodejs";
 
@@ -27,6 +28,9 @@ export async function POST(request: Request) {
     }
 
     const admin = createAdminClient();
+    if (!(await hasPersonalDataConsent(admin, session.userId))) {
+      return NextResponse.json({ error: "consent_required" }, { status: 403 });
+    }
     const allowed = await consumeRateLimit(admin, `radar-confirm:${session.userId}`, 20, 60);
     if (!allowed) {
       return NextResponse.json({ error: "Demasiados intentos. Espera un minuto." }, { status: 429 });

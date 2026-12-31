@@ -250,6 +250,53 @@ test("adult companion dossier stays read-only", async ({ page }) => {
   await expect(page.getByLabel("Apellidos")).toHaveCount(0);
 });
 
+test("wizard saves only the field that changed", async ({ page }) => {
+  const travelerId = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+  const puts: Array<Record<string, unknown>> = [];
+  await page.route("**/api/expediente?*", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        activeTravelerId: travelerId,
+        active: {
+          canReadAnswers: true,
+          answers: { surnames: "ERIKSSON", givenNames: "ANNA MARIA" },
+          prefills: { mrz: {}, scanner: {} },
+        },
+      }),
+    });
+  });
+  await page.route("**/api/expediente", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        activeTravelerId: travelerId,
+        active: {
+          canReadAnswers: true,
+          answers: { surnames: "ERIKSSON", givenNames: "ANNA MARIA" },
+          prefills: { mrz: {}, scanner: {} },
+        },
+      }),
+    });
+  });
+  await page.route(`**/api/expediente/${travelerId}/answers`, async (route) => {
+    puts.push(route.request().postDataJSON() as Record<string, unknown>);
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ progress: { chapters_done: 0, chapters_total: 10 }, flags: [], missing: [], status: "expediente" }),
+    });
+  });
+
+  await page.goto("/expediente/pasaporte-personal");
+  await expect(page.getByLabel("Apellidos")).toHaveValue("ERIKSSON");
+  await page.getByLabel("Apellidos").fill("ZAPATA");
+  await expect.poll(() => puts.length).toBeGreaterThan(0);
+  expect(puts.at(-1)).toEqual({ answers: { surnames: "ZAPATA" } });
+});
+
 test("revision blocks ds160_listo when required fields are missing", async ({ page }) => {
   await page.goto("/expediente/revision");
   await expect(page.getByRole("heading", { name: "Revisa tu expediente antes de seguir" })).toBeVisible();
