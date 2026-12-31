@@ -2,15 +2,17 @@
 
 ## Problem
 
-A new customer read about 160 words on `/checkout` before `Pagar con Bold` (168 with the Turnstile instruction in production). The page mixed tax jargon, repeated the consular fee, advertised the optional radar price, and placed Ley 1581 consent in the middle of payment. Nested cards added visual noise at the moment of hesitation.
+A new customer read about 160 words on `/checkout` before the pay button (168 with the Turnstile instruction in production). The page mixed tax jargon, repeated the consular fee, advertised the optional radar price, and placed Ley 1581 consent in the middle of payment. Nested cards added visual noise at the moment of hesitation.
 
 A later review found a second problem: `Empezar mi trámite` on `/resultado` opened `/checkout` before the DS-160 dossier was complete, and checkout decided consent from `localStorage`. A person who changed devices could be asked again, and payment could start before every traveler finished review.
 
 ## Decision
 
-Keep prices, Bold, Turnstile, and server-side quoting unchanged. Change the checkout presentation, the visitor copy, and the journey that leads to payment.
+Keep prices, the payment processor integration, Turnstile, and server-side quoting unchanged. Change the checkout presentation, the visitor copy, and the journey that leads to payment.
 
 - Lead with what is being purchased and the amount due today.
+- Name the amount on the pay button, formatted like the total: `Pagar $ 199.000` for one person, `Pagar $ 348.000` for two. Keep `Continuar al DS-160` for a free second attempt.
+- Keep `Pagas con PSE, Nequi, Bancolombia o tarjeta.` Do not name the processor on checkout buttons, loading states, error states, the sandbox pay page, or radar payment messages. Legal pages still name the processor.
 - State the consular fee once: USD 185 per person, paid by the client, separately.
 - Leave radar pricing on `/radar` unless `radarTotalCop > 0`.
 - Keep Ley 1581 authorization as a separate unchecked checkbox. Returning customers skip it when the latest `consent_logs` row for `datos_personales` is granted.
@@ -20,7 +22,7 @@ Keep prices, Bold, Turnstile, and server-side quoting unchanged. Change the chec
 - Remove the repeated `Hoy pagas` line and the repeated DS-160 preparation subtitle.
 - Keep SaaS, IVA, seller identity, and full withdrawal rules on `/terminos`.
 - Flatten the nested card stack into a receipt plus a pay column. Mobile stays one column; desktop uses two columns so the total and the pay action stay visible together.
-- Show a paid state instead of offering `Pagar con Bold` again.
+- Show a paid state instead of offering the pay button again.
 
 ## Journey
 
@@ -46,7 +48,7 @@ Principles taken from production checkouts: order and total first, short conditi
 - Preply checkout: https://mobbin.com/screens/a7025a0a-8b70-413b-aaa4-7b52ae595b53
 - Airbnb confirm and pay: https://mobbin.com/screens/bcd5d2bf-5f5f-4b4b-9967-4fccc6e7450d
 - GetYourGuide order summary: https://mobbin.com/screens/8e9f4980-401b-4e01-af4f-e790c2bb9c17
-- Webflow pay button names the amount due today: https://mobbin.com/screens/4889ec50-c1e8-478c-abf3-46e2ef0b4851
+- Webflow pay button names the amount due today: https://mobbin.com/screens/4889ec50-c1e8-478c-abf3-46e2ef0b4851. Checkout follows that pattern with `Pagar $ 199.000`.
 - Duolingo keeps terms as a short line under the pay button: https://mobbin.com/screens/a9d0df03-65f9-406a-818d-3368e9563a12
 - Calm consent and continue: https://mobbin.com/flows/38549b00-2fe8-4fd1-914b-13c4905db245
 - OKX unchecked authorization: https://mobbin.com/screens/23b5677c-ef9f-487f-b68e-6bbdc54b43a2
