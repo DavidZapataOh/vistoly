@@ -19,6 +19,7 @@ const IDENTIFIER_FIELDS = new Set([
   "email",
   "primaryPhone",
   "homeStreet",
+  "mailingStreet",
   "usStreet",
   "usContactName",
   "usContactStreet",

@@ -10,7 +10,7 @@ export function clientChapters(): Ds160Chapter[] {
 
 export function clientFieldsForChapter(chapterId: string, answers: Ds160Answers): Ds160Field[] {
   return CLIENT_DS160_SCHEMA.fields.filter(
-    (field) => field.chapter === chapterId && isFieldVisible(field, answers),
+    (field) => field.chapter === chapterId && field.assumed === undefined && isFieldVisible(field, answers),
   );
 }
 

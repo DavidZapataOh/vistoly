@@ -49,6 +49,14 @@ export const PLACE_GROUPS: PlaceGroup[] = [
     titleEs: "Dirección de residencia",
   },
   {
+    id: "mailing",
+    countryId: "mailingCountry",
+    streetId: "mailingStreet",
+    cityId: "mailingCity",
+    stateId: "mailingState",
+    titleEs: "Dirección de correspondencia",
+  },
+  {
     id: "employer",
     countryId: "employerCountry",
     streetId: "employerStreet",

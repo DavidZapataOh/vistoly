@@ -162,7 +162,8 @@ function optionEnglish(field: Ds160Field, raw: string): string | null {
 }
 
 export function ceacValueForField(field: Ds160Field, answers: Ds160Answers): string {
-  const raw = answers[field.id];
+  const saved = answers[field.id];
+  const raw = field.assumed !== undefined && (saved === null || saved === undefined || saved === "") ? field.assumed : saved;
   if (field.blankDoesNotApply && (raw === null || raw === undefined || String(raw).trim() === "")) return "DOES NOT APPLY";
   if (raw === null || raw === undefined) return "";
   if (field.type === "email" && typeof raw === "string") {

@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { ExpedienteShell } from "@/components/app/expediente-shell";
 import { Disclosure } from "@/components/app/disclosure";
 import { COUNTRY_FIELD_IDS, CountryField } from "@/components/app/country-field";
-import { PlaceFields, placeGroupForField, type PlaceGroup } from "@/components/app/place-fields";
+import { PLACE_GROUPS, PlaceFields, placeGroupForField, type PlaceGroup } from "@/components/app/place-fields";
 import { VkIcon } from "@/components/app/visual-kit";
 import { clientChapters, clientFieldsForChapter, clientProgress, CLIENT_DS160_SCHEMA } from "@/lib/expediente/client-schema";
 import { countsTowardProgress } from "@/lib/expediente/place-progress";
@@ -251,6 +251,27 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
                   errors={errors}
                   onPatch={updatePatch}
                 />
+                {current.group.id === "home" ? (
+                  <div className="ex-mailing">
+                    <label className="ex-check">
+                      <input
+                        type="checkbox"
+                        checked={answers.mailingSame !== "no"}
+                        onChange={(event) => updateValue("mailingSame", event.target.checked ? "yes" : "no")}
+                      />
+                      <span>Esta es también mi dirección de correspondencia</span>
+                    </label>
+                    {answers.mailingSame === "no" ? (
+                      <PlaceFields
+                        group={MAILING_GROUP}
+                        fields={current.fields}
+                        answers={answers}
+                        errors={errors}
+                        onPatch={updatePatch}
+                      />
+                    ) : null}
+                  </div>
+                ) : null}
                 {current.fields[0]?.consulWhyEs ? (
                   <Disclosure summary="¿Por qué pregunta esto un cónsul?">{current.fields[0].consulWhyEs}</Disclosure>
                 ) : null}
@@ -292,6 +313,8 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
   );
 }
 
+const MAILING_GROUP = PLACE_GROUPS.find((group) => group.id === "mailing")!;
+
 type WizardStep =
   | { kind: "field"; field: Ds160Field; fields: Ds160Field[] }
   | { kind: "place"; group: PlaceGroup; fields: Ds160Field[] };
@@ -303,6 +326,11 @@ function wizardSteps(fields: Ds160Field[]): WizardStep[] {
     const group = placeGroupForField(field.id);
     if (!group) {
       steps.push({ kind: "field", field, fields: [field] });
+      continue;
+    }
+    // The mailing address opens inside the home address step, only when it is different.
+    if (group.id === "mailing") {
+      steps.find((item) => item.kind === "place" && item.group.id === "home")?.fields.push(field);
       continue;
     }
     if (seen.has(group.id)) continue;

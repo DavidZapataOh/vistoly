@@ -54,6 +54,8 @@ export interface Ds160Field {
   required: boolean;
   /** When true, the person may choose No aplica instead of leaving the field blank. */
   doesNotApply?: boolean;
+  /** Answer used while the traveler has not given another one. The field gets no question of its own. */
+  assumed?: string;
   /** When true, a blank answer is allowed and goes to the DS-160 as Does Not Apply. */
   blankDoesNotApply?: boolean;
   /** When true, the person may choose No lo sé. Maps to DS-160 Do Not Know. */
