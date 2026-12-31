@@ -30,7 +30,7 @@ describe("message drain", () => {
       profiles: [{ id: "user-1", email: null }],
     });
     memory.tables.message_log.push(seedMessage());
-    const result = await drainQueuedMessages(asAdminClient(memory), bogota("2026-12-14T10:00:00"));
+    const result = await drainQueuedMessages(asAdminClient(memory) as never, bogota("2026-12-14T10:00:00"));
     expect(result.skipped).toBe(1);
     expect(result.sent).toBe(0);
     expect(memory.tables.message_log[0]?.status).toBe("skipped");
@@ -41,7 +41,7 @@ describe("message drain", () => {
       profiles: [{ id: "user-1", email: "ana@example.com" }],
     });
     memory.tables.message_log.push(seedMessage({ category: "marketing", template_key: "practice_nudge" }));
-    const result = await drainQueuedMessages(asAdminClient(memory), bogota("2026-12-14T10:00:00"));
+    const result = await drainQueuedMessages(asAdminClient(memory) as never, bogota("2026-12-14T10:00:00"));
     expect(result.deferred).toBe(1);
     expect(result.sent).toBe(0);
     expect(memory.tables.message_log[0]?.status).toBe("queued");
@@ -52,7 +52,7 @@ describe("message drain", () => {
       profiles: [{ id: "user-1", email: "ana@example.com" }],
     });
     memory.tables.message_log.push(seedMessage({ scheduled_for: "2026-12-14T10:00:00.000Z" }));
-    const result = await drainQueuedMessages(asAdminClient(memory), bogota("2026-12-14T06:30:00"));
+    const result = await drainQueuedMessages(asAdminClient(memory) as never, bogota("2026-12-14T06:30:00"));
     expect(result.deferred).toBe(1);
     expect(memory.tables.message_log[0]?.status).toBe("queued");
     expect(String(memory.tables.message_log[0]?.scheduled_for)).toContain("2026-12-14");
@@ -70,7 +70,7 @@ describe("message drain", () => {
       }),
       seedMessage({ id: "msg-2" }),
     );
-    const result = await drainQueuedMessages(asAdminClient(memory), bogota("2026-12-14T10:00:00"));
+    const result = await drainQueuedMessages(asAdminClient(memory) as never, bogota("2026-12-14T10:00:00"));
     expect(result.skipped).toBe(1);
     expect(memory.tables.message_log.find((row) => row.id === "msg-2")?.status).toBe("skipped");
   });
@@ -84,7 +84,7 @@ describe("message drain", () => {
     const previousFrom = process.env.RESEND_FROM_EMAIL;
     delete process.env.RESEND_API_KEY;
     delete process.env.RESEND_FROM_EMAIL;
-    const result = await drainQueuedMessages(asAdminClient(memory), bogota("2026-12-14T10:00:00"));
+    const result = await drainQueuedMessages(asAdminClient(memory) as never, bogota("2026-12-14T10:00:00"));
     if (previousKey) process.env.RESEND_API_KEY = previousKey;
     if (previousFrom) process.env.RESEND_FROM_EMAIL = previousFrom;
     expect(result.sent).toBe(0);
