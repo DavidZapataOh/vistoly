@@ -49,4 +49,20 @@ describe("follow-up sequences", () => {
     expect(marketing?.status).toBe("queued");
     expect(marketing?.category).toBe("marketing");
   });
+
+  it("emits the yearly revenue alert once when service fees cross 80 percent", async () => {
+    const memory = createMemoryAdmin({
+      profiles: [{ id: "user-1", email: "ana@example.com" }],
+    });
+    memory.tables.revenue_ledger.push({
+      amount_cop: 146_647_200,
+      fiscal_year: 2026,
+    });
+    const now = bogota("2026-12-14T10:00:00");
+    const first = await runFollowUpSequences(asAdminClient(memory) as never, now);
+    expect(first.vatAlert.emitted).toBe(true);
+    const second = await runFollowUpSequences(asAdminClient(memory) as never, now);
+    expect(second.vatAlert.emitted).toBe(false);
+    expect(memory.tables.event_logs.filter((row) => row.type === "vat_threshold_80_alert")).toHaveLength(1);
+  });
 });

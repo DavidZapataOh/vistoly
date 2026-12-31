@@ -175,5 +175,15 @@ describe("agency onboarding rules", () => {
     const updated = await updateAgencyProfile(admin, USER_A, { name: "Viajes Andes SAS" });
     expect(updated.ok).toBe(true);
     expect(memory.tables.agencies[0]?.name).toBe("Viajes Andes SAS");
+
+    await expect(updateAgencyProfile(admin, USER_A, { name: "X" })).resolves.toMatchObject({ ok: false, status: 400 });
+    await expect(updateAgencyProfile(admin, USER_A, { brandAccentHex: "red" })).resolves.toMatchObject({
+      ok: false,
+      status: 400,
+    });
+    await expect(updateAgencyProfile(admin, USER_B, { name: "Otra agencia" })).resolves.toMatchObject({
+      ok: false,
+      status: 404,
+    });
   });
 });

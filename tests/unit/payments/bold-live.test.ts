@@ -44,6 +44,24 @@ describe("Bold live payment-link calls", () => {
     ).rejects.toThrow(/could not be created/);
   });
 
+  it("reads local simulation status without inventing a paid order when no local API is set", async () => {
+    delete process.env.BOLD_IDENTITY_KEY;
+    delete process.env.BOLD_API_URL;
+    const idle = await getPaymentLinkStatus("LNK_SANDBOX");
+    expect(idle).toMatchObject({ status: "ACTIVE", total: 0 });
+
+    process.env.BOLD_API_URL = "http://bold.local";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(JSON.stringify({ id: "LNK_SANDBOX", status: "PAID", total: 199000 }), { status: 200 }),
+      ),
+    );
+    const paid = await getPaymentLinkStatus("LNK_SANDBOX");
+    expect(paid.status).toBe("PAID");
+    delete process.env.BOLD_API_URL;
+  });
+
   it("reads a paid link status from Bold", async () => {
     process.env.BOLD_IDENTITY_KEY = "identity-key";
     vi.stubGlobal(
