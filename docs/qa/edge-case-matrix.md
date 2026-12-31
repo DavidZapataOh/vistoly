@@ -202,22 +202,31 @@ Crons in `vercel.json`. WhatsApp templates include `radar_slot_found` and `radar
 
 `npm run test:coverage` after the new tests:
 
-- Statements 67.06% (4612/6877)
-- Branches 57.71% (3049/5283)
-- Functions 74.72% (736/985)
-- Lines 69.97% (4264/6094)
+- Statements 67.94% (4815/7087)
+- Branches 58.63% (3190/5440)
+- Functions 76.01% (767/1009)
+- Lines 70.73% (4441/6278)
 
-100% line/branch on `lib/`, `app/api/`, webhooks, and jobs is not reached. The largest remaining gaps are live AIS transport branches, message drain, jobs queue, Supabase browser/server clients, OCR/preprocess, and several route success paths that need a signed-in memory fixture. Every page route in the public set is exercised by Playwright on desktop 1440x900 and mobile 390x844.
+100% line/branch on `lib/`, `app/api/`, webhooks, and jobs is not reached. The largest remaining gaps are live AIS transport branches, message drain, Supabase browser/server clients, OCR/preprocess, and several route success paths that need a signed-in memory fixture. Every page route in the public set is exercised by Playwright on desktop 1440x900 and mobile 390x844.
+
+### Coverage exclusions
+
+- `lib/db/types.ts` — generated database types, no runtime behavior.
+- `next.config.ts`, `playwright.config.ts`, `vitest.config.ts`, `eslint.config.mjs`, `postcss.config.mjs` — tool configuration, not server request handling.
+- `lib/supabase/browser.ts` and `lib/scan/session.ts` — browser-only clients. They are outside the server coverage target, but they still have no direct unit test.
+- Visual snapshot files under `tests/visual` — baselines, not application code.
 
 ## Migrations
 
-- `supabase/migrations/0020_paid_group_membership_lock.sql` — not applied.
+- `supabase/migrations/0021_paid_group_membership_lock.sql` — not applied. Main already has `0020_anonymous_user_cleanup.sql`.
 
 ## Business decisions
 
-1. Should a passport that expires within six months of arrival hard-block checkout, or stay an amber warning?
-2. Should a traveler marked `is_minor` be forced to adult status on the 18th birthday?
-3. Should retraction automatically refund through Bold, or stay an operator `revision`?
-4. If a customer pays an old Bold link after the group size changed, is `revision` enough?
-5. Should the rate limiter fail closed even when the RPC is missing during deploy?
-6. Visual snapshot baselines are stale in this environment; regenerate or leave them?
+These are decided and implemented on the open PRs. They are not applied to production from those PRs.
+
+1. Passport under six months: Colombia is on the CBP Six-Month Club exemption list (Six-Month Passport Validity Update, 18 December 2025, https://www.cbp.gov/sites/default/files/2025-12/Six-Month%20Passport%20Validity%20Update%2020251218.pdf). Do not block. Show an amber notice. Block only if the passport is expired, expires before arrival, or expires during the trip.
+2. A traveler registered as a minor who is 18 or older on the Bogota calendar date at checkout or final DS-160 generation must consent from their own account. Guardian consent is not enough.
+3. Bold payment-link API documents create and status only. There is no refund endpoint for payment links. Retraction moves the order to `revision`, emails the customer and `hola@vistoly.com`, and records a refund due date 30 calendar days out. Final DS-160 generation stays blocked while the order is in review.
+4. A membership change clears the pending Bold link. If an old link is paid with a different amount, the order goes to `revision` and ops is notified. Access stays locked.
+5. Rate-limit RPC missing or erroring fails closed on auth, checkout, payment webhook, radar, passport upload, export, delete, and invites. Public read-only pages do not call the limiter.
+6. Visual baselines were not regenerated. Docker was not available in this environment, so the Playwright image could not be used.
