@@ -68,6 +68,13 @@ describe("invite acceptance branches", () => {
     expect(blocked).toMatchObject({ ok: false, status: 400 });
     const missing = await revokeGroupInvite(admin, OWNER, "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee");
     expect(missing).toMatchObject({ ok: false, status: 404 });
+
+    const expired = await createGroupInvite(admin, OWNER, { invitedLabel: "Tía" });
+    expect(expired.ok).toBe(true);
+    if (!expired.ok) return;
+    memory.tables.group_invites[memory.tables.group_invites.length - 1]!.expires_at = "2020-01-01T00:00:00.000Z";
+    const expiredPreview = await loadInvitePreview(admin, expired.token);
+    expect(expiredPreview).toMatchObject({ ok: false, status: 410 });
   });
 
   it("lets a guest accept a live invite and join as a companion", async () => {
