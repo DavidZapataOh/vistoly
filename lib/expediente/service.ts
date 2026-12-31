@@ -36,6 +36,7 @@ import {
   type ApplicationRecord,
 } from "./workspace";
 import { loadGroupMemberProgress, MAX_GROUP_MEMBERS, publicInvite } from "@/lib/groups/invites";
+import { PAID_GROUP_MEMBERSHIP_LOCKED, paidGroupMembershipLocked } from "@/lib/payments/group-lock";
 
 type AdminClient = SupabaseClient<Database>;
 
@@ -617,6 +618,9 @@ export async function addGroupMember(
   },
 ) {
   const workspace = await ensureOwnerWorkspace(admin, userId, email);
+  if (await paidGroupMembershipLocked(admin, workspace.groupId)) {
+    return { ok: false as const, status: 409, error: PAID_GROUP_MEMBERSHIP_LOCKED };
+  }
   const members = await loadMembers(admin, workspace.groupId);
   if (members.length >= 6) {
     return { ok: false as const, status: 400, error: "Un grupo admite máximo 6 personas" };
@@ -722,6 +726,9 @@ export async function removeGroupMember(
     .maybeSingle();
   if (!group || group.owner_id !== userId) {
     return { ok: false as const, status: 403, error: "Solo el titular puede quitar a una persona del grupo" };
+  }
+  if (await paidGroupMembershipLocked(admin, workspace.groupId)) {
+    return { ok: false as const, status: 409, error: PAID_GROUP_MEMBERSHIP_LOCKED };
   }
 
   const traveler = await loadTravelerRecord(admin, memberId);

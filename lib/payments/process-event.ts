@@ -142,7 +142,7 @@ export async function processBoldEvent(input: {
   if (event.amountTotal !== order.amountCop || event.currency !== "COP") {
     if (event.type === "SALE_APPROVED") {
       await input.store.markReview(order.id);
-      return { httpStatus: 200, body: { ok: true, review: true } };
+      return { httpStatus: 200, body: { ok: true, review: true, orderId: order.id, groupId: order.groupId } };
     }
     return { httpStatus: 200, body: { ok: true, ignored: true, reason: "amount_mismatch" } };
   }

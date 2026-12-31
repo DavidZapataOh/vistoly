@@ -35,6 +35,18 @@ export async function POST(request: Request) {
         });
       },
     });
+    if (result.body.review === true) {
+      try {
+        const { notifyPaymentReview } = await import("@/lib/payments/retraction-notify");
+        await notifyPaymentReview({
+          orderId: typeof result.body.orderId === "string" ? result.body.orderId : "unknown",
+          groupId: typeof result.body.groupId === "string" ? result.body.groupId : "unknown",
+          reason: "amount_or_currency_mismatch",
+        });
+      } catch {
+        // Review lock already happened. Ops mail is best-effort.
+      }
+    }
     return NextResponse.json(result.body, { status: result.httpStatus });
   } catch (error) {
     const message = error instanceof Error ? error.message : "";

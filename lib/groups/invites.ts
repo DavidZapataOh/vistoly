@@ -5,6 +5,7 @@ import { ensureApplication, ensureExpedienteStatus, newTravelerId } from "@/lib/
 import { generateDek } from "@/lib/vault/crypto";
 import { activeProvider } from "@/lib/vault/keys";
 import { ensureProfile } from "@/lib/vault/travelers";
+import { PAID_GROUP_MEMBERSHIP_LOCKED, paidGroupMembershipLocked } from "@/lib/payments/group-lock";
 
 type AdminClient = SupabaseClient<Database>;
 
@@ -129,6 +130,9 @@ export async function createGroupInvite(
 ) {
   const groupId = await ownerGroupId(admin, userId);
   if (!groupId) return { ok: false as const, status: 404, error: "Grupo no encontrado" };
+  if (await paidGroupMembershipLocked(admin, groupId)) {
+    return { ok: false as const, status: 409, error: PAID_GROUP_MEMBERSHIP_LOCKED };
+  }
 
   const count = await memberCount(admin, groupId);
   if (!canAddMember(count)) {
@@ -249,6 +253,9 @@ export async function acceptGroupInvite(
     .eq("id", invite.group_id)
     .maybeSingle();
   if (!group) return { ok: false as const, status: 404, error: "Grupo no encontrado" };
+  if (await paidGroupMembershipLocked(admin, group.id)) {
+    return { ok: false as const, status: 409, error: PAID_GROUP_MEMBERSHIP_LOCKED };
+  }
   if (group.owner_id === userId) {
     return { ok: false as const, status: 400, error: "El titular no puede aceptar su propia invitación" };
   }
