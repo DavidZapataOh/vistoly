@@ -541,7 +541,7 @@
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "primaryPhone",
       "chapter": "direccion-contacto",
-      "labelEs": "Teléfono principal",
+      "labelEs": "Tu número de celular",
       "type": "tel",
       "mapsTo": {
         "ds160": "Primary Phone Number",
