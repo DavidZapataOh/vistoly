@@ -15,6 +15,7 @@ describe("DS-160 answer validation", () => {
     expect(isAnswerValid(field("email"), "no-es-un-correo")).toBe(false);
     expect(isAnswerValid(field("birthDate"), "2020-99-99")).toBe(false);
     expect(isAnswerValid(field("sex"), "Z")).toBe(false);
+    expect(isAnswerValid(field("sex"), "X")).toBe(false);
     expect(isAnswerValid(field("primaryPhone"), "abc")).toBe(false);
     expect(isAnswerValid(field("passportNumber"), "!")).toBe(false);
     expect(isAnswerValid(field("surnames"), "   ")).toBe(false);

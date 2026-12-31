@@ -90,7 +90,7 @@ const SCHEMA_PAGE_TO_CEAC: Record<string, CeacPageId> = {
 };
 
 export const CEAC_OPTION_EN: Record<string, Record<string, string>> = {
-  sex: { M: "MALE", F: "FEMALE", X: "X" },
+  sex: { M: "MALE", F: "FEMALE" },
   maritalStatus: {
     single: "SINGLE",
     married: "MARRIED",

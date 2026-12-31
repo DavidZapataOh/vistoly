@@ -51,7 +51,8 @@ export function prefillFromMrz(passportFields: Partial<PassportFields> | null | 
   if (passportFields.passportNumber) next.passportNumber = passportFields.passportNumber;
   if (passportFields.nationality) next.nationality = passportFields.nationality;
   if (passportFields.birthDate) next.birthDate = passportFields.birthDate;
-  if (passportFields.sex) next.sex = passportFields.sex;
+  // A passport may carry X or no marker; the DS-160 only accepts M or F, so the traveler answers it.
+  if (passportFields.sex === "M" || passportFields.sex === "F") next.sex = passportFields.sex;
   if (passportFields.expiryDate) next.passportExpiryDate = passportFields.expiryDate;
   if (passportFields.issuingState) next.passportIssueCountry = passportFields.issuingState;
   return next;
