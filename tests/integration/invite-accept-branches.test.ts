@@ -47,6 +47,29 @@ describe("invite acceptance branches", () => {
     expect(hashInviteToken(created.token)).toBe(memory.tables.group_invites[0]?.token_hash);
   });
 
+  it("revokes an unused invite and refuses to revoke an accepted one", async () => {
+    const { revokeGroupInvite, loadInvitePreview } = await import("@/lib/groups/invites");
+    const admin = asAdminClient(memory) as never;
+    const created = await createGroupInvite(admin, OWNER, { invitedLabel: "Prima" });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const revoked = await revokeGroupInvite(admin, OWNER, created.invite.id);
+    expect(revoked.ok).toBe(true);
+    const again = await revokeGroupInvite(admin, OWNER, created.invite.id);
+    expect(again.ok).toBe(true);
+    const preview = await loadInvitePreview(admin, created.token);
+    expect(preview).toMatchObject({ ok: false, status: 410 });
+
+    const second = await createGroupInvite(admin, OWNER, {});
+    expect(second.ok).toBe(true);
+    if (!second.ok) return;
+    memory.tables.group_invites[1]!.accepted_by = GUEST;
+    const blocked = await revokeGroupInvite(admin, OWNER, second.invite.id);
+    expect(blocked).toMatchObject({ ok: false, status: 400 });
+    const missing = await revokeGroupInvite(admin, OWNER, "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee");
+    expect(missing).toMatchObject({ ok: false, status: 404 });
+  });
+
   it("lets a guest accept a live invite and join as a companion", async () => {
     process.env.VAULT_MASTER_KEY_ENV = (await import("node:crypto")).randomBytes(32).toString("base64");
     const admin = asAdminClient(memory) as never;

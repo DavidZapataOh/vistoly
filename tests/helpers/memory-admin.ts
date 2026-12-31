@@ -547,8 +547,26 @@ export function createMemoryAdmin(seed?: {
     if (fn === "expire_pending_radar_slots") {
       return { data: null, error: { message: "rpc_unavailable_in_memory" } };
     }
-    if (fn === "claim_due_radar_subscriptions" || fn === "release_radar_claim" || fn === "claim_background_jobs") {
+    if (fn === "claim_due_radar_subscriptions" || fn === "release_radar_claim") {
       return { data: null, error: { message: "rpc_unavailable_in_memory" } };
+    }
+    if (fn === "claim_background_jobs") {
+      const now = Date.now();
+      const limit = Number(args.p_limit ?? 8);
+      const worker = String(args.p_worker ?? "jobs");
+      const due = (tables.background_jobs ?? [])
+        .filter((row) => {
+          if (row.status !== "queued" && row.status !== "failed") return false;
+          if (row.run_after && Date.parse(String(row.run_after)) > now) return false;
+          return true;
+        })
+        .slice(0, limit);
+      for (const row of due) {
+        row.status = "running";
+        row.locked_by = worker;
+        row.attempts = Number(row.attempts ?? 0) + 1;
+      }
+      return { data: due, error: null };
     }
     if (fn === "count_due_radar_subscriptions") {
       return { data: 0, error: null };

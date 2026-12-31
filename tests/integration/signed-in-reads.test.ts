@@ -55,14 +55,30 @@ describe("signed-in reads and payment gates", () => {
     await expect(response.json()).resolves.toMatchObject({ error: "payment_required" });
   });
 
-  it("returns 500 from the jobs cron when the claim RPC is unavailable", async () => {
+  it("runs a queued sequences job from the jobs cron", async () => {
+    memoryRef.current!.tables.background_jobs.push({
+      id: "job-seq",
+      kind: "sequences",
+      status: "queued",
+      attempts: 0,
+      max_attempts: 5,
+      run_after: "2020-01-01T00:00:00.000Z",
+    });
     const { GET } = await import("@/app/api/cron/jobs/route");
     const response = await GET(
       new Request("http://localhost/api/cron/jobs", {
         headers: { authorization: "Bearer cron-secret" },
       }),
     );
-    expect(response.status).toBe(500);
-    await expect(response.json()).resolves.toEqual({ error: "No se pudieron ejecutar los trabajos" });
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { status: string; jobs: Array<{ kind: string; status: string }> };
+    expect(body.status).toBe("ok");
+    expect(body.jobs.some((job) => job.kind === "sequences" && job.status === "succeeded")).toBe(true);
+  });
+
+  it("rejects the jobs cron without the shared secret", async () => {
+    const { POST } = await import("@/app/api/cron/jobs/route");
+    const response = await POST(new Request("http://localhost/api/cron/jobs", { method: "POST" }));
+    expect(response.status).toBe(401);
   });
 });

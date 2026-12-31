@@ -140,6 +140,37 @@ describe("radar engine branches", () => {
     expect(memory.tables.radar_subscriptions[0]?.ais_session_enc).toBeTruthy();
   });
 
+  it("skips a subscription that is waiting for confirmation and cools down after the login budget", async () => {
+    const transport = new MockAisTransport(mockState());
+    memory.tables.radar_subscriptions[0]!.status = "awaiting_confirmation";
+    const waiting = await runRadarTick(asAdminClient(memory) as never, SUB, { now: NOW, transport });
+    expect(waiting).toMatchObject({ status: "awaiting_confirmation", reason: "awaiting_confirmation" });
+
+    memory.tables.radar_subscriptions[0]!.status = "active";
+    memory.tables.radar_subscriptions[0]!.ais_session_enc = null;
+    memory.tables.radar_subscriptions[0]!.logins_last_24h = 2;
+    memory.tables.radar_subscriptions[0]!.last_checked_at = NOW.toISOString();
+    const budget = await runRadarTick(asAdminClient(memory) as never, SUB, { now: NOW, transport, rng: () => 0 });
+    expect(budget).toMatchObject({ status: "cooldown", reason: "login_budget" });
+  });
+
+  it("finds a consulate-only slot when the traveler does not need the ASC", async () => {
+    memory.tables.radar_subscriptions[0]!.needs_asc = false;
+    const state = {
+      ...mockState(),
+      consulateDays: [{ date: "2026-05-12", business_day: true }],
+      consulateTimes: { "2026-05-12": { available_times: ["08:15"], business_times: ["08:15"] } },
+    };
+    const result = await runRadarTick(asAdminClient(memory) as never, SUB, {
+      now: NOW,
+      transport: new MockAisTransport(state),
+      rng: () => 0,
+    });
+    expect(result).toMatchObject({ status: "awaiting_confirmation", reason: "slot_found" });
+    expect(memory.tables.radar_subscriptions[0]?.pending_slot_date).toBe("2026-05-12");
+    expect(memory.tables.radar_subscriptions[0]?.pending_asc_date).toBeNull();
+  });
+
   it("moves a transient AIS failure into cooldown", async () => {
     const transport = new MockAisTransport(mockState());
     transport.getDays = async () => {

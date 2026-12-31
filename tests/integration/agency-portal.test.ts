@@ -38,6 +38,25 @@ describe("agency portal", () => {
     });
   });
 
+  it("rejects incomplete agency onboarding before writing a row", async () => {
+    const admin = asAdminClient(memoryRef.current!) as never;
+    await expect(onboardAgency(admin, USER_A, "a@example.com", { name: "X", rntNumber: "1234" })).resolves.toMatchObject({
+      ok: false,
+      status: 400,
+    });
+    await expect(
+      onboardAgency(admin, USER_A, "a@example.com", { name: "Viajes Andes", rntNumber: "12345", referralCode: "!!" }),
+    ).resolves.toMatchObject({ ok: false, status: 400 });
+    await expect(
+      onboardAgency(admin, USER_A, "a@example.com", {
+        name: "Viajes Andes",
+        rntNumber: "12345",
+        brandAccentHex: "blue",
+      }),
+    ).resolves.toMatchObject({ ok: false, status: 400 });
+    expect(memoryRef.current!.tables.agencies).toHaveLength(0);
+  });
+
   it("onboards an agency after RNT validation", async () => {
     authed(USER_A);
     const { POST } = await import("@/app/api/agency/route");
