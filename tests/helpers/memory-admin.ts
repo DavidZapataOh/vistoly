@@ -1,6 +1,6 @@
 type Row = Record<string, unknown>;
 
-type Filter = { column: string; op: "eq" | "in" | "is" | "gt" | "lte" | "lt"; value: unknown };
+type Filter = { column: string; op: "eq" | "in" | "is" | "gt" | "lte" | "lt" | "contains"; value: unknown };
 
 function matches(row: Row, filters: Filter[]): boolean {
   return filters.every((filter) => {
@@ -11,6 +11,12 @@ function matches(row: Row, filters: Filter[]): boolean {
     if (filter.op === "gt") return String(current ?? "") > String(filter.value ?? "");
     if (filter.op === "lte") return String(current ?? "") <= String(filter.value ?? "");
     if (filter.op === "lt") return String(current ?? "") < String(filter.value ?? "");
+    if (filter.op === "contains") {
+      if (!current || typeof current !== "object" || !filter.value || typeof filter.value !== "object") return false;
+      return Object.entries(filter.value as Record<string, unknown>).every(
+        ([key, value]) => (current as Record<string, unknown>)[key] === value,
+      );
+    }
     return true;
   });
 }
@@ -252,6 +258,10 @@ export function createMemoryAdmin(seed?: {
       },
       lt(column: string, value: unknown) {
         filters.push({ column, op: "lt", value });
+        return builder;
+      },
+      contains(column: string, value: unknown) {
+        filters.push({ column, op: "contains", value });
         return builder;
       },
       or() {
