@@ -12,7 +12,12 @@ test("checkout shows the price breakdown without console errors", async ({ page 
   page.on("console", (message) => {
     if (message.type() !== "error") return;
     const location = message.location().url;
-    if (location.includes("/api/checkout") && message.text().includes("503")) return;
+    if (
+      (location.includes("/api/checkout") || location.includes("/api/consent")) &&
+      (message.text().includes("503") || message.text().includes("401"))
+    ) {
+      return;
+    }
     errors.push(message.text());
   });
   page.on("pageerror", (error) => errors.push(error.message));
@@ -26,8 +31,10 @@ test("checkout shows the price breakdown without console errors", async ({ page 
 
   await page.goto("/checkout");
   await expect(page.getByRole("heading", { name: "Pagas hoy" })).toBeVisible();
-  await expect(page.getByText("Hoy pagas")).toBeVisible();
-  await expect(page.getByText(/derecho de retracto dentro de los 5 días hábiles/)).toBeVisible();
+  await expect(page.getByText("Total")).toBeVisible();
+  await expect(page.getByText(/Después del pago, tienes 5 días hábiles para retractarte/)).toBeVisible();
+  await expect(page.getByText("Hoy pagas")).toHaveCount(0);
+  await expect(page.getByText("Preparación de tu DS-160 con Vistoly.")).toHaveCount(0);
   await expect(page.getByText(/USD 185/)).toBeVisible();
   await expect(page.getByText(/plataforma tecnológica de autoservicio/)).toHaveCount(0);
   await expect(page.getByText(/SaaS excluida de IVA/)).toHaveCount(0);
@@ -63,6 +70,14 @@ test("checkout requires Ley 1581 consent before creating an order", async ({ pag
   });
 
   await page.route("**/api/consent", async (route) => {
+    if (route.request().method() === "GET") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ datos_personales: false }),
+      });
+      return;
+    }
     await route.fulfill({ status: 200, contentType: "application/json", body: '{"granted":true}' });
   });
   await page.route("**/api/scan/answers", async (route) => {
@@ -98,17 +113,23 @@ test("checkout requires Ley 1581 consent before creating an order", async ({ pag
 });
 
 test("checkout skips the consent checkbox after personal consent is granted", async ({ page }) => {
-  await page.addInitScript(() => {
-    window.localStorage.setItem(
-      "vistoly.scan.v1",
-      JSON.stringify({
-        answers: { purpose: "tourism", durationDays: 12, ties: ["work"] },
-        cardId: null,
-        personalConsent: true,
-        sensitiveConsent: false,
-        updatedAt: "2026-12-18T00:00:00.000Z",
-      }),
-    );
+  await page.route("**/api/consent", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ datos_personales: true }),
+    });
+  });
+  await page.route("**/api/checkout", async (route) => {
+    if (route.request().method() !== "GET") {
+      await route.continue();
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ ready: true, paid: false, personalConsentGranted: true }),
+    });
   });
   await page.goto("/checkout");
   await expect(page.getByRole("checkbox", { name: /Autorizo a Vistoly/ })).toHaveCount(0);
@@ -149,7 +170,7 @@ test("checkout shows a group total and hides pay after the order is paid", async
 
   await page.goto("/checkout");
   await expect(page.getByText("Preparación del DS-160, titular")).toBeVisible();
-  await expect(page.getByText("Hoy pagas")).toBeVisible();
+  await expect(page.getByText("Total")).toBeVisible();
   await expect(page.getByText(/497\.000|497,000/)).toBeVisible();
   await expect(page.getByText(/USD 555/)).toBeVisible();
   await expect(page.getByText(/USD 185 × 3/)).toBeVisible();

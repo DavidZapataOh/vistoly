@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { FormEvent, useMemo, useState } from "react";
 import { PersonalConsentField } from "@/components/app/personal-consent-field";
 import { sanitizeNextPath } from "@/lib/auth/next-path";
@@ -11,6 +12,7 @@ import { createClient } from "@/lib/supabase/browser";
 type AccountFormProps = {
   errorCode: string | null;
   nextPath: string;
+  hasSession?: boolean;
 };
 
 function errorCopy(code: string | null): string | null {
@@ -30,7 +32,25 @@ function saveFailureCopy(result: "consent_failed" | "upload_failed"): string {
   return "No pudimos registrar tu autorización. Revisa tu conexión e inténtalo de nuevo.";
 }
 
-export function AccountForm({ errorCode, nextPath }: AccountFormProps) {
+function continuesJourney(nextPath: string): boolean {
+  return (
+    nextPath === "/expediente" ||
+    nextPath.startsWith("/expediente/") ||
+    nextPath === "/grupo" ||
+    nextPath.startsWith("/grupo/") ||
+    nextPath === "/pasaporte" ||
+    nextPath.startsWith("/pasaporte?") ||
+    nextPath === "/ds160" ||
+    nextPath.startsWith("/ds160?") ||
+    nextPath === "/practica" ||
+    nextPath.startsWith("/practica?") ||
+    nextPath === "/checkout" ||
+    nextPath.startsWith("/checkout?")
+  );
+}
+
+export function AccountForm({ errorCode, nextPath, hasSession = false }: AccountFormProps) {
+  const router = useRouter();
   const [email, setEmail] = useState("");
   const [accepted, setAccepted] = useState(false);
   const [consentError, setConsentError] = useState<string | null>(null);
@@ -40,6 +60,13 @@ export function AccountForm({ errorCode, nextPath }: AccountFormProps) {
     process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
   );
   const continueHref = useMemo(() => sanitizeNextPath(nextPath), [nextPath]);
+  const journey = continuesJourney(continueHref);
+  const skipHref = journey ? "/resultado" : continueHref;
+  const primaryLabel = errorCode
+    ? "Pedir otro enlace"
+    : journey
+      ? "Continuar a mi expediente"
+      : "Guardar mi diagnóstico";
 
   const redirectTo = useMemo(() => {
     if (typeof window === "undefined") return "";
@@ -65,10 +92,23 @@ export function AccountForm({ errorCode, nextPath }: AccountFormProps) {
     return false;
   }
 
+  async function continueAfterConsent() {
+    setStatus("sending");
+    setMessage(null);
+    const authorized = await authorizeDiagnosis();
+    if (!authorized) return;
+    router.push(continueHref);
+  }
+
   async function sendMagicLink(event?: FormEvent) {
     event?.preventDefault();
     if (!requireConsent()) return;
+
     if (!email.trim()) {
+      if (hasSession && journey) {
+        await continueAfterConsent();
+        return;
+      }
       setStatus("error");
       setMessage("Escribe tu correo para enviarte el enlace.");
       return;
@@ -80,6 +120,10 @@ export function AccountForm({ errorCode, nextPath }: AccountFormProps) {
     if (!authorized) return;
 
     if (!configured) {
+      if (journey) {
+        router.push(continueHref);
+        return;
+      }
       setStatus("sent");
       setMessage(
         "Registramos tu autorización. Tus respuestas quedan listas para tu cuenta. El enlace por correo todavía no está configurado en este entorno.",
@@ -122,6 +166,10 @@ export function AccountForm({ errorCode, nextPath }: AccountFormProps) {
     if (!authorized) return;
 
     if (!configured) {
+      if (journey) {
+        router.push(continueHref);
+        return;
+      }
       setStatus("sent");
       setMessage(
         "Registramos tu autorización. Tus respuestas quedan listas para tu cuenta. El acceso con Google todavía no está configurado en este entorno.",
@@ -179,7 +227,7 @@ export function AccountForm({ errorCode, nextPath }: AccountFormProps) {
           inputMode="email"
           value={email}
           onChange={(event) => setEmail(event.target.value)}
-          className="min-h-[52px] rounded-[12px] border border-linea bg-blanco px-4 text-[16px] text-tinta"
+          className="min-h-[52px] rounded-[12px] border border-linea bg-blanco px-4 text-[16px] text-tinta placeholder:text-tinta-2"
           placeholder="laura@correo.com"
         />
         <PersonalConsentField
@@ -196,7 +244,7 @@ export function AccountForm({ errorCode, nextPath }: AccountFormProps) {
           disabled={status === "sending"}
           className="inline-flex min-h-[52px] items-center justify-center rounded-[12px] bg-petroleo px-5 text-[16px] font-semibold text-papel disabled:opacity-60"
         >
-          {status === "sending" ? "Guardando…" : errorCode ? "Pedir otro enlace" : "Guardar mi diagnóstico"}
+          {status === "sending" ? "Guardando…" : primaryLabel}
         </button>
       </form>
 
@@ -215,7 +263,7 @@ export function AccountForm({ errorCode, nextPath }: AccountFormProps) {
       </button>
 
       <Link
-        href={continueHref}
+        href={skipHref}
         className="mt-4 inline-flex min-h-[48px] w-full items-center justify-center text-[15px] font-medium text-petroleo underline underline-offset-4"
       >
         Seguir sin guardar

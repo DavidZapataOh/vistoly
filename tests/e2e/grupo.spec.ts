@@ -78,7 +78,7 @@ test("invite acceptance explains adult privacy isolation", async ({ page }) => {
       }),
     });
   });
-  await page.route("**/api/grupo", async (route) => {
+  await page.route("**/api/consent", async (route) => {
     await route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ error: "Sesión requerida" }) });
   });
 

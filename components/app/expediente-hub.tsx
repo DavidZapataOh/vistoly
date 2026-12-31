@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ExpedienteShell } from "@/components/app/expediente-shell";
 import { clientChapters, clientProgress } from "@/lib/expediente/client-schema";
 import { withViajero } from "@/lib/expediente/viajero";
+import { redirectIfPersonalConsentRequired } from "@/lib/scan/server-consent";
 import type { Ds160Answers } from "@/lib/visa-engine/ds160/types";
 import "@/app/(app)/expediente/expediente.css";
 
@@ -54,6 +55,7 @@ export function ExpedienteHub() {
           if (!cancelled) setSessionNote("Inicia sesión para guardar tu expediente. Puedes recorrer las secciones mientras tanto.");
           return;
         }
+        if (await redirectIfPersonalConsentRequired(response, "/expediente")) return;
         if (!response.ok) {
           if (!cancelled) setSessionNote("Cuando tu cuenta esté lista, aquí verás el avance de cada sección.");
           return;

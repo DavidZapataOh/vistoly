@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 import { PersonalConsentField } from "@/components/app/personal-consent-field";
 import { TurnstileWidget } from "@/components/app/turnstile-widget";
 import {
@@ -19,7 +19,7 @@ import { quoteFromPeopleCount } from "@/lib/payments/pricing";
 import type { PriceQuote, QuoteLine } from "@/lib/payments/types";
 import { ensureAnonymousSession } from "@/lib/scan/session";
 import { CONSENT_REQUIRED_COPY, saveDiagnosisToServer } from "@/lib/scan/save-diagnosis";
-import { draftSnapshot, subscribeDraft, type ScanDraft } from "@/lib/scan/storage";
+import { fetchPersonalConsentGranted } from "@/lib/scan/server-consent";
 
 function formatCop(value: number): string {
   return new Intl.NumberFormat("es-CO", {
@@ -62,13 +62,7 @@ type CheckoutResponse = {
 export function CheckoutPanel() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const snapshot = useSyncExternalStore(
-    subscribeDraft,
-    () => draftSnapshot(window.localStorage),
-    () => draftSnapshot(null),
-  );
-  const draft = JSON.parse(snapshot) as ScanDraft;
-  const needsConsent = draft.personalConsent !== true;
+  const [needsConsent, setNeedsConsent] = useState(true);
   const [accepted, setAccepted] = useState(false);
   const [consentError, setConsentError] = useState<string | null>(null);
   const [quote, setQuote] = useState<PriceQuote>(() => quoteFromPeopleCount({ groupId: "local", people: 1 }));
@@ -88,6 +82,16 @@ export function CheckoutPanel() {
 
   useEffect(() => {
     let cancelled = false;
+    void fetchPersonalConsentGranted().then((granted) => {
+      if (!cancelled) setNeedsConsent(!granted);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
     let attempts = 0;
     const returningFromBold = shouldPollCheckoutReturn({
       order: searchParams.get("order"),
@@ -99,19 +103,26 @@ export function CheckoutPanel() {
     async function loadState() {
       try {
         const response = await fetch("/api/checkout");
+        const payload = await response.json().catch(() => null);
         if (!response.ok) {
-          const payload = await response.json().catch(() => null);
+          if (!cancelled && payload && typeof payload === "object" && "personalConsentGranted" in payload) {
+            setNeedsConsent((payload as { personalConsentGranted?: unknown }).personalConsentGranted !== true);
+          }
           const message = checkoutLoadFailureMessage(response.status, readCheckoutServerError(payload));
           if (!cancelled && message) setStatus(message);
           return false;
         }
-        const state = (await response.json()) as {
+        const state = payload as {
           ready?: boolean;
           paid?: boolean;
           withdrawalEligible?: boolean;
           quote?: PriceQuote;
+          personalConsentGranted?: boolean;
         };
         if (cancelled) return false;
+        if (typeof state.personalConsentGranted === "boolean") {
+          setNeedsConsent(!state.personalConsentGranted);
+        }
         if (state.ready === false) setDossierBlocked(true);
         setPaid(state.paid === true);
         setWithdrawalEligible(state.withdrawalEligible === true);
@@ -192,6 +203,11 @@ export function CheckoutPanel() {
           setDossierBlocked(true);
           return;
         }
+        if (response.status === 403 && payload?.error === "consent_required") {
+          setNeedsConsent(true);
+          setConsentError(CONSENT_REQUIRED_COPY);
+          return;
+        }
         setStatus(checkoutPayFailureMessage(response.status, readCheckoutServerError(payload)));
         if (turnstileRequired) setTurnstileReset((value) => value + 1);
         return;
@@ -220,13 +236,11 @@ export function CheckoutPanel() {
       <h1 className="text-[32px] leading-[1.05] tracking-[-0.03em] md:text-[40px]">
         {paid ? "Ya pagaste" : "Pagas hoy"}
       </h1>
-      <p className="mt-3 max-w-[36ch] text-[16px] leading-relaxed text-tinta-2">
-        {paid
-          ? "Este pago a Vistoly ya quedó registrado."
-          : freeSecondAttempt
-            ? "El segundo intento no tiene costo de servicio."
-            : "Preparación de tu DS-160 con Vistoly."}
-      </p>
+      {paid || freeSecondAttempt ? (
+        <p className="mt-3 max-w-[36ch] text-[16px] leading-relaxed text-tinta-2">
+          {paid ? "Este pago a Vistoly ya quedó registrado." : "El segundo intento no tiene costo de servicio."}
+        </p>
+      ) : null}
 
       <dl className="mt-8 grid gap-3">
         {lines.map((line, index) => (
@@ -238,7 +252,7 @@ export function CheckoutPanel() {
       </dl>
 
       <div className="mt-6 flex items-end justify-between gap-4 border-t-2 border-tinta pt-4">
-        <span className="text-[16px] text-tinta">{paid ? "Pagaste" : "Hoy pagas"}</span>
+        <span className="text-[16px] text-tinta">{paid ? "Pagaste" : "Total"}</span>
         <span className="display text-[40px] leading-none tracking-[-0.03em] tnum md:text-[48px]">
           {formatCop(dueTodayCop)}
         </span>
@@ -257,7 +271,7 @@ export function CheckoutPanel() {
       {paid ? null : <p>Pagas con PSE, Nequi, Bancolombia o tarjeta.</p>}
       <p>Nadie puede garantizar una visa.</p>
       <p>
-        Tienes derecho de retracto dentro de los 5 días hábiles si aún no generaste el DS-160 final.{" "}
+        Después del pago, tienes 5 días hábiles para retractarte si aún no generaste el DS-160 final.{" "}
         <Link href="/terminos" className="font-medium text-petroleo underline underline-offset-2">
           Ver términos
         </Link>

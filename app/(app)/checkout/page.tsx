@@ -14,8 +14,8 @@ export default function CheckoutPage() {
       <header className="border-b border-linea">
         <div className="mx-auto flex h-16 w-full max-w-[1040px] items-center justify-between px-5">
           <Logo />
-          <Link href="/resultado" className="inline-flex min-h-[48px] items-center text-[16px] font-medium text-petroleo">
-            Volver al resultado
+          <Link href="/expediente/revision" className="inline-flex min-h-[48px] items-center text-[16px] font-medium text-petroleo">
+            Volver al expediente
           </Link>
         </div>
       </header>

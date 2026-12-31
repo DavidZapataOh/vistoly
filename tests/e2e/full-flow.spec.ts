@@ -111,7 +111,10 @@ test("affiliate visit stores vistoly_ref and the scanner reaches resultado", asy
   await completeScan(page);
   await expect(page).toHaveURL(/\/resultado/);
   await expect(page.locator("h1.scan-verdict-title")).toBeVisible();
-  await expect(page.getByRole("link", { name: /Empezar mi trámite/ })).toHaveAttribute("href", "/checkout");
+  await expect(page.getByRole("link", { name: /Empezar mi trámite/ })).toHaveAttribute(
+    "href",
+    "/cuenta?next=/expediente",
+  );
   await assertBannedCopyAbsent(page);
 });
 
@@ -146,6 +149,17 @@ test("sensitive consent, passport, expediente, ds160, and Bold sandbox checkout 
       }),
     );
   });
+  await page.route("**/api/consent", async (route) => {
+    if (route.request().method() === "GET") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ datos_personales: true, datos_sensibles: true }),
+      });
+      return;
+    }
+    await route.continue();
+  });
   await page.route("**/api/checkout/sandbox", async (route) => {
     await route.fulfill({
       status: 200,
@@ -158,7 +172,7 @@ test("sensitive consent, passport, expediente, ds160, and Bold sandbox checkout 
       await route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify({ ready: true, paid: false }),
+        body: JSON.stringify({ ready: true, paid: false, personalConsentGranted: true }),
       });
       return;
     }

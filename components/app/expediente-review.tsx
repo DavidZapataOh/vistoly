@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { ExpedienteShell, formatCop } from "@/components/app/expediente-shell";
 import { clientChapters, clientFieldsForChapter, clientProgress } from "@/lib/expediente/client-schema";
 import { withViajero } from "@/lib/expediente/viajero";
+import { redirectIfPersonalConsentRequired } from "@/lib/scan/server-consent";
 import type { Ds160Answers } from "@/lib/visa-engine/ds160/types";
 import "@/app/(app)/expediente/expediente.css";
 
@@ -47,6 +48,7 @@ export function ExpedienteReview() {
       try {
         const query = requestedViajero ? `?travelerId=${encodeURIComponent(requestedViajero)}` : "";
         const response = await fetch(`/api/expediente${query}`);
+        if (await redirectIfPersonalConsentRequired(response, "/expediente/revision")) return;
         if (!response.ok) {
           if (!cancelled) setNote("Inicia sesión para validar tu expediente.");
           return;
@@ -98,6 +100,7 @@ export function ExpedienteReview() {
     setBusy(true);
     try {
       const response = await fetch(`/api/expediente/${travelerId}/review`, { method: "POST" });
+      if (await redirectIfPersonalConsentRequired(response, "/expediente/revision")) return;
       const data = (await response.json()) as ReviewState & { error?: string };
       if (!response.ok) {
         setNote(data.error ?? "No se pudo validar el expediente.");

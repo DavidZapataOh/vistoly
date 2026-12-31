@@ -103,6 +103,19 @@ test("anonymous or logged-out /cuenta still shows the account form", async ({ pa
   await expect(page.getByRole("heading", { name: "Tu cuenta" })).toHaveCount(0);
 });
 
+test("start trámite from the account screen keeps consent unchecked and can return to the result", async ({
+  page,
+}) => {
+  await page.goto("/cuenta?next=/expediente");
+  await expect(page.getByRole("heading", { name: "Empieza tu trámite" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Continuar a mi expediente" })).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: /Autorizo a Vistoly/ })).not.toBeChecked();
+  await page.getByRole("button", { name: "Continuar a mi expediente" }).click();
+  await expect(page.getByText("Marca la autorización")).toBeVisible();
+  await page.getByRole("link", { name: "Seguir sin guardar" }).click();
+  await expect(page).toHaveURL(/\/resultado$/);
+});
+
 test("seguir sin guardar returns to the safe next path", async ({ page }) => {
   await page.goto("/cuenta?next=//evil.com");
   await page.getByRole("link", { name: "Seguir sin guardar" }).click();
