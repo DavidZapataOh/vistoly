@@ -171,6 +171,32 @@ describe("radar engine branches", () => {
     expect(memory.tables.radar_subscriptions[0]?.pending_asc_date).toBeNull();
   });
 
+  it("treats a timeout message and a non-Error throw as cooldown", async () => {
+    const timeoutTransport = new MockAisTransport(mockState());
+    timeoutTransport.getDays = async () => {
+      throw new Error("network timeout");
+    };
+    const timedOut = await runRadarTick(asAdminClient(memory) as never, SUB, {
+      now: NOW,
+      transport: timeoutTransport,
+      rng: () => 0,
+    });
+    expect(timedOut.status).toBe("cooldown");
+
+    memory.tables.radar_subscriptions[0]!.status = "active";
+    memory.tables.radar_subscriptions[0]!.cooldown_until = null;
+    const oddTransport = new MockAisTransport(mockState());
+    oddTransport.getDays = async () => {
+      throw "boom";
+    };
+    const odd = await runRadarTick(asAdminClient(memory) as never, SUB, {
+      now: NOW,
+      transport: oddTransport,
+      rng: () => 0,
+    });
+    expect(odd.status).toBe("cooldown");
+  });
+
   it("moves a transient AIS failure into cooldown", async () => {
     const transport = new MockAisTransport(mockState());
     transport.getDays = async () => {

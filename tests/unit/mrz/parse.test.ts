@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeCheckDigit, parseMrzDate, verifyCheckDigit } from "@/lib/mrz/icao9303";
+import { computeCheckDigit, isValidIsoDate, mrzCharValue, parseMrzDate, verifyCheckDigit } from "@/lib/mrz/icao9303";
 import { allChecksPassed, buildTd3Lines, parseTd3 } from "@/lib/mrz/parse";
 
 const ICAO_LINE_1 = "P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<";
@@ -20,6 +20,16 @@ describe("ICAO 9303 check digits and dates", () => {
     expect(parseMrzDate("120415", "expiry", NOW)).toBe("2012-04-15");
     expect(parseMrzDate("320415", "expiry", NOW)).toBe("2032-04-15");
     expect(parseMrzDate("991332", "birth", NOW)).toBeNull();
+    expect(mrzCharValue("")).toBeNull();
+    expect(mrzCharValue("?")).toBeNull();
+    expect(computeCheckDigit("L898902C?")).toBeNull();
+    expect(parseMrzDate("74AB12", "birth", NOW)).toBeNull();
+    expect(parseMrzDate("740230", "birth", NOW)).toBeNull();
+    expect(parseMrzDate("000101", "expiry", NOW)).toBe("2000-01-01");
+    expect(isValidIsoDate("2026-02-29")).toBe(false);
+    expect(isValidIsoDate("2024-02-29")).toBe(true);
+    expect(isValidIsoDate("2026-13-01")).toBe(false);
+    expect(isValidIsoDate("not-a-date")).toBe(false);
   });
 });
 
