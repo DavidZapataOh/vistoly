@@ -6,7 +6,8 @@
 -- checkout. Adding a companion or minor afterwards would unlock another
 -- traveler without a matching charge. Removing a member after payment would
 -- change the paid party. The titular row inserted at group creation stays
--- allowed because no paid order exists yet.
+-- allowed because no paid order exists yet. Membership deletes are allowed
+-- only after the traveler row has been crypto-shredded for account deletion.
 
 create or replace function public.enforce_paid_group_membership_lock()
 returns trigger
@@ -33,6 +34,16 @@ begin
   ) into paid;
 
   if paid then
+    -- Account deletion crypto-shreds the traveler first, then drops membership.
+    -- That cleanup must still succeed after payment. Live add/remove stays blocked.
+    if tg_op = 'DELETE' and exists (
+      select 1
+      from public.travelers
+      where id = old.traveler_id
+        and deleted_at is not null
+    ) then
+      return old;
+    end if;
     raise exception 'paid group membership is locked'
       using errcode = 'check_violation';
   end if;
