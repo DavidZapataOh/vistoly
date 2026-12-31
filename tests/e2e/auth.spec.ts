@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { grantAnonymousE2eSession, grantPermanentE2eSession } from "../helpers/e2e-session";
 
 test("opening /escaner does not ask for personal data", async ({ page }) => {
   const response = await page.goto("/escaner");
@@ -15,6 +16,13 @@ test("expired magic link shows a clear error and a resend action", async ({ page
   await expect(page.getByRole("button", { name: /pedir otro enlace/i })).toBeVisible();
 });
 
+test("Google sign-in failure keeps a Spanish recovery message", async ({ page }) => {
+  await page.goto("/cuenta?error=google&next=/expediente");
+  await expect(page.getByRole("status")).toContainText(
+    "No pudimos abrir Google. Puedes guardar el progreso con tu correo.",
+  );
+});
+
 test("account page offers email and Google without losing the scanner path", async ({ page }) => {
   await page.goto("/cuenta?next=/escaner");
   const overflow = await page.evaluate(() => ({
@@ -23,7 +31,9 @@ test("account page offers email and Google without losing the scanner path", asy
   }));
   expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth);
   await expect(page.getByLabel("Tu correo")).toBeVisible();
-  await expect(page.getByRole("button", { name: /continuar con google/i })).toBeVisible();
+  const googleButton = page.getByRole("button", { name: "Continuar con Google" });
+  await expect(googleButton).toBeVisible();
+  await expect(googleButton.locator("svg")).toHaveAttribute("aria-hidden", "true");
   await expect(page.getByRole("button", { name: "Guardar mi diagnóstico" })).toBeVisible();
   await expect(page.getByRole("checkbox", { name: /Autorizo a Vistoly/ })).not.toBeChecked();
   await expect(page.getByRole("link", { name: /volver al diagnóstico/i })).toHaveAttribute(
@@ -109,11 +119,44 @@ test("start trámite from the account screen keeps consent unchecked and can ret
   await page.goto("/cuenta?next=/expediente");
   await expect(page.getByRole("heading", { name: "Empieza tu trámite" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Continuar a mi expediente" })).toBeVisible();
+  const googleButton = page.getByRole("button", { name: "Continuar con Google" });
+  await expect(googleButton).toBeVisible();
+  await expect(googleButton.locator("svg")).toHaveAttribute("aria-hidden", "true");
+  await expect(googleButton.locator('path[fill="#4285F4"]')).toHaveCount(1);
+  await expect(googleButton.locator('path[fill="#34A853"]')).toHaveCount(1);
+  await expect(googleButton.locator('path[fill="#FBBC05"]')).toHaveCount(1);
+  await expect(googleButton.locator('path[fill="#EA4335"]')).toHaveCount(1);
   await expect(page.getByRole("checkbox", { name: /Autorizo a Vistoly/ })).not.toBeChecked();
   await page.getByRole("button", { name: "Continuar a mi expediente" }).click();
   await expect(page.getByText("Marca la autorización")).toBeVisible();
   await page.getByRole("link", { name: "Seguir sin guardar" }).click();
   await expect(page).toHaveURL(/\/resultado$/);
+});
+
+test("anonymous consented visitors stay on the account form before the paid journey", async ({
+  page,
+}) => {
+  await grantAnonymousE2eSession(page, true);
+  await page.goto("/cuenta?next=/expediente");
+  await expect(page.getByRole("heading", { name: "Empieza tu trámite" })).toBeVisible();
+  await expect(page.getByLabel("Tu correo")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Continuar con Google" })).toBeVisible();
+  await expect(page.getByText("Tu autorización para guardar respuestas y diagnóstico ya está registrada")).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: /Autorizo a Vistoly/ })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Tu expediente, por secciones" })).toHaveCount(0);
+});
+
+test("anonymous visitors hitting the dossier are sent to the account screen", async ({ page }) => {
+  await page.goto("/expediente");
+  await expect(page).toHaveURL(/\/cuenta\?next=%2Fexpediente/);
+  await expect(page.getByRole("heading", { name: "Empieza tu trámite" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Tu expediente, por secciones" })).toHaveCount(0);
+});
+
+test("permanent consented accounts continue to the requested journey path", async ({ page }) => {
+  await grantPermanentE2eSession(page, true);
+  await page.goto("/cuenta?next=/expediente");
+  await expect(page).toHaveURL(/\/expediente$/);
 });
 
 test("seguir sin guardar returns to the safe next path", async ({ page }) => {
