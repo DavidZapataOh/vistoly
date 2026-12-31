@@ -39,7 +39,90 @@ export const COLOMBIA_HOLIDAYS_2026_2027: readonly string[] = [
 ];
 
 const HOLIDAY_SET = new Set(COLOMBIA_HOLIDAYS_2026_2027);
+const computedByYear = new Map<number, Set<string>>();
 
-export function isColombiaHoliday(isoDate: string): boolean {
-  return HOLIDAY_SET.has(isoDate);
+function pad2(value: number): string {
+  return String(value).padStart(2, "0");
+}
+
+function isoDate(year: number, month: number, day: number): string {
+  return `${year}-${pad2(month)}-${pad2(day)}`;
+}
+
+function utcDate(year: number, month: number, day: number): Date {
+  return new Date(Date.UTC(year, month - 1, day));
+}
+
+/** Move a holiday to the following Monday when Ley 51 de 1983 applies. */
+function emilianiMonday(year: number, month: number, day: number): string {
+  const date = utcDate(year, month, day);
+  const weekday = date.getUTCDay();
+  const delta = weekday === 1 ? 0 : (8 - weekday) % 7;
+  date.setUTCDate(date.getUTCDate() + delta);
+  return isoDate(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate());
+}
+
+function easterSunday(year: number): Date {
+  const a = year % 19;
+  const b = Math.floor(year / 100);
+  const c = year % 100;
+  const d = Math.floor(b / 4);
+  const e = b % 4;
+  const f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4);
+  const k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const month = Math.floor((h + l - 7 * m + 114) / 31);
+  const day = ((h + l - 7 * m + 114) % 31) + 1;
+  return utcDate(year, month, day);
+}
+
+function addUtcDays(date: Date, days: number): Date {
+  const next = new Date(date.getTime());
+  next.setUTCDate(next.getUTCDate() + days);
+  return next;
+}
+
+export function colombiaHolidaysForYear(year: number): string[] {
+  const easter = easterSunday(year);
+  const holyThursday = addUtcDays(easter, -3);
+  const goodFriday = addUtcDays(easter, -2);
+  const ascension = addUtcDays(easter, 43);
+  const corpusChristi = addUtcDays(easter, 64);
+  const sacredHeart = addUtcDays(easter, 71);
+  return [
+    isoDate(year, 1, 1),
+    emilianiMonday(year, 1, 6),
+    emilianiMonday(year, 3, 19),
+    isoDate(holyThursday.getUTCFullYear(), holyThursday.getUTCMonth() + 1, holyThursday.getUTCDate()),
+    isoDate(goodFriday.getUTCFullYear(), goodFriday.getUTCMonth() + 1, goodFriday.getUTCDate()),
+    isoDate(year, 5, 1),
+    isoDate(ascension.getUTCFullYear(), ascension.getUTCMonth() + 1, ascension.getUTCDate()),
+    isoDate(corpusChristi.getUTCFullYear(), corpusChristi.getUTCMonth() + 1, corpusChristi.getUTCDate()),
+    isoDate(sacredHeart.getUTCFullYear(), sacredHeart.getUTCMonth() + 1, sacredHeart.getUTCDate()),
+    emilianiMonday(year, 6, 29),
+    isoDate(year, 7, 20),
+    isoDate(year, 8, 7),
+    emilianiMonday(year, 8, 15),
+    emilianiMonday(year, 10, 12),
+    emilianiMonday(year, 11, 1),
+    emilianiMonday(year, 11, 11),
+    isoDate(year, 12, 8),
+    isoDate(year, 12, 25),
+  ].sort();
+}
+
+export function isColombiaHoliday(isoDateValue: string): boolean {
+  if (HOLIDAY_SET.has(isoDateValue)) return true;
+  const year = Number(isoDateValue.slice(0, 4));
+  if (!Number.isInteger(year) || year < 1984) return false;
+  let computed = computedByYear.get(year);
+  if (!computed) {
+    computed = new Set(colombiaHolidaysForYear(year));
+    computedByYear.set(year, computed);
+  }
+  return computed.has(isoDateValue);
 }
