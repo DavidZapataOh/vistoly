@@ -55,6 +55,12 @@ function remainingSaveSeconds(startedAt: number): number {
   return Math.max(0, 15 * 60 - (elapsed % (15 * 60)));
 }
 
+/** CEAC takes these as a checkbox beside the field, so there is nothing to paste. */
+const CHECKBOX_VALUES: Record<string, string> = {
+  "DOES NOT APPLY": "Marca la casilla “Does Not Apply”",
+  "DO NOT KNOW": "Marca la casilla “Do Not Know”",
+};
+
 export function Ds160Copilot() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -358,7 +364,9 @@ export function Ds160Copilot() {
                     <p className="ds-label">{field.ceacLabelEn}</p>
                     {field.helperEs ? <p className="ds-helper">{field.helperEs}</p> : null}
                     <div className="ds-value-row">
-                      {field.valueEn ? (
+                      {CHECKBOX_VALUES[field.valueEn] ? (
+                        <span className="ds-value">{CHECKBOX_VALUES[field.valueEn]}</span>
+                      ) : field.valueEn ? (
                         <>
                           <span className="ds-value">{field.valueEn}</span>
                           <button

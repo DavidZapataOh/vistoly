@@ -163,6 +163,7 @@ function optionEnglish(field: Ds160Field, raw: string): string | null {
 
 export function ceacValueForField(field: Ds160Field, answers: Ds160Answers): string {
   const raw = answers[field.id];
+  if (field.blankDoesNotApply && (raw === null || raw === undefined || String(raw).trim() === "")) return "DOES NOT APPLY";
   if (raw === null || raw === undefined) return "";
   if (field.type === "email" && typeof raw === "string") {
     return raw.trim().toUpperCase();

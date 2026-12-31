@@ -419,7 +419,8 @@
         "ds160": "Home Postal Zone",
         "ceacPage": "address-phone"
       },
-      "doesNotApply": true
+      "doesNotApply": true,
+      "blankDoesNotApply": true
     },
     {
       "required": true,

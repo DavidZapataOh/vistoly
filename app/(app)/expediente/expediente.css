@@ -691,6 +691,7 @@
 }
 .ex-check input { width: 22px; height: 22px; accent-color: var(--ex-petroleo); }
 
+.ex-field-note { margin: 0; font-size: 14px; line-height: 1.4; color: var(--ex-tinta-2); }
 .ex-field-error {
   margin: 6px 0 0;
   font-size: 14px;

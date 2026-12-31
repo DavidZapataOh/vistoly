@@ -327,7 +327,7 @@ function FieldControl({
   error?: string;
   onChange: (value: Ds160AnswerValue) => void;
 }) {
-  const showingDna = value === DOES_NOT_APPLY || value === DO_NOT_KNOW;
+  const showingDna = !field.blankDoesNotApply && (value === DOES_NOT_APPLY || value === DO_NOT_KNOW);
   if (field.type === "select" || field.type === "yesno") {
     return (
       <div className="ex-option-list" role="group" aria-label={field.labelEs} id={field.id} tabIndex={-1}>
@@ -387,7 +387,7 @@ function FieldControl({
     >
       No lo sé
     </button>
-  ) : field.doesNotApply ? (
+  ) : field.doesNotApply && !field.blankDoesNotApply ? (
     <button
       type="button"
       className="ex-dna"
@@ -485,13 +485,14 @@ function FieldControl({
         autoComplete={
           field.type === "email" ? "email" : field.type === "tel" ? "tel" : field.id === "surnames" ? "family-name" : field.id === "givenNames" ? "given-name" : undefined
         }
-        value={value === null || value === undefined ? "" : String(value)}
+        value={value === null || value === undefined || value === DOES_NOT_APPLY ? "" : String(value)}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? `${field.id}-error` : undefined}
         onChange={(event) =>
           onChange(field.type === "number" ? (event.target.value === "" ? null : Number(event.target.value)) : event.target.value)
         }
       />
+      {field.blankDoesNotApply ? <p className="ex-field-note">Si no lo sabes, déjalo en blanco. En el DS-160 marcarás la casilla “Does Not Apply” (No aplica).</p> : null}
       {dna}
       {error ? (
         <p id={`${field.id}-error`} className="ex-field-error" role="alert">
