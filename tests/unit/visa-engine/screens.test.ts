@@ -26,10 +26,17 @@ describe("dossier screens", () => {
       visaRefused: "yes",
       visaLost: "yes",
       visaCancelled: "yes",
+      fatherInUs: "yes",
+      motherInUs: "yes",
+      spouseSameAddress: "no",
     };
     for (const chapter of new Set(DOSSIER_SCREENS.map((screen) => screen.chapter))) {
-      for (const field of clientFieldsForChapter(chapter, everything)) {
-        expect(screenForField(field.id)?.chapter, field.id).toBe(chapter);
+      for (const maritalStatus of ["single", "married", "divorced"]) {
+        for (const immediateRelativesInUs of ["yes", "no"]) {
+          for (const field of clientFieldsForChapter(chapter, { ...everything, maritalStatus, immediateRelativesInUs })) {
+            expect(screenForField(field.id)?.chapter, field.id).toBe(chapter);
+          }
+        }
       }
     }
     const known = new Set(US_B1B2_DS160_SCHEMA.fields.map((field) => field.id));

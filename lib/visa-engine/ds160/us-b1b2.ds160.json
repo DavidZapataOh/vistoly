@@ -1928,7 +1928,8 @@
       "mapsTo": {
         "ds160": "Father's Surnames",
         "ceacPage": "family"
-      }
+      },
+      "doesNotKnow": true
     },
     {
       "required": true,
@@ -1941,7 +1942,8 @@
       "mapsTo": {
         "ds160": "Father's Given Names",
         "ceacPage": "family"
-      }
+      },
+      "doesNotKnow": true
     },
     {
       "required": false,
@@ -1984,6 +1986,41 @@
       "required": true,
       "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "fatherStatus",
+      "chapter": "familia",
+      "labelEs": "Papeles de tu papá en Estados Unidos",
+      "type": "select",
+      "options": [
+        {
+          "value": "citizen",
+          "labelEs": "Es ciudadano"
+        },
+        {
+          "value": "lpr",
+          "labelEs": "Es residente, tiene green card"
+        },
+        {
+          "value": "nonimmigrant",
+          "labelEs": "Tiene visa"
+        },
+        {
+          "value": "other",
+          "labelEs": "Otra cosa o no sé"
+        }
+      ],
+      "showIf": {
+        "field": "fatherInUs",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Father's Status",
+        "ceacPage": "family"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "motherSurnames",
       "chapter": "familia",
       "labelEs": "Apellidos de la madre",
@@ -1991,7 +2028,8 @@
       "mapsTo": {
         "ds160": "Mother's Surnames",
         "ceacPage": "family"
-      }
+      },
+      "doesNotKnow": true
     },
     {
       "required": true,
@@ -2004,7 +2042,8 @@
       "mapsTo": {
         "ds160": "Mother's Given Names",
         "ceacPage": "family"
-      }
+      },
+      "doesNotKnow": true
     },
     {
       "required": false,
@@ -2047,15 +2086,52 @@
       "required": true,
       "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "motherStatus",
+      "chapter": "familia",
+      "labelEs": "Papeles de tu mamá en Estados Unidos",
+      "type": "select",
+      "options": [
+        {
+          "value": "citizen",
+          "labelEs": "Es ciudadano"
+        },
+        {
+          "value": "lpr",
+          "labelEs": "Es residente, tiene green card"
+        },
+        {
+          "value": "nonimmigrant",
+          "labelEs": "Tiene visa"
+        },
+        {
+          "value": "other",
+          "labelEs": "Otra cosa o no sé"
+        }
+      ],
+      "showIf": {
+        "field": "motherInUs",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Mother's Status",
+        "ceacPage": "family"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "spouseSurnames",
       "chapter": "familia",
-      "labelEs": "Apellidos del cónyuge",
+      "labelEs": "Apellidos de tu pareja",
       "type": "text",
       "showIf": {
         "field": "maritalStatus",
         "in": [
           "married",
-          "common_law"
+          "common_law",
+          "separated",
+          "widowed"
         ]
       },
       "mapsTo": {
@@ -2069,13 +2145,15 @@
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "spouseGivenNames",
       "chapter": "familia",
-      "labelEs": "Nombres del cónyuge",
+      "labelEs": "Nombres de tu pareja",
       "type": "text",
       "showIf": {
         "field": "maritalStatus",
         "in": [
           "married",
-          "common_law"
+          "common_law",
+          "separated",
+          "widowed"
         ]
       },
       "mapsTo": {
@@ -2089,13 +2167,15 @@
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "spouseBirthDate",
       "chapter": "familia",
-      "labelEs": "Fecha de nacimiento del cónyuge",
+      "labelEs": "Fecha de nacimiento de tu pareja",
       "type": "date",
       "showIf": {
         "field": "maritalStatus",
         "in": [
           "married",
-          "common_law"
+          "common_law",
+          "separated",
+          "widowed"
         ]
       },
       "mapsTo": {
@@ -2110,13 +2190,15 @@
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "spouseNationality",
       "chapter": "familia",
-      "labelEs": "Nacionalidad del cónyuge",
+      "labelEs": "Nacionalidad de tu pareja",
       "type": "text",
       "showIf": {
         "field": "maritalStatus",
         "in": [
           "married",
-          "common_law"
+          "common_law",
+          "separated",
+          "widowed"
         ]
       },
       "mapsTo": {
@@ -2128,9 +2210,290 @@
       "required": true,
       "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "spouseBirthCountry",
+      "chapter": "familia",
+      "labelEs": "País donde nació tu pareja",
+      "type": "text",
+      "showIf": {
+        "field": "maritalStatus",
+        "in": [
+          "married",
+          "common_law",
+          "separated",
+          "widowed"
+        ]
+      },
+      "mapsTo": {
+        "ds160": "Spouse's Country of Birth",
+        "ceacPage": "family"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "spouseBirthCity",
+      "chapter": "familia",
+      "labelEs": "Ciudad donde nació tu pareja",
+      "type": "text",
+      "showIf": {
+        "field": "maritalStatus",
+        "in": [
+          "married",
+          "common_law",
+          "separated",
+          "widowed"
+        ]
+      },
+      "mapsTo": {
+        "ds160": "Spouse's City of Birth",
+        "ceacPage": "family"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "spouseSameAddress",
+      "chapter": "familia",
+      "labelEs": "¿Vives con tu pareja?",
+      "type": "yesno",
+      "options": [
+        {
+          "value": "yes",
+          "labelEs": "Sí"
+        },
+        {
+          "value": "no",
+          "labelEs": "No"
+        }
+      ],
+      "showIf": {
+        "field": "maritalStatus",
+        "in": [
+          "married",
+          "common_law",
+          "separated"
+        ]
+      },
+      "mapsTo": {
+        "ds160": "Spouse's Address",
+        "ceacPage": "family"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "spouseAddress",
+      "chapter": "familia",
+      "labelEs": "Dirección de tu pareja",
+      "type": "text",
+      "showIf": {
+        "field": "spouseSameAddress",
+        "equals": "no"
+      },
+      "doesNotKnow": true,
+      "mapsTo": {
+        "ds160": "Spouse's Address (specify)",
+        "ceacPage": "family"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "formerSpouseSurnames",
+      "chapter": "familia",
+      "labelEs": "Apellidos de tu ex",
+      "type": "text",
+      "showIf": {
+        "field": "maritalStatus",
+        "equals": "divorced"
+      },
+      "mapsTo": {
+        "ds160": "Former Spouse's Surnames",
+        "ceacPage": "family"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "formerSpouseGivenNames",
+      "chapter": "familia",
+      "labelEs": "Nombres de tu ex",
+      "type": "text",
+      "showIf": {
+        "field": "maritalStatus",
+        "equals": "divorced"
+      },
+      "mapsTo": {
+        "ds160": "Former Spouse's Given Names",
+        "ceacPage": "family"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "formerSpouseBirthDate",
+      "chapter": "familia",
+      "labelEs": "Fecha de nacimiento de tu ex",
+      "type": "date",
+      "showIf": {
+        "field": "maritalStatus",
+        "equals": "divorced"
+      },
+      "mapsTo": {
+        "ds160": "Former Spouse's Date of Birth",
+        "ceacPage": "family"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "formerSpouseNationality",
+      "chapter": "familia",
+      "labelEs": "Nacionalidad de tu ex",
+      "type": "text",
+      "showIf": {
+        "field": "maritalStatus",
+        "equals": "divorced"
+      },
+      "mapsTo": {
+        "ds160": "Former Spouse's Country/Region of Origin (Nationality)",
+        "ceacPage": "family"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "formerSpouseBirthCountry",
+      "chapter": "familia",
+      "labelEs": "País donde nació tu ex",
+      "type": "text",
+      "showIf": {
+        "field": "maritalStatus",
+        "equals": "divorced"
+      },
+      "mapsTo": {
+        "ds160": "Former Spouse's Country/Region of Birth",
+        "ceacPage": "family"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "formerSpouseBirthCity",
+      "chapter": "familia",
+      "labelEs": "Ciudad donde nació tu ex",
+      "type": "text",
+      "showIf": {
+        "field": "maritalStatus",
+        "equals": "divorced"
+      },
+      "mapsTo": {
+        "ds160": "Former Spouse's City of Birth",
+        "ceacPage": "family"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "marriageDate",
+      "chapter": "familia",
+      "labelEs": "Fecha del matrimonio",
+      "type": "date",
+      "showIf": {
+        "field": "maritalStatus",
+        "equals": "divorced"
+      },
+      "mapsTo": {
+        "ds160": "Date of Marriage",
+        "ceacPage": "family"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "marriageEndDate",
+      "chapter": "familia",
+      "labelEs": "Fecha del divorcio",
+      "type": "date",
+      "showIf": {
+        "field": "maritalStatus",
+        "equals": "divorced"
+      },
+      "mapsTo": {
+        "ds160": "Date Marriage Ended",
+        "ceacPage": "family"
+      }
+    },
+    {
+      "required": false,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "marriageEndHow",
+      "chapter": "familia",
+      "labelEs": "Cómo terminó el matrimonio",
+      "type": "text",
+      "showIf": {
+        "field": "maritalStatus",
+        "equals": "divorced"
+      },
+      "assumed": "Divorce",
+      "mapsTo": {
+        "ds160": "How the Marriage Ended",
+        "ceacPage": "family"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "marriageEndCountry",
+      "chapter": "familia",
+      "labelEs": "País donde se divorciaron",
+      "type": "text",
+      "showIf": {
+        "field": "maritalStatus",
+        "equals": "divorced"
+      },
+      "mapsTo": {
+        "ds160": "Country/Region Marriage was Terminated",
+        "ceacPage": "family"
+      }
+    },
+    {
+      "required": false,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "otherFormerSpouses",
+      "chapter": "familia",
+      "labelEs": "Otros matrimonios anteriores",
+      "type": "textarea",
+      "showIf": {
+        "field": "maritalStatus",
+        "equals": "divorced"
+      },
+      "mapsTo": {
+        "ds160": "Additional Former Spouses",
+        "ceacPage": "family"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "immediateRelativesInUs",
       "chapter": "familia",
-      "labelEs": "¿Tienes familiares inmediatos en EE. UU.?",
+      "labelEs": "¿Tienes pareja, hijos o hermanos en Estados Unidos?",
       "type": "yesno",
       "options": [
         {
@@ -2168,9 +2531,44 @@
       "required": true,
       "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "relativeRelationship",
+      "chapter": "familia",
+      "labelEs": "¿Qué es tuyo ese familiar?",
+      "type": "select",
+      "showIf": {
+        "field": "immediateRelativesInUs",
+        "equals": "yes"
+      },
+      "options": [
+        {
+          "value": "sibling",
+          "labelEs": "Hermano o hermana"
+        },
+        {
+          "value": "child",
+          "labelEs": "Hijo o hija"
+        },
+        {
+          "value": "spouse",
+          "labelEs": "Esposo o esposa"
+        },
+        {
+          "value": "fiance",
+          "labelEs": "Prometido o prometida"
+        }
+      ],
+      "mapsTo": {
+        "ds160": "Relationship to You",
+        "ceacPage": "family"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "relativeStatus",
       "chapter": "familia",
-      "labelEs": "Estatus de ese familiar",
+      "labelEs": "Papeles de ese familiar en Estados Unidos",
       "type": "select",
       "showIf": {
         "field": "immediateRelativesInUs",
@@ -2179,23 +2577,67 @@
       "options": [
         {
           "value": "citizen",
-          "labelEs": "Ciudadano de EE. UU."
+          "labelEs": "Es ciudadano"
         },
         {
           "value": "lpr",
-          "labelEs": "Residente permanente"
+          "labelEs": "Es residente, tiene green card"
         },
         {
           "value": "nonimmigrant",
-          "labelEs": "No inmigrante"
+          "labelEs": "Tiene visa"
         },
         {
           "value": "other",
-          "labelEs": "Otro o no lo sé"
+          "labelEs": "Otra cosa o no sé"
         }
       ],
       "mapsTo": {
         "ds160": "Relative's Status",
+        "ceacPage": "family"
+      }
+    },
+    {
+      "required": false,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "otherImmediateRelatives",
+      "chapter": "familia",
+      "labelEs": "Otros familiares cercanos en Estados Unidos",
+      "type": "textarea",
+      "showIf": {
+        "field": "immediateRelativesInUs",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Additional Immediate Relatives in the United States",
+        "ceacPage": "family"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "otherRelativesInUs",
+      "chapter": "familia",
+      "labelEs": "¿Tienes otra familia en Estados Unidos?",
+      "type": "yesno",
+      "options": [
+        {
+          "value": "yes",
+          "labelEs": "Sí"
+        },
+        {
+          "value": "no",
+          "labelEs": "No"
+        }
+      ],
+      "showIf": {
+        "field": "immediateRelativesInUs",
+        "equals": "no"
+      },
+      "mapsTo": {
+        "ds160": "Do you have any other relatives in the United States?",
         "ceacPage": "family"
       }
     },

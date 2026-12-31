@@ -75,7 +75,13 @@ const PREVIOUS_WORK_FIELD_IDS = new Set([
   "schoolName",
 ]);
 
-const OPTIONAL_TRIP_FIELD_IDS = new Set(["arrivalFlight", "departureFlight", "otherCompanions"]);
+const OPTIONAL_FIELD_IDS = new Set([
+  "arrivalFlight",
+  "departureFlight",
+  "otherCompanions",
+  "otherFormerSpouses",
+  "otherImmediateRelatives",
+]);
 
 const SCHEMA_PAGE_TO_CEAC: Record<string, CeacPageId> = {
   "personal-1": "personal-1",
@@ -91,6 +97,13 @@ const SCHEMA_PAGE_TO_CEAC: Record<string, CeacPageId> = {
   "security-2": "security",
   "security-4": "security",
   "security-5": "security",
+};
+
+const RELATIVE_STATUS_EN: Record<string, string> = {
+  citizen: "U.S. CITIZEN",
+  lpr: "U.S. LEGAL PERMANENT RESIDENT",
+  nonimmigrant: "NONIMMIGRANT",
+  other: "OTHER/I DON'T KNOW",
 };
 
 export const CEAC_OPTION_EN: Record<string, Record<string, string>> = {
@@ -140,12 +153,11 @@ export const CEAC_OPTION_EN: Record<string, Record<string, string>> = {
     hotel: "OTHER",
     other: "OTHER",
   },
-  relativeStatus: {
-    citizen: "U.S. CITIZEN",
-    lpr: "U.S. LEGAL PERMANENT RESIDENT",
-    nonimmigrant: "NONIMMIGRANT",
-    other: "OTHER/I DON'T KNOW",
-  },
+  relativeRelationship: { sibling: "SIBLING", child: "CHILD", spouse: "SPOUSE", fiance: "FIANCÉ/FIANCÉE" },
+  spouseSameAddress: { yes: "SAME AS HOME ADDRESS", no: "OTHER (SPECIFY ADDRESS)" },
+  relativeStatus: RELATIVE_STATUS_EN,
+  fatherStatus: RELATIVE_STATUS_EN,
+  motherStatus: RELATIVE_STATUS_EN,
   occupation: {
     employed: "EMPLOYED",
     freelance: "SELF-EMPLOYED",
@@ -239,7 +251,7 @@ function isUnusedRow(field: Ds160Field, answers: Ds160Answers): boolean {
   // With tickets CEAC asks for both dates; without them, for the arrival and the length of stay.
   if (field.id === "tripEndDate") return answers.specificPlans === "no";
   if (field.id === "stayLengthDays") return answers.specificPlans === "yes";
-  if (OPTIONAL_TRIP_FIELD_IDS.has(field.id)) return !String(answers[field.id] ?? "").trim();
+  if (OPTIONAL_FIELD_IDS.has(field.id)) return !String(answers[field.id] ?? "").trim();
   // One row per network, so only the ones in use are worth copying.
   if (field.id === "usesSocialMedia") return answers.usesSocialMedia === "yes";
   return SOCIAL_FIELD_IDS.includes(field.id) && !String(answers[field.id] ?? "").trim();

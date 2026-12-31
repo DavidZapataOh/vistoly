@@ -74,7 +74,7 @@ test("wizard navigation moves between screens", async ({ page }) => {
 });
 
 test("consul helper is a disclosure with a large tap target", async ({ page }) => {
-  await page.goto("/expediente/familia");
+  await page.goto("/expediente/trabajo-estudios");
   const summary = page.locator("details.vk-disclosure summary", { hasText: "cónsul" });
   await expect(summary).toHaveAttribute("aria-expanded", "false");
   const box = await summary.boundingBox();

@@ -57,6 +57,18 @@ export const PLACE_GROUPS: PlaceGroup[] = [
     titleEs: "Dirección de correspondencia",
   },
   {
+    id: "spouse-birth",
+    countryId: "spouseBirthCountry",
+    cityId: "spouseBirthCity",
+    titleEs: "Lugar de nacimiento de tu pareja",
+  },
+  {
+    id: "former-spouse-birth",
+    countryId: "formerSpouseBirthCountry",
+    cityId: "formerSpouseBirthCity",
+    titleEs: "Lugar de nacimiento de tu ex",
+  },
+  {
     id: "employer",
     countryId: "employerCountry",
     streetId: "employerStreet",

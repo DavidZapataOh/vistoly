@@ -24,6 +24,8 @@ export type DossierScreen = {
   labels?: Record<string, string>;
   hints?: Record<string, string>;
   toggles?: Record<string, ScreenToggle>;
+  /** The usual answer, shown until the traveler gives another one and saved when they continue. */
+  defaults?: Record<string, string>;
   /** The title already asks this question, so it is not repeated above the options. */
   titleAsks?: string;
   /** Title while the answers of a confirm screen are being written. */
@@ -266,6 +268,114 @@ export const DOSSIER_SCREENS: DossierScreen[] = [
       usContactEmail: "Correo",
     },
   },
+  {
+    id: "father",
+    chapter: "familia",
+    titleEs: "Tu papá",
+    noteEs: "El formulario lo pide aunque ya haya fallecido.",
+    fields: ["fatherGivenNames", "fatherSurnames", "fatherBirthDate", "fatherInUs", "fatherStatus"],
+    labels: {
+      fatherSurnames: "Apellidos",
+      fatherGivenNames: "Nombres",
+      fatherBirthDate: "Fecha de nacimiento",
+      fatherStatus: "¿Qué papeles tiene allá?",
+    },
+    toggles: { fatherInUs: { labelEs: "Está en Estados Unidos", checked: "yes" } },
+  },
+  {
+    id: "mother",
+    chapter: "familia",
+    titleEs: "Tu mamá",
+    noteEs: "El formulario la pide aunque ya haya fallecido.",
+    fields: ["motherGivenNames", "motherSurnames", "motherBirthDate", "motherInUs", "motherStatus"],
+    labels: {
+      motherSurnames: "Apellidos",
+      motherGivenNames: "Nombres",
+      motherBirthDate: "Fecha de nacimiento",
+      motherStatus: "¿Qué papeles tiene allá?",
+    },
+    toggles: { motherInUs: { labelEs: "Está en Estados Unidos", checked: "yes" } },
+  },
+  {
+    id: "partner",
+    chapter: "familia",
+    titleEs: "Tu pareja",
+    fields: [
+      "spouseGivenNames",
+      "spouseSurnames",
+      "spouseBirthDate",
+      "spouseNationality",
+      "spouseBirthCountry",
+      "spouseBirthCity",
+      "spouseSameAddress",
+      "spouseAddress",
+    ],
+    labels: {
+      spouseGivenNames: "Nombres",
+      spouseSurnames: "Apellidos",
+      spouseBirthDate: "Fecha de nacimiento",
+      spouseNationality: "Nacionalidad",
+      spouseBirthCountry: "País donde nació",
+      spouseBirthCity: "Ciudad donde nació",
+      spouseAddress: "¿Dónde vive?",
+    },
+    defaults: { spouseNationality: "COL" },
+    toggles: { spouseSameAddress: { labelEs: "No vivimos juntos", checked: "no" } },
+  },
+  {
+    id: "former-partner",
+    chapter: "familia",
+    titleEs: "Tu exesposo o exesposa",
+    fields: [
+      "formerSpouseGivenNames",
+      "formerSpouseSurnames",
+      "formerSpouseBirthDate",
+      "formerSpouseNationality",
+      "formerSpouseBirthCountry",
+      "formerSpouseBirthCity",
+    ],
+    labels: {
+      formerSpouseGivenNames: "Nombres",
+      formerSpouseSurnames: "Apellidos",
+      formerSpouseBirthDate: "Fecha de nacimiento",
+      formerSpouseNationality: "Nacionalidad",
+      formerSpouseBirthCountry: "País donde nació",
+      formerSpouseBirthCity: "Ciudad donde nació",
+    },
+    defaults: { formerSpouseNationality: "COL" },
+  },
+  {
+    id: "former-marriage",
+    chapter: "familia",
+    titleEs: "Tu matrimonio anterior",
+    fields: ["marriageDate", "marriageEndDate", "marriageEndCountry", "otherFormerSpouses"],
+    labels: {
+      marriageDate: "¿Cuándo se casaron?",
+      marriageEndDate: "¿Cuándo se divorciaron?",
+      marriageEndCountry: "¿En qué país se divorciaron?",
+      otherFormerSpouses: "¿Tuviste otro matrimonio? Escribe con quién y las fechas",
+    },
+    defaults: { marriageEndCountry: "COL" },
+  },
+  {
+    id: "relatives",
+    chapter: "familia",
+    titleEs: "¿Tienes familia en Estados Unidos, aparte de tus papás?",
+    fields: [
+      "immediateRelativesInUs",
+      "otherRelativesInUs",
+      "relativeName",
+      "relativeRelationship",
+      "relativeStatus",
+      "otherImmediateRelatives",
+    ],
+    labels: {
+      relativeName: "Nombre y apellidos",
+      relativeRelationship: "¿Qué es tuyo?",
+      relativeStatus: "¿Qué papeles tiene allá?",
+      otherImmediateRelatives: "¿Hay alguien más? Escribe su nombre, qué es tuyo y qué papeles tiene",
+    },
+  },
 ];
 
 export function screensForChapter(chapterId: string): DossierScreen[] {
@@ -286,10 +396,12 @@ export function socialMediaAnswer(answers: Ds160Answers): "yes" | "no" | "" {
   return answers.usesSocialMedia === "no" ? "no" : "";
 }
 
-/** Unchecked boxes on a screen, written down when the traveler continues. */
-export function uncheckedToggles(screen: DossierScreen, fields: Ds160Field[], answers: Ds160Answers): Ds160Answers {
+/** Usual answers and unchecked boxes on a screen, written down when the traveler continues. */
+export function impliedAnswers(screen: DossierScreen, fields: Ds160Field[], answers: Ds160Answers): Ds160Answers {
   const patch: Ds160Answers = {};
   for (const field of fields) {
+    const usual = screen.defaults?.[field.id];
+    if (usual && !filled(answers[field.id])) patch[field.id] = usual;
     const toggle = screen.toggles?.[field.id];
     if (toggle && !toggle.explicit && !filled(answers[field.id])) patch[field.id] = toggleValue(toggle, false);
   }

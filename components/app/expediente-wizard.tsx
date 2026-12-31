@@ -15,9 +15,18 @@ import {
   SOCIAL_FIELD_IDS,
   socialMediaAnswer,
   toggleValue,
-  uncheckedToggles,
+  impliedAnswers,
   type DossierScreen,
 } from "@/lib/expediente/screens";
+import {
+  hiddenFamilyFields,
+  isParentUnknown,
+  parentForScreen,
+  parentUnknownAnswers,
+  partnerTitle,
+  RELATIVES_OPTIONS,
+  relativesInUs,
+} from "@/lib/expediente/family";
 import {
   contactSourceAllowed,
   hiddenTripFields,
@@ -37,8 +46,18 @@ import "@/app/(app)/expediente/expediente.css";
 
 const MONO_FIELDS = new Set(["passportNumber", "birthDate", "passportIssueDate", "passportExpiryDate", "arrivalDate", "tripEndDate", "nationalId"]);
 
+/** A single checkbox per parent replaces the button under each name. */
+const PARENT_NAME_FIELDS = new Set(["fatherSurnames", "fatherGivenNames", "motherSurnames", "motherGivenNames"]);
 /** Short lists that sit among other questions open as a menu instead of a column of buttons. */
-const MENU_FIELDS = new Set(["payerRelationship", "companionRelationship", "usContactRelationship"]);
+const MENU_FIELDS = new Set([
+  "payerRelationship",
+  "companionRelationship",
+  "usContactRelationship",
+  "relativeRelationship",
+  "relativeStatus",
+  "fatherStatus",
+  "motherStatus",
+]);
 const US_STATE_FIELDS = new Set(["usState", "usContactState", "usDriverLicenseState"]);
 
 export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
@@ -179,7 +198,12 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
     if (issues.length > 0) {
       const nextErrors: Record<string, string> = {};
       for (const issue of issues) {
-        nextErrors[issue.id] = issue.id === "usesSocialMedia" ? "Escribe al menos una red o marca que no usas." : issue.message;
+        nextErrors[issue.id] =
+          issue.id === "usesSocialMedia"
+            ? "Escribe al menos una red o marca que no usas."
+            : PARENT_NAME_FIELDS.has(issue.id)
+              ? "Completa este dato."
+              : issue.message;
       }
       setErrors(nextErrors);
       const first = document.getElementById(issues[0]!.id);
@@ -298,7 +322,13 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
             </div>
             {current?.kind === "screen" ? (
               <>
-                <h1 className="ex-title">{confirming || !current.screen.confirm ? current.screen.titleEs : current.screen.formTitleEs}</h1>
+                <h1 className="ex-title">
+                  {current.screen.id === "partner"
+                    ? partnerTitle(answers)
+                    : confirming || !current.screen.confirm
+                      ? current.screen.titleEs
+                      : current.screen.formTitleEs}
+                </h1>
                 {current.screen.noteEs ? <p className="ex-screen-note">{current.screen.noteEs}</p> : null}
                 {/* Answers that arrive late would erase what the traveler just typed. */}
                 {!loaded ? null : confirming ? (
@@ -391,7 +421,7 @@ const MAILING_GROUP = PLACE_GROUPS.find((group) => group.id === "mailing")!;
 
 /** Answers as they will be saved: unchecked boxes become "no" and the issue date uses the proposal. */
 function screenAnswers(screen: DossierScreen, fields: Ds160Field[], answers: Ds160Answers): Ds160Answers {
-  const patch = uncheckedToggles(screen, fields, answers);
+  const patch = impliedAnswers(screen, fields, answers);
   if (screen.id === "us-history" && !answers.beenToUs && answers.hadUsVisa === "no") patch.beenToUs = "no";
   const issueDate = screen.id === "passport" ? proposedIssueDate(answers) : null;
   if (issueDate) patch.passportIssueDate = issueDate;
@@ -454,6 +484,15 @@ function AnswerList({
   );
 }
 
+/** One question that answers two DS-160 fields at once. */
+function choiceFor(screenId: string, answers: Ds160Answers) {
+  if (screenId === "us-history") return { fieldId: "beenToUs", options: US_HISTORY_OPTIONS, selected: usHistory(answers) };
+  if (screenId === "relatives") {
+    return { fieldId: "immediateRelativesInUs", options: RELATIVES_OPTIONS, selected: relativesInUs(answers) };
+  }
+  return null;
+}
+
 function ScreenFields({
   screen,
   fields,
@@ -469,7 +508,7 @@ function ScreenFields({
   onPatch: (patch: Ds160Answers) => void;
   scanHref?: string;
 }) {
-  const hidden = hiddenTripFields(screen.id, answers);
+  const hidden = new Set([...hiddenTripFields(screen.id, answers), ...hiddenFamilyFields(screen.id, answers)]);
   const labelled = fields
     .filter((field) => !hidden.has(field.id))
     .map((field) => ({
@@ -491,7 +530,8 @@ function ScreenFields({
             ? field.options?.filter((option) => option.value !== "hotel")
             : field.options,
     }));
-  const history = usHistory(answers);
+  const choice = choiceFor(screen.id, answers);
+  const parent = parentForScreen(screen.id);
   const back = screen.id === "trip-dates" && answers.specificPlans !== "yes" ? returnDate(answers) : null;
   const place = (group: PlaceGroup) => (
     <PlaceFields
@@ -512,28 +552,28 @@ function ScreenFields({
           Escanear mi pasaporte
         </Link>
       ) : null}
-      {screen.id === "us-history" ? (
+      {choice ? (
         <>
-          <div className="ex-option-list" role="group" aria-label={screen.titleEs} id="beenToUs" tabIndex={-1}>
-            {US_HISTORY_OPTIONS.map((option) => (
+          <div className="ex-option-list" role="group" aria-label={screen.titleEs} id={choice.fieldId} tabIndex={-1}>
+            {choice.options.map((option) => (
               <button
                 key={option.value}
                 type="button"
                 className="ex-option-row"
-                aria-pressed={history === option.value}
+                aria-pressed={choice.selected === option.value}
                 onClick={() => onPatch(option.answers)}
               >
                 <span className="ex-option-title">{option.labelEs}</span>
-                <span aria-hidden="true">{history === option.value ? <VkIcon name="check" size={16} /> : null}</span>
+                <span aria-hidden="true">{choice.selected === option.value ? <VkIcon name="check" size={16} /> : null}</span>
               </button>
             ))}
-            {errors.beenToUs ? (
-              <p id="beenToUs-error" className="ex-field-error" role="alert">
-                {errors.beenToUs}
+            {errors[choice.fieldId] ? (
+              <p id={`${choice.fieldId}-error`} className="ex-field-error" role="alert">
+                {errors[choice.fieldId]}
               </p>
             ) : null}
           </div>
-          {history === "been" ? (
+          {choice.selected === "been" ? (
             <label className="ex-check">
               <input
                 id="hadUsVisa"
@@ -582,7 +622,7 @@ function ScreenFields({
             !MENU_FIELDS.has(field.id) ? <p className="ex-group-label">{field.labelEs}</p> : null}
             <FieldControl
               field={field}
-              value={answers[field.id]}
+              value={answers[field.id] || screen.defaults?.[field.id] || answers[field.id]}
               error={errors[field.id]}
               hint={screen.hints?.[field.id]}
               onChange={(value) => onPatch({ [field.id]: value })}
@@ -598,6 +638,16 @@ function ScreenFields({
           </div>
         );
       })}
+      {parent ? (
+        <label className="ex-check">
+          <input
+            type="checkbox"
+            checked={isParentUnknown(parent, answers)}
+            onChange={(event) => onPatch(parentUnknownAnswers(parent, event.target.checked))}
+          />
+          <span>{parent === "father" ? "No sé nada de mi papá" : "No sé nada de mi mamá"}</span>
+        </label>
+      ) : null}
       {screen.id === "home" ? (
         <>
           <label className="ex-check">
@@ -709,7 +759,7 @@ function FieldControl({
     );
   }
 
-  const dna = field.doesNotKnow ? (
+  const dna = PARENT_NAME_FIELDS.has(field.id) ? null : field.doesNotKnow ? (
     <button
       type="button"
       className="ex-dna"
