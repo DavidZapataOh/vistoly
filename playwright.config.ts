@@ -24,6 +24,8 @@ export default defineConfig({
     env: {
       ...process.env,
       VISTOLY_E2E_SESSION: "1",
+      NEXT_PUBLIC_SUPABASE_URL: "https://e2e.supabase.co",
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: "e2e-anon-key",
     },
   },
   projects: [
