@@ -26,6 +26,10 @@ export async function POST(request: Request) {
     }
 
     const admin = createAdminClient();
+    const { consumeRateLimit, RATE_LIMIT_UNAVAILABLE } = await import("@/lib/security/rate-limit");
+    if (!(await consumeRateLimit(admin, `vault-delete:${session.userId}`, 4, 60))) {
+      return NextResponse.json({ error: RATE_LIMIT_UNAVAILABLE }, { status: 429 });
+    }
     const result = await cryptoShredAccount(admin, session.userId);
 
     try {

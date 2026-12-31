@@ -18,6 +18,7 @@ import { hasCurrentSensitiveConsent } from "@/lib/vault/sensitive-consent";
 import { decryptVaultCiphertext } from "@/lib/vault/decrypt-document";
 import type { PassportFields } from "@/lib/vault/passport-payload";
 import { US_B1B2_DS160_SCHEMA } from "@/lib/visa-engine/ds160/schema";
+import { MINOR_TURNED_ADULT_MESSAGE, minorHasTurnedAdult } from "@/lib/expediente/adult-age";
 import type { Ds160Answers } from "@/lib/visa-engine/ds160/types";
 import { getMissingRequiredFields, mergeAnswers, prefillFromMrz, prefillFromScanner } from "@/lib/visa-engine/mapping";
 
@@ -437,6 +438,9 @@ export async function generateDs160Pdf(admin: AdminClient, userId: string, trave
   }
 
   const answers = await loadAnswers(admin, userId, travelerId, access.application);
+  if (access.member.is_minor && minorHasTurnedAdult(String(answers.birthDate ?? ""))) {
+    return { ok: false as const, status: 409, error: MINOR_TURNED_ADULT_MESSAGE };
+  }
   const missing = getMissingRequiredFields(US_B1B2_DS160_SCHEMA, answers);
   const redFlags = await openRedFlagCount(admin, access.application.id);
   if (missing.length > 0 || redFlags > 0) {
@@ -481,12 +485,16 @@ export async function listPendingCheckoutTravelers(admin: AdminClient, groupId: 
       pending.push({ travelerId: member.traveler_id, status: application.status });
       continue;
     }
-    if (application.status === "ds160_listo") {
+    if (application.status === "ds160_listo" || isPaidApplicationStatus(application.status)) {
       const answers = await loadTravelerAnswersForReadiness(admin, member.traveler_id, application);
       const missing = getMissingRequiredFields(US_B1B2_DS160_SCHEMA, answers);
       const redFlags = await openRedFlagCount(admin, application.id);
-      if (missing.length > 0 || redFlags > 0) {
-        pending.push({ travelerId: member.traveler_id, status: application.status });
+      const turnedAdult = member.is_minor && minorHasTurnedAdult(String(answers.birthDate ?? ""));
+      if (missing.length > 0 || redFlags > 0 || turnedAdult) {
+        pending.push({
+          travelerId: member.traveler_id,
+          status: turnedAdult ? "minor_turned_adult" : application.status,
+        });
       }
     }
   }

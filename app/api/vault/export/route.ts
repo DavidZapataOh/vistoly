@@ -10,6 +10,10 @@ export async function GET() {
     if (!session.ok) return session.response;
 
     const admin = createAdminClient();
+    const { consumeRateLimit, RATE_LIMIT_UNAVAILABLE } = await import("@/lib/security/rate-limit");
+    if (!(await consumeRateLimit(admin, `vault-export:${session.userId}`, 6, 60))) {
+      return NextResponse.json({ error: RATE_LIMIT_UNAVAILABLE }, { status: 429 });
+    }
     const data = await exportSubjectData(admin, session.userId);
     return new NextResponse(JSON.stringify(data, null, 2), {
       status: 200,

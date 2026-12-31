@@ -15,15 +15,15 @@ export async function consumeRateLimit(
     p_window_seconds: windowSeconds,
   });
   if (error) {
-    // During a rolling deploy the function may not exist yet. Keep checkout up,
-    // then fail closed for unexpected limiter errors after the migration lands.
-    if (/could not find|does not exist|schema cache|unknown_rpc/i.test(error.message)) {
-      return true;
-    }
+    // Sensitive routes fail closed when the limiter is missing or errors.
+    // Public read-only pages do not call this function.
     return false;
   }
   return data === true;
 }
+
+export const RATE_LIMIT_UNAVAILABLE =
+  "No pudimos verificar el límite de intentos. Espera un momento e inténtalo de nuevo.";
 
 export function clientIp(request: Request): string {
   const forwarded = request.headers.get("x-forwarded-for");

@@ -19,6 +19,23 @@ describe("deterministic DS-160 coherence rules", () => {
     expect(beforeTrip.some((flag) => flag.ruleId === "passport_expires_before_trip")).toBe(true);
   });
 
+  it("warns, and does not block, when a Colombian passport expires within six months of arrival", () => {
+    const flags = evaluateDs160Coherence({
+      ds160: {
+        passportExpiryDate: "2027-08-01",
+        arrivalDate: "2027-06-01",
+        tripEndDate: "2027-06-14",
+      },
+      today: TODAY,
+    });
+    const warning = flags.find((flag) => flag.ruleId === "passport_expires_within_six_months");
+    expect(warning?.severity).toBe("ambar");
+    expect(warning?.detailEs).toContain("Colombia");
+    expect(warning?.detailEs).toContain("no bloquea el pago");
+    expect(warning?.citation).toContain("CBP");
+    expect(flags.some((flag) => flag.severity === "roja" && flag.ruleId.startsWith("passport_"))).toBe(false);
+  });
+
   it("flags chronological inconsistencies", () => {
     const flags = evaluateDs160Coherence({
       ds160: {

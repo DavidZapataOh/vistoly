@@ -33,6 +33,10 @@ export async function POST(request: Request) {
     if (!token) return NextResponse.json({ error: "Invitación inválida" }, { status: 400 });
 
     const admin = createAdminClient();
+    const { consumeRateLimit, RATE_LIMIT_UNAVAILABLE } = await import("@/lib/security/rate-limit");
+    if (!(await consumeRateLimit(admin, `group-invite-accept:${session.userId}`, 10, 60))) {
+      return NextResponse.json({ error: RATE_LIMIT_UNAVAILABLE }, { status: 429 });
+    }
     if (!(await hasPersonalDataConsent(admin, session.userId))) {
       return NextResponse.json({ error: "consent_required" }, { status: 403 });
     }
