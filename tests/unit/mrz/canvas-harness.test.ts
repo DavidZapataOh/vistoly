@@ -87,4 +87,31 @@ describe("MRZ canvas harness", () => {
     expect(result.fields?.surnames).toBe("RESTREPO");
     expect(result.confidence).toBe(91);
   });
+
+  it("rejects a low-confidence OCR read and builds canvases from video and files", async () => {
+    vi.stubGlobal("ImageData", FakeImageData);
+    vi.stubGlobal("document", {
+      createElement: () => fixtureCanvas(80, 40),
+    });
+    vi.stubGlobal("createImageBitmap", async () => ({ width: 120, height: 80, close() {} }));
+    vi.doMock("tesseract.js", () => ({
+      createWorker: async () => ({
+        setParameters: async () => undefined,
+        recognize: async () => ({ data: { text: "NO MRZ", confidence: 20 } }),
+        terminate: async () => undefined,
+      }),
+    }));
+    const ocr = await import("@/lib/mrz/ocr");
+    const low = await ocr.recognizeMrzFromCanvas(fixtureCanvas(400, 280) as unknown as HTMLCanvasElement);
+    expect(low.ok).toBe(false);
+    expect(low.confidence).toBe(20);
+
+    const video = { videoWidth: 640, videoHeight: 360 } as HTMLVideoElement;
+    const fromVideo = ocr.canvasFromVideo(video);
+    expect(fromVideo.width).toBe(640);
+
+    const file = new File([new Uint8Array([1, 2, 3])], "passport.png", { type: "image/png" });
+    const fromFile = await ocr.canvasFromFile(file);
+    expect(fromFile.width).toBe(120);
+  });
 });
