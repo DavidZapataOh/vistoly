@@ -35,9 +35,9 @@ export function SandboxCheckoutPanel() {
 
   return (
     <section className="rounded-[22px] border border-linea bg-blanco p-5 md:p-7">
-      <h1 className="text-[32px] leading-[1.05] tracking-[-0.03em]">Pago sandbox de Bold</h1>
+      <h1 className="text-[32px] leading-[1.05] tracking-[-0.03em]">Pago sandbox</h1>
       <p className="mt-3 text-[16px] leading-relaxed text-tinta-2">
-        Este entorno no tiene llaves reales de Bold. Puedes simular un pago aprobado para continuar
+        Este entorno no tiene llaves reales de pago. Puedes simular un pago aprobado para continuar
         con el DS-160. El monto siempre lo calcula el servidor.
       </p>
       {status ? (

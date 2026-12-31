@@ -164,7 +164,7 @@ export function CheckoutPanel() {
     };
   }, [searchParams]);
 
-  async function payWithBold() {
+  async function startPayment() {
     setStatus(null);
     if (needsConsent && !accepted) {
       setConsentError(CONSENT_REQUIRED_COPY);
@@ -366,7 +366,7 @@ export function CheckoutPanel() {
 
             <button
               type="button"
-              onClick={() => void payWithBold()}
+              onClick={() => void startPayment()}
               disabled={paying || (turnstileRequired && !turnstileToken)}
               className="mt-6 inline-flex min-h-[52px] w-full items-center justify-center rounded-[12px] bg-petroleo px-5 text-[16px] font-semibold text-papel disabled:opacity-50"
             >
@@ -376,7 +376,7 @@ export function CheckoutPanel() {
                   : "Abriendo el pago…"
                 : freeSecondAttempt
                   ? "Continuar al DS-160"
-                  : "Pagar con Bold"}
+                  : `Pagar ${formatCop(dueTodayCop)}`}
             </button>
             {notes}
           </>

@@ -1,7 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 
+const PAY_BUTTON = /Pagar \$/;
+
 async function waitForPayButtonReady(page: Page) {
-  const payButton = page.getByRole("button", { name: "Pagar con Bold" });
+  const payButton = page.getByRole("button", { name: PAY_BUTTON });
   await expect(payButton).toBeVisible();
   await expect(payButton).toBeEnabled({ timeout: 15_000 });
   return payButton;
@@ -32,6 +34,9 @@ test("checkout shows the price breakdown without console errors", async ({ page 
   await page.goto("/checkout");
   await expect(page.getByRole("heading", { name: "Pagas hoy" })).toBeVisible();
   await expect(page.getByText("Total")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Pagar \$[\s\u00a0]*199\.000/ })).toBeVisible();
+  await expect(page.getByText("Pagas con PSE, Nequi, Bancolombia o tarjeta.")).toBeVisible();
+  await expect(page.getByText("Bold")).toHaveCount(0);
   await expect(page.getByText(/Después del pago, tienes 5 días hábiles para retractarte/)).toBeVisible();
   await expect(page.getByText("Hoy pagas")).toHaveCount(0);
   await expect(page.getByText("Preparación de tu DS-160 con Vistoly.")).toHaveCount(0);
@@ -171,7 +176,9 @@ test("checkout shows a group total and hides pay after the order is paid", async
   await page.goto("/checkout");
   await expect(page.getByText("Preparación del DS-160, titular")).toBeVisible();
   await expect(page.getByText("Total")).toBeVisible();
-  await expect(page.getByText(/497\.000|497,000/)).toBeVisible();
+  await expect(page.locator("span.display.tnum")).toHaveText(/497\.000|497,000/);
+  await expect(page.getByRole("button", { name: /Pagar \$[\s\u00a0]*497\.000/ })).toBeVisible();
+  await expect(page.getByText("Bold")).toHaveCount(0);
   await expect(page.getByText(/USD 555/)).toBeVisible();
   await expect(page.getByText(/USD 185 × 3/)).toBeVisible();
 
@@ -206,7 +213,7 @@ test("checkout shows a group total and hides pay after the order is paid", async
 
   await page.goto("/checkout");
   await expect(page.getByRole("heading", { name: "Ya pagaste" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Pagar con Bold" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: PAY_BUTTON })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Continuar al DS-160" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Solicitar retracto" })).toBeVisible();
 });

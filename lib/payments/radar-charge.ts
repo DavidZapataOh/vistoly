@@ -229,7 +229,7 @@ export async function verifyAndChargeRadarReschedule(input: {
     text: [
       `Verificamos en AIS que tu cita quedó el ${verifiedDate}, antes del ${previousDate}.`,
       `El adelantamiento del grupo se cobra una sola vez: COP ${RADAR_GROUP_COP.toLocaleString("es-CO")}.`,
-      `Paga con Bold: ${link.url}`,
+      `Paga aquí: ${link.url}`,
       "La tasa consular USD 185 se paga aparte, directo a la Embajada.",
       "Nadie puede garantizar una visa.",
     ].join(" "),
