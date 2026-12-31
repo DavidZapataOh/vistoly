@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { completeDs160Answers } from "../helpers/complete-ds160";
 import { grantPermanentE2eSession } from "../helpers/e2e-session";
 
 test.beforeEach(async ({ page }) => {
@@ -494,4 +495,33 @@ test("revision blocks ds160_listo when required fields are missing", async ({ pa
   await expect(page.getByText("Expediente listo. Ya puedes pasar al pago.")).toHaveCount(0);
   await assertBannedCopyAbsent(page);
   await assertNoHorizontalOverflow(page);
+});
+
+test("revision never offers payment next to an unanswered No aplica field", async ({ page }) => {
+  const complete = completeDs160Answers();
+  let answers: Record<string, unknown> = { ...complete, fullNameNative: "" };
+  await page.route("**/api/expediente", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        activeTravelerId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+        readyForCheckout: true,
+        active: { status: "ds160_listo", canReadAnswers: true, answers, flags: [], readyForCheckout: true },
+        pricing: { serviceTotalCop: 199000 },
+      }),
+    });
+  });
+  await page.goto("/expediente/revision");
+  await expect(page.locator(".ex-review-summary")).toContainText("Falta 1 dato en 1 sección");
+  await expect(page.locator(".ex-review-summary")).not.toContainText("100%");
+  await expect(page.getByRole("link", { name: /Ir a pagar/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Falta 1 dato" }).click();
+  await expect(page.getByRole("link", { name: "Nombre completo en alfabeto nativo" })).toBeVisible();
+
+  answers = { ...complete, fullNameNative: "DOES_NOT_APPLY" };
+  await page.reload();
+  await expect(page.locator(".ex-review-summary")).toContainText("100%");
+  await expect(page.getByRole("link", { name: /Ir a pagar/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Validar expediente" })).toHaveCount(0);
 });

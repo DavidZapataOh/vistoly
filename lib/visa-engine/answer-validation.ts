@@ -5,6 +5,7 @@ import {
   isAnswerValid,
   isDoNotKnowValue,
   isDoesNotApplyValue,
+  mustAnswerField,
 } from "@/lib/visa-engine/ds160/validate";
 
 export { DOES_NOT_APPLY, DO_NOT_KNOW };
@@ -49,8 +50,7 @@ export function fieldIssue(field: Ds160Field, value: Ds160AnswerValue | undefine
 export function stepIssues(fields: Ds160Field[], answers: Ds160Answers): Array<{ id: string; message: string }> {
   const issues: Array<{ id: string; message: string }> = [];
   for (const field of fields) {
-    const mustAnswer = field.required || field.doesNotApply === true || field.doesNotKnow === true;
-    if (!mustAnswer) {
+    if (!mustAnswerField(field)) {
       if (!isBlank(answers[field.id]) && !isValidAnswer(field, answers[field.id])) {
         const message = fieldIssue(field, answers[field.id]);
         if (message) issues.push({ id: field.id, message });

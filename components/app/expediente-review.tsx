@@ -4,13 +4,13 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ExpedienteShell, formatCop } from "@/components/app/expediente-shell";
-import { Disclosure } from "@/components/app/disclosure";
 import { VkIcon, chapterIcon } from "@/components/app/visual-kit";
 import { clientChapters, clientFieldsForChapter, clientProgress } from "@/lib/expediente/client-schema";
 import { withViajero } from "@/lib/expediente/viajero";
 import { redirectIfPersonalConsentRequired } from "@/lib/scan/server-consent";
-import { reviewSectionCopy } from "@/lib/expediente/review-summary";
+import { missingDataCopy, reviewSectionCopy } from "@/lib/expediente/review-summary";
 import { fieldIssue, isValidAnswer } from "@/lib/visa-engine/answer-validation";
+import { mustAnswerField } from "@/lib/visa-engine/ds160/validate";
 import type { Ds160Answers } from "@/lib/visa-engine/ds160/types";
 import "@/app/(app)/expediente/expediente.css";
 
@@ -44,6 +44,7 @@ export function ExpedienteReview() {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [price, setPrice] = useState(199000);
+  const [openChapter, setOpenChapter] = useState<string | null>(null);
   const viajeroId = travelerId ?? requestedViajero;
 
   useEffect(() => {
@@ -90,8 +91,7 @@ export function ExpedienteReview() {
   const issues = chapters.flatMap((chapter) =>
     clientFieldsForChapter(chapter.id, answers).flatMap((field) => {
       const blank = answers[field.id] === undefined || answers[field.id] === null || answers[field.id] === "";
-      const mustAnswer = field.required || field.doesNotApply === true || field.doesNotKnow === true;
-      if (!mustAnswer && blank) return [];
+      if (!mustAnswerField(field) && blank) return [];
       const message = fieldIssue(field, answers[field.id]);
       if (!message) return [];
       return [{ id: field.id, chapter: field.chapter, labelEs: field.labelEs, kind: blank ? "missing" : "invalid" as const }];
@@ -100,16 +100,17 @@ export function ExpedienteReview() {
   const missingCount = issues.filter((item) => item.kind === "missing").length;
   const invalidCount = issues.filter((item) => item.kind === "invalid").length;
   const openSections = new Set(issues.map((item) => item.chapter)).size;
-  const answeredRequired = Object.values(progress.chapters).reduce((sum, chapterCount) => sum + chapterCount.done, 0);
   const totalRequired = Object.values(progress.chapters).reduce((sum, chapterCount) => sum + chapterCount.total, 0);
-  const overallPercent = Math.round((answeredRequired / Math.max(totalRequired, 1)) * 100);
+  const roundedPercent = Math.round(((totalRequired - issues.length) / Math.max(totalRequired, 1)) * 100);
+  const overallPercent = issues.length > 0 ? Math.min(99, roundedPercent) : roundedPercent;
+  const readyToPay = unlocked && issues.length === 0;
 
   async function validate() {
     if (!travelerId) {
       setMissing(
         chapters.flatMap((chapter) =>
           clientFieldsForChapter(chapter.id, answers)
-            .filter((field) => field.required && !isValidAnswer(field, answers[field.id]))
+            .filter((field) => mustAnswerField(field) && !isValidAnswer(field, answers[field.id]))
             .map((field) => ({ id: field.id, chapter: field.chapter, labelEs: field.labelEs })),
         ),
       );
@@ -170,10 +171,14 @@ export function ExpedienteReview() {
         <div className="ex-app-grid">
           <div>
             {chapters.map((chapter) => {
-              const count = progress.chapters[chapter.id] ?? { done: 0, total: 0 };
+              const total = progress.chapters[chapter.id]?.total ?? 0;
               const chapterIssues = issues.filter((item) => item.chapter === chapter.id);
-              const invalid = chapterIssues.some((item) => item.kind === "invalid");
-              const complete = chapterIssues.length === 0 && count.total > 0 && count.done === count.total;
+              const done = Math.max(0, total - chapterIssues.length);
+              const invalidInChapter = chapterIssues.filter((item) => item.kind === "invalid").length;
+              const invalid = invalidInChapter > 0;
+              const expanded = openChapter === chapter.id;
+              const panelId = `pendientes-${chapter.id}`;
+              const complete = chapterIssues.length === 0 && total > 0;
               const action = invalid ? "Corregir" : complete ? null : "Completar";
               const href = withViajero(
                 chapterIssues[0]
@@ -185,8 +190,8 @@ export function ExpedienteReview() {
                 <section key={chapter.id} className="ex-panel ex-review-card">
                   <div className="ex-review-row">
                     <ReviewRing
-                      percent={Math.round((count.done / Math.max(count.total, 1)) * 100)}
-                      label={`${count.done}/${count.total}`}
+                      percent={Math.round((done / Math.max(total, 1)) * 100)}
+                      label={`${done}/${total}`}
                       small
                     />
                     <div className="ex-review-copy">
@@ -194,10 +199,24 @@ export function ExpedienteReview() {
                         <VkIcon name={chapterIcon(chapter.id)} size={16} />
                         <span>{chapter.labelEs}</span>
                       </h2>
-                      <p className={`ex-review-status ${complete ? "done" : invalid ? "invalid" : "missing"}`}>
-                        <VkIcon name={complete ? "check" : "alert"} size={14} />
-                        {complete ? "Completo" : invalid ? "Formato" : "Falta"}
-                      </p>
+                      {chapterIssues.length > 0 ? (
+                        <button
+                          type="button"
+                          className={`ex-review-status toggle ${invalid ? "invalid" : "missing"}`}
+                          aria-expanded={expanded}
+                          aria-controls={panelId}
+                          onClick={() => setOpenChapter(expanded ? null : chapter.id)}
+                        >
+                          <VkIcon name="alert" size={14} />
+                          {invalid ? `Corrige ${invalidInChapter}` : missingDataCopy(chapterIssues.length)}
+                          <VkIcon name="chevron" size={16} />
+                        </button>
+                      ) : (
+                        <p className={`ex-review-status ${complete ? "done" : "missing"}`}>
+                          <VkIcon name={complete ? "check" : "alert"} size={14} />
+                          {complete ? "Completo" : "Falta"}
+                        </p>
+                      )}
                     </div>
                     {action ? (
                       <Link href={href} className="ex-btn-secondary ex-review-action">
@@ -206,17 +225,15 @@ export function ExpedienteReview() {
                     ) : null}
                   </div>
                   {chapterIssues.length > 0 ? (
-                    <Disclosure summary="Ver pendientes">
-                      <ul className="ex-review-pending">
-                        {chapterIssues.map((item) => (
-                          <li key={item.id}>
-                            <Link href={withViajero(`/expediente/${chapter.id}?pregunta=${encodeURIComponent(item.id)}`, viajeroId)}>
-                              {item.labelEs}
-                            </Link>
-                          </li>
-                        ))}
-                      </ul>
-                    </Disclosure>
+                    <ul id={panelId} className="ex-review-pending" hidden={!expanded}>
+                      {chapterIssues.map((item) => (
+                        <li key={item.id}>
+                          <Link href={withViajero(`/expediente/${chapter.id}?pregunta=${encodeURIComponent(item.id)}`, viajeroId)}>
+                            {item.labelEs}
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
                   ) : null}
                 </section>
               );
@@ -262,16 +279,16 @@ export function ExpedienteReview() {
                   USD 185 aparte
                 </p>
               </div>
-              <button type="button" className="ex-btn-primary" onClick={() => void validate()} disabled={busy}>
-                Validar expediente
-              </button>
-              {unlocked ? <p className="ex-pay-block ok">Listo para pagar.</p> : null}
-              {note ? <p className="ex-pay-text">{note}</p> : null}
-              {unlocked ? (
-                <Link href="/checkout" className="ex-btn-primary" style={{ marginTop: 12 }}>
+              {readyToPay ? (
+                <Link href="/checkout" className="ex-btn-primary">
                   Ir a pagar · {formatCop(price)}
                 </Link>
-              ) : null}
+              ) : (
+                <button type="button" className="ex-btn-primary" onClick={() => void validate()} disabled={busy}>
+                  Validar expediente
+                </button>
+              )}
+              {note ? <p className="ex-pay-text">{note}</p> : null}
             </div>
           </aside>
         </div>

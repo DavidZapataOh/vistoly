@@ -134,4 +134,10 @@ test("agency portal shows onboarding or the zero-PII dashboard", async ({ page }
   await expect(page.getByText("Comisiones acumuladas")).toBeVisible();
   await expect(page.getByText(/Comisión de 20 %: COP 39\.800 sobre el trámite de COP 199\.000/)).toBeVisible();
   await assertBannedCopyAbsent(page);
+  await expect(page.getByRole("cell", { name: "Sin radar" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "Expediente" })).toBeVisible();
+  await expect(page.getByText("Aún no hay comisiones.")).toBeVisible();
+  // The layout viewport grows with overflowing content on phones, so compare with the device width.
+  const deviceWidth = page.viewportSize()!.width;
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(deviceWidth);
 });

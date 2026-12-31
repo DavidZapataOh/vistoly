@@ -11,7 +11,7 @@ import type {
   MissingRequiredField,
 } from "@/lib/visa-engine/ds160/types";
 import { countsTowardProgress } from "@/lib/expediente/place-progress";
-import { isAnswerComplete } from "@/lib/visa-engine/ds160/validate";
+import { isAnswerComplete, mustAnswerField } from "@/lib/visa-engine/ds160/validate";
 
 function isFilled(value: Ds160AnswerValue | undefined): boolean {
   if (value === null || value === undefined) return false;
@@ -101,7 +101,7 @@ export function computeChapterProgress(
   let chaptersDone = 0;
   for (const chapter of schema.chapters) {
     const requiredVisible = schema.fields.filter(
-      (field) => field.chapter === chapter.id && field.required && isFieldVisible(field, answers),
+      (field) => field.chapter === chapter.id && mustAnswerField(field) && isFieldVisible(field, answers),
     );
     const done = requiredVisible.filter((field) => countsTowardProgress(schema, field, answers)).length;
     const total = requiredVisible.length;
@@ -120,7 +120,7 @@ export function getMissingRequiredFields(
   answers: Ds160Answers,
 ): MissingRequiredField[] {
   return schema.fields
-    .filter((field) => field.required && isFieldVisible(field, answers) && !isAnswerComplete(field, answers[field.id]))
+    .filter((field) => mustAnswerField(field) && isFieldVisible(field, answers) && !isAnswerComplete(field, answers[field.id]))
     .map((field) => ({
       id: field.id,
       chapter: field.chapter,

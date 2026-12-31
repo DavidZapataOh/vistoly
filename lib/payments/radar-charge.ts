@@ -4,6 +4,7 @@ import { appendRadarEvent } from "@/lib/ais-radar/events";
 import { readCurrentAppointmentDate, submitPendingReschedule } from "@/lib/ais-radar/engine";
 import { createAisTransport, type AisTransport } from "@/lib/ais-radar/transport";
 import { sendWhatsAppInteractiveButtons } from "@/lib/messaging/whatsapp";
+import { findPendingRadarOrder } from "@/lib/ais-radar/pending-order";
 import { decryptOwnerPhone } from "@/lib/ais-radar/vault";
 import { RADAR_GROUP_COP } from "@/lib/payments/types";
 import {
@@ -49,6 +50,61 @@ function checkoutUrlForExistingLink(orderId: string, reference: string, paymentL
     return url.toString();
   }
   return `https://checkout.bold.co/${paymentLink}`;
+}
+
+async function getOrCreateRadarLink(
+  admin: AdminClient,
+  order: { orderId: string; reference: string; people: number },
+): Promise<{ paymentLink: string; url: string }> {
+  const { data: existing } = await admin
+    .from("orders")
+    .select("id, payment_link, reference")
+    .eq("id", order.orderId)
+    .maybeSingle();
+  const reusedLink = typeof existing?.payment_link === "string" ? existing.payment_link.trim() : "";
+  if (reusedLink) {
+    return {
+      paymentLink: reusedLink,
+      url: checkoutUrlForExistingLink(order.orderId, existing?.reference ?? order.reference, reusedLink),
+    };
+  }
+  const link = await createPaymentLink({
+    amountCop: RADAR_GROUP_COP,
+    reference: order.reference,
+    people: order.people,
+    orderId: order.orderId,
+  });
+  const { error } = await admin
+    .from("orders")
+    .update({ payment_link: link.paymentLink, provider: "bold" })
+    .eq("id", order.orderId);
+  if (error) throw new Error("radar payment link could not be saved");
+  return link;
+}
+
+/** Opens the charge created by a verified reschedule. It never creates a new order. */
+export async function openRadarPayment(
+  admin: AdminClient,
+  userId: string,
+): Promise<{ ok: true; checkoutUrl: string } | { ok: false; status: number; error: string }> {
+  const { data: group } = await admin
+    .from("travel_groups")
+    .select("id, owner_id, radar_paid_at")
+    .eq("owner_id", userId)
+    .order("created_at", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+  if (!group) return { ok: false, status: 404, error: "Grupo no encontrado" };
+  if (group.radar_paid_at) return { ok: false, status: 409, error: "Este grupo ya pagó el radar." };
+  const order = await findPendingRadarOrder(admin, group.id);
+  if (!order) return { ok: false, status: 409, error: "No hay un cobro pendiente del radar." };
+  assertBoldRuntimeConfig();
+  const link = await getOrCreateRadarLink(admin, {
+    orderId: order.id,
+    reference: order.reference,
+    people: order.people_count,
+  });
+  return { ok: true, checkoutUrl: link.url };
 }
 
 async function peopleCountForGroup(admin: AdminClient, groupId: string): Promise<number> {
@@ -166,31 +222,7 @@ export async function verifyAndChargeRadarReschedule(input: {
     throw error;
   }
 
-  const { data: existingOrder } = await input.admin
-    .from("orders")
-    .select("id, payment_link, reference")
-    .eq("id", orderId)
-    .maybeSingle();
-
-  const reusedLink = typeof existingOrder?.payment_link === "string" ? existingOrder.payment_link.trim() : "";
-  const link = reusedLink
-    ? {
-        paymentLink: reusedLink,
-        url: checkoutUrlForExistingLink(orderId, existingOrder?.reference ?? reference, reusedLink),
-      }
-    : await createPaymentLink({
-        amountCop: RADAR_GROUP_COP,
-        reference,
-        people,
-        orderId,
-      });
-
-  if (!reusedLink) {
-    await input.admin
-      .from("orders")
-      .update({ payment_link: link.paymentLink, provider: "bold" })
-      .eq("id", orderId);
-  }
+  const link = await getOrCreateRadarLink(input.admin, { orderId, reference, people });
 
   await input.admin
     .from("radar_subscriptions")

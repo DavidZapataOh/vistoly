@@ -125,6 +125,9 @@ export function PracticaApp() {
     setRevealed(false);
   }
 
+  // The filled button is always the next useful step: review or reveal first, then advance.
+  const advanceClass = (mode === "typed" ? evaluation : revealed) ? "ex-btn-primary" : "ex-btn-back";
+
   const empty = !payload?.ready || cards.length === 0;
 
   const summary = useMemo(() => {
@@ -205,7 +208,12 @@ export function PracticaApp() {
                   onChange={(event) => setAnswer(event.target.value)}
                 />
                 <div className="pr-nav">
-                  <button type="button" className="ex-btn-primary" disabled={busy} onClick={() => void evaluate()}>
+                  <button
+                    type="button"
+                    className={evaluation ? "ex-btn-back" : "ex-btn-primary"}
+                    disabled={busy}
+                    onClick={() => void evaluate()}
+                  >
                     Revisar respuesta
                   </button>
                 </div>
@@ -240,11 +248,11 @@ export function PracticaApp() {
                 Anterior
               </button>
               {index < cards.length - 1 ? (
-                <button type="button" className="ex-btn-primary" onClick={() => go(index + 1)}>
+                <button type="button" className={advanceClass} onClick={() => go(index + 1)}>
                   Siguiente
                 </button>
               ) : (
-                <button type="button" className="ex-btn-primary" disabled={busy} onClick={() => void finish()}>
+                <button type="button" className={advanceClass} disabled={busy} onClick={() => void finish()}>
                   Terminar práctica
                 </button>
               )}

@@ -2,8 +2,10 @@ import { randomBytes } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { asAdminClient, createMemoryAdmin } from "../helpers/memory-admin";
 import { encryptRadarSecret, ownerDek } from "@/lib/ais-radar/vault";
+import { loadRadarState } from "@/lib/ais-radar/service";
+import { supersedePendingPaymentLinks } from "@/lib/payments/supersede-link";
 import { MockAisTransport } from "@/lib/ais-radar/transport";
-import { verifyAndChargeRadarReschedule } from "@/lib/payments/radar-charge";
+import { openRadarPayment, verifyAndChargeRadarReschedule } from "@/lib/payments/radar-charge";
 
 vi.mock("server-only", () => ({}));
 
@@ -156,6 +158,50 @@ describe("verified one-time radar charge", () => {
     expect(result.status).toBe("charge_created");
     if (result.status !== "charge_created") throw new Error("expected charge");
     expect(result.paymentLink).toBe("LNK_SANDBOX_EXISTING");
+    expect(memory.tables.orders.filter((row) => row.kind === "radar")).toHaveLength(1);
+  });
+
+  it("shows the earlier date and lets the owner open the pending charge from the radar", async () => {
+    const admin = asAdminClient(memory) as never;
+    expect(await openRadarPayment(admin, USER)).toMatchObject({ ok: false, status: 409 });
+
+    const charge = await verifyAndChargeRadarReschedule({ admin, subscriptionId: SUB, transport: transport() });
+    if (charge.status !== "charge_created") throw new Error("expected charge");
+
+    const state = await loadRadarState(admin, USER);
+    expect(state.previousAppointmentDate).toBe("2026-08-20");
+    expect(state.subscription?.currentAppointmentDate).toBe("2026-05-10");
+    expect(state.pendingPayment).toEqual({ amountCop: 100000 });
+
+    expect(await openRadarPayment(admin, USER)).toEqual({ ok: true, checkoutUrl: charge.checkoutUrl });
+    expect(memory.tables.orders.filter((row) => row.kind === "radar")).toHaveLength(1);
+
+    memory.tables.travel_groups[0]!.radar_paid_at = new Date().toISOString();
+    expect((await loadRadarState(admin, USER)).pendingPayment).toBeNull();
+    expect(await openRadarPayment(admin, USER)).toMatchObject({ ok: false, status: 409 });
+  });
+
+  it("does not open another owner's radar charge", async () => {
+    const admin = asAdminClient(memory) as never;
+    await verifyAndChargeRadarReschedule({ admin, subscriptionId: SUB, transport: transport() });
+    expect(await openRadarPayment(admin, "99999999-9999-9999-9999-999999999999")).toMatchObject({
+      ok: false,
+      status: 404,
+    });
+  });
+
+  it("keeps the flat radar link when the group size changes, and restores a lost one on the same order", async () => {
+    const admin = asAdminClient(memory) as never;
+    await verifyAndChargeRadarReschedule({ admin, subscriptionId: SUB, transport: transport() });
+    const order = () => memory.tables.orders.find((row) => row.kind === "radar")!;
+    const link = order().payment_link;
+    expect(link).toBeTruthy();
+    await supersedePendingPaymentLinks(admin, GROUP);
+    expect(order().payment_link).toBe(link);
+
+    order().payment_link = null;
+    expect(await openRadarPayment(admin, USER)).toMatchObject({ ok: true });
+    expect(order().payment_link).toBeTruthy();
     expect(memory.tables.orders.filter((row) => row.kind === "radar")).toHaveLength(1);
   });
 

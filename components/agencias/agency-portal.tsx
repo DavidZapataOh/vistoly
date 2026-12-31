@@ -47,7 +47,34 @@ type Portal = {
   }>;
 };
 
-const STAGES = ["", "escaner", "expediente", "ds160_listo", "pagado", "firmado", "entrevista"];
+const STAGE_LABELS: Record<string, string> = {
+  escaner: "Diagnóstico",
+  expediente: "Expediente",
+  ds160_listo: "DS-160 listo",
+  pagado: "Pagado",
+  firmado: "Firmado",
+  entrevista: "Entrevista",
+  segundo_intento: "Segundo intento",
+  aprobada: "Aprobada",
+};
+
+const RADAR_LABELS: Record<string, string> = {
+  none: "Sin radar",
+  active: "Vigilando",
+  paused: "En pausa",
+  cooldown: "En pausa",
+  awaiting_confirmation: "Cupo por confirmar",
+  rescheduled: "Cita reprogramada",
+  revoked: "Revocado",
+  error: "Detenido",
+};
+
+const COMMISSION_LABELS: Record<string, string> = {
+  pending: "Pendiente",
+  approved: "Aprobada",
+  paid: "Pagada",
+  void: "Anulada",
+};
 
 function formatCop(amount: number): string {
   return `COP ${amount.toLocaleString("es-CO").replace(/,/g, ".")}`;
@@ -245,60 +272,83 @@ export function AgencyPortal() {
           <label>
             Etapa
             <select value={stage} onChange={(event) => setStage(event.target.value)}>
-              {STAGES.map((value) => (
-                <option key={value || "all"} value={value}>
-                  {value || "Todas"}
+              <option value="">Todas</option>
+              {Object.entries(STAGE_LABELS).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
                 </option>
               ))}
             </select>
           </label>
         </div>
-        <table>
-          <thead>
-            <tr>
-              <th>Código</th>
-              <th>Personas</th>
-              <th>Etapa</th>
-              <th>Avance</th>
-              <th>DS-160</th>
-              <th>Radar</th>
+        <table role="table">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th role="columnheader">Código</th>
+              <th role="columnheader">Personas</th>
+              <th role="columnheader">Etapa</th>
+              <th role="columnheader">Avance</th>
+              <th role="columnheader">DS-160</th>
+              <th role="columnheader">Radar</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             {filtered.map((row) => (
-              <tr key={row.clientCode}>
-                <td className="ag-mono">{row.clientCode}</td>
-                <td>{row.peopleCount}</td>
-                <td>{row.stage}</td>
-                <td>{row.completionPercent}%</td>
-                <td>{row.ds160Paid ? "Pagado" : "Pendiente"}</td>
-                <td>{row.radarStatus}</td>
+              <tr role="row" key={row.clientCode}>
+                <td role="cell" data-label="Código" className="ag-mono">
+                  {row.clientCode}
+                </td>
+                <td role="cell" data-label="Personas">
+                  {row.peopleCount}
+                </td>
+                <td role="cell" data-label="Etapa">
+                  {STAGE_LABELS[row.stage] ?? row.stage}
+                </td>
+                <td role="cell" data-label="Avance">
+                  {row.completionPercent}%
+                </td>
+                <td role="cell" data-label="DS-160">
+                  {row.ds160Paid ? "Pagado" : "Pendiente"}
+                </td>
+                <td role="cell" data-label="Radar">
+                  {RADAR_LABELS[row.radarStatus] ?? row.radarStatus}
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
+        {filtered.length === 0 ? (
+          <p className="ag-empty">{stage ? "Nadie está en esta etapa." : "Comparte tu enlace para ver aquí el avance."}</p>
+        ) : null}
       </section>
 
       <section className="ag-card">
         <h2>Comisiones</h2>
-        <table>
-          <thead>
-            <tr>
-              <th>Pedido</th>
-              <th>Comisión</th>
-              <th>Estado</th>
+        <table role="table">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th role="columnheader">Pedido</th>
+              <th role="columnheader">Comisión</th>
+              <th role="columnheader">Estado</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             {(portal.commissions ?? []).map((row) => (
-              <tr key={row.id}>
-                <td>{formatCop(row.orderAmountCop)}</td>
-                <td>{formatCop(row.commissionCop)}</td>
-                <td>{row.status}</td>
+              <tr role="row" key={row.id}>
+                <td role="cell" data-label="Pedido">
+                  {formatCop(row.orderAmountCop)}
+                </td>
+                <td role="cell" data-label="Comisión">
+                  {formatCop(row.commissionCop)}
+                </td>
+                <td role="cell" data-label="Estado">
+                  {COMMISSION_LABELS[row.status] ?? row.status}
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
+        {(portal.commissions ?? []).length === 0 ? <p className="ag-empty">Aún no hay comisiones.</p> : null}
       </section>
     </main>
   );

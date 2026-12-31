@@ -287,16 +287,14 @@ export function StateBlock({
 export function PassportExample({ kind }: { kind: "ok" | "crop" | "glare" | "blur" }) {
   const label = kind === "ok" ? "Bien" : kind === "crop" ? "Recortado" : kind === "glare" ? "Reflejo" : "Borroso";
   return (
-    <figure className={`vk-passport ${kind}`}>
-      <svg viewBox="0 0 88 58" aria-hidden="true">
+    <figure className={`vk-passport is-${kind}`}>
+      <svg viewBox={kind === "crop" ? "22 0 88 58" : "0 0 88 58"} aria-hidden="true">
         <rect x="2" y="2" width="84" height="54" rx="4" fill="#F6F8F7" stroke="#0B5351" strokeWidth="1.6" />
         <rect x="8" y="8" width="22" height="28" rx="2" fill="#E1ECEB" stroke="#0B5351" strokeWidth="1.2" />
         <circle cx="19" cy="18" r="5" fill="none" stroke="#0B5351" strokeWidth="1.2" />
         <path d="M34 12h40M34 20h32M34 28h36" stroke="#0B5351" strokeWidth="1.4" />
         <path d="M8 44h72M8 50h72" stroke="#0B5351" strokeWidth="1.6" />
         {kind === "glare" ? <path d="M48 6 70 52" stroke="#FFB23F" strokeWidth="6" opacity="0.85" /> : null}
-        {kind === "crop" ? <rect x="2" y="2" width="28" height="54" fill="#F6F8F7" opacity="0.92" /> : null}
-        {kind === "blur" ? <rect x="2" y="2" width="84" height="54" rx="4" fill="#0B5351" opacity="0.18" /> : null}
       </svg>
       <figcaption>
         <VkIcon name={kind === "ok" ? "check" : "alert"} size={14} />

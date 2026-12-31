@@ -3,6 +3,7 @@ import type { Database } from "@/lib/db/types";
 import { hashPhone, normalizePhoneE164 } from "@/lib/messaging/whatsapp";
 import { hashIp } from "@/lib/vault/consent";
 import { appendRadarEvent } from "./events";
+import { findPendingRadarOrder } from "./pending-order";
 import { hasActiveRadarMandate, RADAR_MANDATE_VERSION } from "./mandate";
 import {
   BOGOTA_ASC_FACILITY_ID,
@@ -108,6 +109,8 @@ export async function loadRadarState(admin: AdminClient, userId: string) {
       radarPaidAt: null,
       subscription: null,
       events: [] as RadarTimelineEvent[],
+      previousAppointmentDate: null as string | null,
+      pendingPayment: null as { amountCop: number } | null,
       mandateActive: false,
       hasWhatsAppPhone: false,
     };
@@ -136,6 +139,10 @@ export async function loadRadarState(admin: AdminClient, userId: string) {
     }
   }
 
+  // A verified reschedule overwrites current_appointment_date, so the earlier date only survives in its event.
+  const previousDate = events.findLast((event) => event.eventType === "reschedule_verified")?.payload.previous_date;
+  const pendingOrder = group.radar_paid_at ? null : await findPendingRadarOrder(admin, group.id);
+
   const { data: profile } = await admin.from("profiles").select("phone_hash").eq("id", userId).maybeSingle();
 
   return {
@@ -143,6 +150,8 @@ export async function loadRadarState(admin: AdminClient, userId: string) {
     radarPaidAt: group.radar_paid_at,
     subscription: sub ? toSafeSubscription(sub as unknown as SafeRow) : null,
     events,
+    previousAppointmentDate: typeof previousDate === "string" ? previousDate : null,
+    pendingPayment: pendingOrder ? { amountCop: pendingOrder.amount_cop } : null,
     mandateActive: await hasActiveRadarMandate(admin, userId),
     hasWhatsAppPhone: Boolean(profile?.phone_hash),
   };

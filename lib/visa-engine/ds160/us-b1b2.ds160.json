@@ -102,7 +102,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "sex",
       "chapter": "pasaporte-personal",
@@ -130,7 +130,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "maritalStatus",
       "chapter": "pasaporte-personal",
@@ -169,7 +169,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "birthDate",
       "chapter": "pasaporte-personal",
@@ -183,7 +183,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "birthCountry",
       "chapter": "pasaporte-personal",
@@ -196,7 +196,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "birthCity",
       "chapter": "pasaporte-personal",
@@ -223,7 +223,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "nationality",
       "chapter": "pasaporte-personal",
@@ -251,7 +251,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "hasOtherNationality",
       "chapter": "pasaporte-personal",
@@ -274,7 +274,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "otherNationality",
       "chapter": "pasaporte-personal",
@@ -291,7 +291,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "passportNumber",
       "chapter": "pasaporte-personal",
@@ -306,7 +306,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "passportIssueDate",
       "chapter": "pasaporte-personal",
@@ -319,7 +319,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "passportExpiryDate",
       "chapter": "pasaporte-personal",
@@ -333,7 +333,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "passportIssueCountry",
       "chapter": "pasaporte-personal",
@@ -346,7 +346,7 @@
     },
     {
       "required": false,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "passportIssueCity",
       "chapter": "pasaporte-personal",
@@ -360,7 +360,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "homeCountry",
       "chapter": "direccion-contacto",
@@ -373,7 +373,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "homeStreet",
       "chapter": "direccion-contacto",
@@ -386,7 +386,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "homeCity",
       "chapter": "direccion-contacto",
@@ -399,7 +399,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "homeState",
       "chapter": "direccion-contacto",
@@ -413,7 +413,7 @@
     },
     {
       "required": false,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "homePostal",
       "chapter": "direccion-contacto",
@@ -427,7 +427,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "mailingSame",
       "chapter": "direccion-contacto",
@@ -450,7 +450,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "primaryPhone",
       "chapter": "direccion-contacto",
@@ -463,7 +463,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "email",
       "chapter": "direccion-contacto",
@@ -476,7 +476,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El motivo define si el viaje encaja en B-1, B-2 o B-1/B-2 y qué preguntas hará el cónsul.",
       "id": "tripPurpose",
       "chapter": "plan-viaje",
@@ -512,7 +512,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "arrivalDate",
       "chapter": "plan-viaje",
@@ -525,7 +525,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "stayLengthDays",
       "chapter": "plan-viaje",
@@ -539,7 +539,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "tripEndDate",
       "chapter": "plan-viaje",
@@ -565,7 +565,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "usCity",
       "chapter": "plan-viaje",
@@ -578,7 +578,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "usState",
       "chapter": "plan-viaje",
@@ -591,7 +591,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul revisa que quien paga tenga cómo hacerlo y que el viaje sea coherente con tus ingresos.",
       "id": "payer",
       "chapter": "plan-viaje",
@@ -627,7 +627,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "payerName",
       "chapter": "plan-viaje",
@@ -649,7 +649,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El FAM pide planes específicos y realistas para todo el periodo de la visita.",
       "id": "specificPlans",
       "chapter": "plan-viaje",
@@ -672,7 +672,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "travelingWithOthers",
       "chapter": "acompanantes",
@@ -696,7 +696,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "companionName",
       "chapter": "acompanantes",
@@ -713,7 +713,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "companionRelationship",
       "chapter": "acompanantes",
@@ -756,7 +756,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "groupTravel",
       "chapter": "acompanantes",
@@ -779,7 +779,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "beenToUs",
       "chapter": "viajes-anteriores",
@@ -802,7 +802,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "lastArrivalDate",
       "chapter": "viajes-anteriores",
@@ -819,7 +819,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "lastStayDays",
       "chapter": "viajes-anteriores",
@@ -836,7 +836,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "hadUsVisa",
       "chapter": "viajes-anteriores",
@@ -860,7 +860,7 @@
     },
     {
       "required": false,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "visaNumber",
       "chapter": "viajes-anteriores",
@@ -878,7 +878,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "visaIssueDate",
       "chapter": "viajes-anteriores",
@@ -895,7 +895,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "Una negativa previa no cierra la puerta; el cónsul revisa qué cambió y si el DS-160 coincide.",
       "id": "visaRefused",
       "chapter": "viajes-anteriores",
@@ -919,7 +919,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "visaRefusedExplain",
       "chapter": "viajes-anteriores",
@@ -936,7 +936,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "usContactName",
       "chapter": "contacto-eeuu",
@@ -949,7 +949,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "usContactRelationship",
       "chapter": "contacto-eeuu",
@@ -984,7 +984,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "usContactStreet",
       "chapter": "contacto-eeuu",
@@ -997,7 +997,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "usContactCity",
       "chapter": "contacto-eeuu",
@@ -1010,7 +1010,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "usContactState",
       "chapter": "contacto-eeuu",
@@ -1023,7 +1023,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "usContactPhone",
       "chapter": "contacto-eeuu",
@@ -1036,7 +1036,7 @@
     },
     {
       "required": false,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "usContactEmail",
       "chapter": "contacto-eeuu",
@@ -1050,7 +1050,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "fatherSurnames",
       "chapter": "familia",
@@ -1063,7 +1063,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "fatherGivenNames",
       "chapter": "familia",
@@ -1076,7 +1076,7 @@
     },
     {
       "required": false,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "fatherBirthDate",
       "chapter": "familia",
@@ -1090,7 +1090,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "fatherInUs",
       "chapter": "familia",
@@ -1113,7 +1113,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "motherSurnames",
       "chapter": "familia",
@@ -1126,7 +1126,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "motherGivenNames",
       "chapter": "familia",
@@ -1139,7 +1139,7 @@
     },
     {
       "required": false,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "motherBirthDate",
       "chapter": "familia",
@@ -1153,7 +1153,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "motherInUs",
       "chapter": "familia",
@@ -1176,7 +1176,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "spouseSurnames",
       "chapter": "familia",
@@ -1196,7 +1196,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "spouseGivenNames",
       "chapter": "familia",
@@ -1216,7 +1216,7 @@
     },
     {
       "required": false,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "spouseBirthDate",
       "chapter": "familia",
@@ -1237,7 +1237,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "spouseNationality",
       "chapter": "familia",
@@ -1257,7 +1257,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "immediateRelativesInUs",
       "chapter": "familia",
@@ -1280,7 +1280,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "relativeName",
       "chapter": "familia",
@@ -1297,7 +1297,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "relativeStatus",
       "chapter": "familia",
@@ -1332,7 +1332,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "occupation",
       "chapter": "trabajo-estudios",
@@ -1364,7 +1364,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "employerName",
       "chapter": "trabajo-estudios",
@@ -1406,7 +1406,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "employerStreet",
       "chapter": "trabajo-estudios",
@@ -1427,7 +1427,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "employerCity",
       "chapter": "trabajo-estudios",
@@ -1470,7 +1470,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "employerPhone",
       "chapter": "trabajo-estudios",
@@ -1491,7 +1491,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "jobTitle",
       "chapter": "trabajo-estudios",
@@ -1512,7 +1512,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "jobStartDate",
       "chapter": "trabajo-estudios",
@@ -1533,7 +1533,7 @@
     },
     {
       "required": false,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "jobEndDate",
       "chapter": "trabajo-estudios",
@@ -1555,7 +1555,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "monthlyIncome",
       "chapter": "trabajo-estudios",
@@ -1568,7 +1568,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "jobDuties",
       "chapter": "trabajo-estudios",
@@ -1581,7 +1581,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "previouslyEmployed",
       "chapter": "trabajo-estudios",
@@ -1604,7 +1604,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "previousEmployer",
       "chapter": "trabajo-estudios",
@@ -1621,7 +1621,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "attendedSchool",
       "chapter": "trabajo-estudios",
@@ -1644,7 +1644,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "schoolName",
       "chapter": "trabajo-estudios",
@@ -1661,7 +1661,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "communicableDisease",
       "chapter": "antecedentes",
@@ -1684,7 +1684,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "mentalDisorder",
       "chapter": "antecedentes",
@@ -1707,7 +1707,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "drugAbuse",
       "chapter": "antecedentes",
@@ -1730,7 +1730,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "arrested",
       "chapter": "antecedentes",
@@ -1753,7 +1753,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "controlledSubstances",
       "chapter": "antecedentes",
@@ -1776,7 +1776,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "visaFraud",
       "chapter": "antecedentes",
@@ -1799,7 +1799,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "removedFromUs",
       "chapter": "antecedentes",
@@ -1845,7 +1845,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "photoRecent",
       "chapter": "foto",
@@ -1858,7 +1858,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "photoWhiteBackground",
       "chapter": "foto",
@@ -1871,7 +1871,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "photoFaceVisible",
       "chapter": "foto",
@@ -1884,7 +1884,7 @@
     },
     {
       "required": true,
-      "helpEs": "Responde con el dato real que pondrás en el DS-160.",
+      "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "photoNoGlasses",
       "chapter": "foto",

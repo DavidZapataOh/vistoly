@@ -86,10 +86,15 @@ export function isAnswerValid(field: Ds160Field, value: Ds160AnswerValue | undef
   return text.length > 0;
 }
 
+/**
+ * CEAC accepts "Does Not Apply" or "Do Not Know" on some optional fields, but it never accepts them blank.
+ * The wizard, progress, checkout gate, and signing gate all share this rule.
+ */
+export function mustAnswerField(field: Ds160Field): boolean {
+  return field.required || field.doesNotApply === true || field.doesNotKnow === true;
+}
+
 export function isAnswerComplete(field: Ds160Field, value: Ds160AnswerValue | undefined): boolean {
-  if (!field.required) {
-    if (isBlank(value) && !isDoesNotApplyValue(value) && !isDoNotKnowValue(value)) return true;
-    return isAnswerValid(field, value);
-  }
+  if (!mustAnswerField(field) && isBlank(value)) return true;
   return isAnswerValid(field, value);
 }

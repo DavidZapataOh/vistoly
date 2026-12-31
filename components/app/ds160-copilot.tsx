@@ -356,17 +356,23 @@ export function Ds160Copilot() {
                 {currentPage.fields.map((field) => (
                   <div key={field.id} className="ds-field">
                     <p className="ds-label">{field.ceacLabelEn}</p>
-                    <p className="ds-helper">{field.helperEs}</p>
+                    {field.helperEs ? <p className="ds-helper">{field.helperEs}</p> : null}
                     <div className="ds-value-row">
-                      <span className="ds-value">{field.valueEn || "—"}</span>
-                      <button
-                        type="button"
-                        className="ds-copy"
-                        data-copied={copiedId === field.id}
-                        onClick={() => void copyValue(field.id, field.valueEn)}
-                      >
-                        {copiedId === field.id ? "Copiado" : "Copiar"}
-                      </button>
+                      {field.valueEn ? (
+                        <>
+                          <span className="ds-value">{field.valueEn}</span>
+                          <button
+                            type="button"
+                            className="ds-copy"
+                            data-copied={copiedId === field.id}
+                            onClick={() => void copyValue(field.id, field.valueEn)}
+                          >
+                            {copiedId === field.id ? "Copiado" : "Copiar"}
+                          </button>
+                        </>
+                      ) : (
+                        <span className="ds-value-empty">Sin respuesta en tu expediente</span>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -382,7 +388,7 @@ export function Ds160Copilot() {
             </section>
 
             <div className="ds-actions">
-              <button type="button" className="ex-btn-primary" onClick={() => void downloadPdf()} disabled={busy}>
+              <button type="button" className="ex-btn-back" onClick={() => void downloadPdf()} disabled={busy}>
                 Descargar PDF de verificación
               </button>
               <button

@@ -31,7 +31,13 @@ export function ExpedienteShell({
             {autosave ? (
               <span className={`ex-autosave${autosave === "saving" ? " saving" : ""}`}>
                 <span className="dot" />
-                {autosave === "saving" ? "Guardando…" : "Guardado automático"}
+                {autosave === "saving" ? (
+                  "Guardando…"
+                ) : (
+                  <span>
+                    Guardado<span className="ex-autosave-detail"> automático</span>
+                  </span>
+                )}
               </span>
             ) : null}
             {onExit ? (
