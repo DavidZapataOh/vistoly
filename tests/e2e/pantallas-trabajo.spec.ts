@@ -1,0 +1,84 @@
+import { expect, test } from "@playwright/test";
+import { openDossier } from "../helpers/open-dossier";
+
+const HOME = { homeCountry: "COL", homeStreet: "Calle 1", homeCity: "Cali", homeState: "Valle del Cauca", primaryPhone: "3001234567" };
+
+test("someone who works from home answers the whole section", async ({ page }) => {
+  const saved = await openDossier(page, "trabajo-estudios", { ...HOME, workStatus: "freelance", occupation: "freelance" });
+  const next = page.getByRole("button", { name: "Continuar" });
+  await expect(page.getByRole("button", { name: "Trabajo por mi cuenta" })).toHaveAttribute("aria-pressed", "true");
+  await next.click();
+
+  await expect(page.getByRole("heading", { name: "¿En qué trabajas?" })).toBeVisible();
+  await page.getByLabel("Área").selectOption("computer");
+  await page.getByLabel("Tu cargo").fill("Programadora");
+  await page.getByLabel("¿Qué haces en tu trabajo?").fill("Hago páginas web");
+  await page.locator("#jobStartDate").fill("2020-01-01");
+  await next.click();
+  await expect(page.locator("#monthlyIncome-error")).toHaveText("Completa este dato.");
+  await page.locator("#monthlyIncome").fill("4000000");
+  await next.click();
+
+  await expect(page.getByRole("heading", { name: "¿Dónde trabajas?" })).toBeVisible();
+  await page.getByLabel("Nombre de tu negocio").fill("Ana Web");
+  await page.getByRole("checkbox", { name: "Trabajo desde mi casa" }).check();
+  await expect(page.locator("#employerStreet")).toHaveCount(0);
+  await next.click();
+
+  await expect(page.getByRole("heading", { name: "¿Tuviste otro trabajo en los últimos 5 años?" })).toBeVisible();
+  await page.getByRole("button", { name: "No", exact: true }).click();
+  await next.click();
+
+  await expect(page.getByRole("heading", { name: "¿Qué fue lo último que estudiaste?" })).toBeVisible();
+  await page.getByLabel("Colegio, universidad o instituto").fill("SENA");
+  await page.getByLabel("¿Qué estudiaste?").fill("Sistemas");
+  await page.locator("#schoolStart").fill("2018-01-01");
+  await page.locator("#schoolEnd").fill("2017-01-01");
+  await next.click();
+  await expect(page.locator("#schoolEnd-error")).toContainText("después");
+  await page.locator("#schoolEnd").fill("2019-12-01");
+  await next.click();
+
+  await expect(page.getByRole("heading", { name: "¿Dónde queda?" })).toBeVisible();
+  await page.getByLabel("Dirección").fill("Calle 5");
+  await page.getByRole("combobox", { name: "Ciudad" }).fill("bogota");
+  await page.getByRole("option", { name: "Bogotá, D.C." }).click();
+  await next.click();
+
+  await expect(page.getByRole("heading", { name: "Tus viajes y tus idiomas" })).toBeVisible();
+  await next.click();
+  await expect(page.locator("#countriesVisited-error")).toContainText("Agrega un país");
+  await page.getByRole("combobox", { name: /A qué países/ }).fill("espa");
+  await page.getByRole("option", { name: "España" }).click();
+  await expect(page.getByRole("button", { name: "Quitar España" })).toBeVisible();
+  await page.getByRole("combobox", { name: /Qué idiomas/ }).fill("ingl");
+  await page.getByRole("option", { name: "Inglés" }).click();
+  await next.click();
+  await expect(page).toHaveURL(/antecedentes/);
+  expect(saved).toMatchObject({
+    employerStreet: "Calle 1",
+    employerPhone: "3001234567",
+    attendedSchool: "yes",
+    traveledAbroad: "yes",
+    countriesVisited: "ESP",
+    languages: "Español, Inglés",
+  });
+});
+
+test("a pensioner skips the current job", async ({ page }) => {
+  await openDossier(page, "trabajo-estudios", { occupation: "student_other" });
+  await page.getByRole("button", { name: "Recibo pensión" }).click();
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await expect(page.getByRole("heading", { name: "¿Trabajaste en los últimos 5 años?" })).toBeVisible();
+});
+
+test("someone without studies or trips leaves both out", async ({ page }) => {
+  const saved = await openDossier(page, "trabajo-estudios?pregunta=schoolName", { workStatus: "homemaker" });
+  await page.getByRole("checkbox", { name: "No estudié bachillerato" }).check();
+  await expect(page.locator("#schoolName")).toHaveCount(0);
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await page.getByRole("checkbox", { name: "No he salido de Colombia" }).check();
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await expect(page).toHaveURL(/antecedentes/);
+  expect(saved).toMatchObject({ attendedSchool: "no", traveledAbroad: "no", languages: "Español" });
+});

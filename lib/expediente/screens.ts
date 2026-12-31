@@ -376,6 +376,183 @@ export const DOSSIER_SCREENS: DossierScreen[] = [
       otherImmediateRelatives: "¿Hay alguien más? Escribe su nombre, qué es tuyo y qué papeles tiene",
     },
   },
+  {
+    id: "work-status",
+    chapter: "trabajo-estudios",
+    titleEs: "¿A qué te dedicas?",
+    titleAsks: "workStatus",
+    fields: [
+      "workStatus",
+      "unemployedReason",
+    ],
+  },
+  {
+    id: "job",
+    chapter: "trabajo-estudios",
+    titleEs: "¿En qué trabajas?",
+    noteEs: "Si no recuerdas el día exacto, pon el 1 de ese mes.",
+    fields: [
+      "occupationArea",
+      "jobTitle",
+      "jobDuties",
+      "jobStartDate",
+      "monthlyIncome",
+    ],
+    labels: {
+      occupationArea: "Área",
+      jobTitle: "Tu cargo",
+      jobDuties: "¿Qué haces en tu trabajo?",
+      jobStartDate: "¿Desde cuándo?",
+      monthlyIncome: "¿Cuánto ganas al mes, en pesos?",
+    },
+    hints: {
+      jobTitle: "Auxiliar contable",
+      jobDuties: "Cuéntalo en una frase",
+    },
+  },
+  {
+    id: "workplace",
+    chapter: "trabajo-estudios",
+    titleEs: "¿Dónde trabajas?",
+    fields: [
+      "employerName",
+      "workFromHome",
+      "employerCountry",
+      "employerStreet",
+      "employerCity",
+      "employerState",
+      "employerPhone",
+    ],
+    labels: {
+      employerName: "Nombre de la empresa",
+      employerCountry: "País",
+      employerStreet: "Dirección",
+      employerCity: "Ciudad",
+      employerPhone: "Teléfono",
+    },
+    toggles: {
+      workFromHome: { labelEs: "Trabajo desde mi casa", checked: "yes" },
+    },
+  },
+  {
+    id: "previous-job-question",
+    chapter: "trabajo-estudios",
+    titleEs: "¿Tuviste otro trabajo en los últimos 5 años?",
+    titleAsks: "previouslyEmployed",
+    fields: [
+      "previouslyEmployed",
+    ],
+  },
+  {
+    id: "previous-job",
+    chapter: "trabajo-estudios",
+    titleEs: "Tu trabajo anterior",
+    noteEs: "Si no recuerdas el día exacto, pon el 1 de ese mes.",
+    fields: [
+      "previousEmployer",
+      "previousJobTitle",
+      "previousJobDuties",
+      "previousJobStart",
+      "previousJobEnd",
+      "otherPreviousJobs",
+    ],
+    labels: {
+      previousEmployer: "Empresa",
+      previousJobTitle: "Tu cargo",
+      previousJobDuties: "¿Qué hacías?",
+      previousJobStart: "¿Cuándo empezaste?",
+      previousJobEnd: "¿Cuándo terminaste?",
+      otherPreviousJobs: "¿Tuviste otro más? Escribe la empresa, tu cargo y las fechas",
+    },
+    hints: {
+      previousJobDuties: "Cuéntalo en una frase",
+    },
+  },
+  {
+    id: "previous-workplace",
+    chapter: "trabajo-estudios",
+    titleEs: "¿Dónde quedaba ese trabajo?",
+    noteEs: "Si no sabes la dirección o el teléfono, búscalos en Google Maps.",
+    fields: [
+      "previousEmployerCountry",
+      "previousEmployerStreet",
+      "previousEmployerCity",
+      "previousEmployerState",
+      "previousEmployerPhone",
+      "previousSupervisor",
+    ],
+    labels: {
+      previousEmployerCountry: "País",
+      previousEmployerStreet: "Dirección",
+      previousEmployerCity: "Ciudad",
+      previousEmployerPhone: "Teléfono",
+      previousSupervisor: "Nombre y apellidos de tu jefe",
+    },
+  },
+  {
+    id: "school",
+    chapter: "trabajo-estudios",
+    titleEs: "¿Qué fue lo último que estudiaste?",
+    noteEs: "Si no recuerdas el día exacto, pon el 1 de ese mes.",
+    fields: [
+      "schoolName",
+      "schoolCourse",
+      "schoolStart",
+      "schoolEnd",
+      "attendedSchool",
+    ],
+    labels: {
+      schoolName: "Colegio, universidad o instituto",
+      schoolCourse: "¿Qué estudiaste?",
+      schoolStart: "¿Cuándo empezaste?",
+      schoolEnd: "¿Cuándo terminaste?",
+    },
+    hints: {
+      schoolCourse: "Bachillerato, Contaduría...",
+    },
+    toggles: {
+      attendedSchool: { labelEs: "No estudié bachillerato", checked: "no" },
+    },
+  },
+  {
+    id: "school-place",
+    chapter: "trabajo-estudios",
+    titleEs: "¿Dónde queda?",
+    noteEs: "Si no sabes la dirección, búscala en Google Maps.",
+    fields: [
+      "schoolCountry",
+      "schoolStreet",
+      "schoolCity",
+      "schoolState",
+      "otherSchools",
+    ],
+    labels: {
+      schoolCountry: "País",
+      schoolStreet: "Dirección",
+      schoolCity: "Ciudad",
+      otherSchools: "¿Estudiaste en otro lugar desde el bachillerato? Escribe el nombre, la ciudad, qué estudiaste y las fechas",
+    },
+  },
+  {
+    id: "travel-languages",
+    chapter: "trabajo-estudios",
+    titleEs: "Tus viajes y tus idiomas",
+    fields: [
+      "countriesVisited",
+      "traveledAbroad",
+      "languages",
+    ],
+    labels: {
+      countriesVisited: "¿A qué países has viajado en los últimos 5 años?",
+      languages: "¿Qué idiomas hablas?",
+    },
+    defaults: {
+      languages: "Español",
+    },
+    toggles: {
+      traveledAbroad: { labelEs: "No he salido de Colombia", checked: "no" },
+    },
+  },
 ];
 
 export function screensForChapter(chapterId: string): DossierScreen[] {

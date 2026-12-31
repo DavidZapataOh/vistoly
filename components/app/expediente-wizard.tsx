@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { ExpedienteShell } from "@/components/app/expediente-shell";
 import { Disclosure } from "@/components/app/disclosure";
 import { COUNTRY_FIELD_IDS, CountryField } from "@/components/app/country-field";
+import { LIST_FIELD_IDS, ListField } from "@/components/app/list-field";
 import { PLACE_GROUPS, PlaceFields, placeGroupForField, type PlaceGroup } from "@/components/app/place-fields";
 import { VkIcon } from "@/components/app/visual-kit";
 import { clientChapters, clientFieldsForChapter, clientProgress, CLIENT_DS160_SCHEMA } from "@/lib/expediente/client-schema";
@@ -35,6 +36,15 @@ import {
   usHistory,
   withTripAnswers,
 } from "@/lib/expediente/trip";
+import {
+  hiddenWorkFields,
+  isStudent,
+  reversedDates,
+  withWorkAnswers,
+  workHints,
+  workLabels,
+  workTitle,
+} from "@/lib/expediente/work";
 import { countryLabel, loadCountries, type CountryOption } from "@/lib/geo/places";
 import { countsTowardProgress } from "@/lib/expediente/place-progress";
 import { withViajero } from "@/lib/expediente/viajero";
@@ -57,6 +67,7 @@ const MENU_FIELDS = new Set([
   "relativeStatus",
   "fatherStatus",
   "motherStatus",
+  "occupationArea",
 ]);
 const US_STATE_FIELDS = new Set(["usState", "usContactState", "usDriverLicenseState"]);
 
@@ -170,7 +181,7 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
   }
 
   function updatePatch(change: Ds160Answers) {
-    const patch = withTripAnswers(answers, withSocialAnswer(answers, change));
+    const patch = withDerivedAnswers(answers, withSocialAnswer(answers, change));
     const next = { ...answers, ...patch };
     setFormOpen(true);
     // An answer can hide the linked question, so the screen in view stays put.
@@ -195,13 +206,22 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
         issues.push({ id: "tripEndDate", message: "El regreso debe ser después de la ida." });
       }
     }
+    if (issues.length === 0) {
+      for (const id of reversedDates(merged)) {
+        if (stepFields.some((item) => item.id === id)) {
+          issues.push({ id, message: "Esta fecha debe ser después de la fecha en que empezaste." });
+        }
+      }
+    }
     if (issues.length > 0) {
       const nextErrors: Record<string, string> = {};
       for (const issue of issues) {
         nextErrors[issue.id] =
           issue.id === "usesSocialMedia"
             ? "Escribe al menos una red o marca que no usas."
-            : PARENT_NAME_FIELDS.has(issue.id)
+            : issue.id === "countriesVisited"
+              ? "Agrega un país o marca que no has salido de Colombia."
+              : PARENT_NAME_FIELDS.has(issue.id) || (issue.id === "monthlyIncome" && !isStudent(merged))
               ? "Completa este dato."
               : issue.message;
       }
@@ -325,9 +345,8 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
                 <h1 className="ex-title">
                   {current.screen.id === "partner"
                     ? partnerTitle(answers)
-                    : confirming || !current.screen.confirm
-                      ? current.screen.titleEs
-                      : current.screen.formTitleEs}
+                    : (workTitle(current.screen.id, answers) ??
+                      (confirming || !current.screen.confirm ? current.screen.titleEs : current.screen.formTitleEs))}
                 </h1>
                 {current.screen.noteEs ? <p className="ex-screen-note">{current.screen.noteEs}</p> : null}
                 {/* Answers that arrive late would erase what the traveler just typed. */}
@@ -425,7 +444,12 @@ function screenAnswers(screen: DossierScreen, fields: Ds160Field[], answers: Ds1
   if (screen.id === "us-history" && !answers.beenToUs && answers.hadUsVisa === "no") patch.beenToUs = "no";
   const issueDate = screen.id === "passport" ? proposedIssueDate(answers) : null;
   if (issueDate) patch.passportIssueDate = issueDate;
-  return Object.keys(patch).length > 0 ? { ...answers, ...withTripAnswers(answers, patch) } : answers;
+  return Object.keys(patch).length > 0 ? { ...answers, ...withDerivedAnswers(answers, patch) } : answers;
+}
+
+/** Everything that follows from a change in another answer. */
+function withDerivedAnswers(answers: Ds160Answers, change: Ds160Answers): Ds160Answers {
+  return withWorkAnswers(answers, withTripAnswers(answers, change));
 }
 
 function withSocialAnswer(answers: Ds160Answers, change: Ds160Answers): Ds160Answers {
@@ -508,7 +532,9 @@ function ScreenFields({
   onPatch: (patch: Ds160Answers) => void;
   scanHref?: string;
 }) {
-  const hidden = new Set([...hiddenTripFields(screen.id, answers), ...hiddenFamilyFields(screen.id, answers)]);
+  const hidden = new Set([...hiddenTripFields(screen.id, answers), ...hiddenFamilyFields(screen.id, answers), ...hiddenWorkFields(screen.id, answers)]);
+  const labels = { ...screen.labels, ...workLabels(answers) };
+  const hints = { ...screen.hints, ...workHints(answers) };
   const labelled = fields
     .filter((field) => !hidden.has(field.id))
     .map((field) => ({
@@ -518,7 +544,9 @@ function ScreenFields({
           ? answers.stayType === "hotel"
             ? "Nombre del hotel"
             : "Nombre de la persona"
-          : (screen.labels?.[field.id] ?? field.labelEs),
+          : (labels[field.id] ?? field.labelEs),
+      // Only a student may leave the income out.
+      doesNotApply: field.id === "monthlyIncome" ? isStudent(answers) : field.doesNotApply,
       options:
         field.id === "contactSource"
           ? field.options
@@ -541,7 +569,7 @@ function ScreenFields({
       answers={answers}
       errors={errors}
       onPatch={onPatch}
-      hints={screen.hints}
+      hints={hints}
     />
   );
 
@@ -624,7 +652,7 @@ function ScreenFields({
               field={field}
               value={answers[field.id] || screen.defaults?.[field.id] || answers[field.id]}
               error={errors[field.id]}
-              hint={screen.hints?.[field.id]}
+              hint={hints[field.id]}
               onChange={(value) => onPatch({ [field.id]: value })}
             />
             {field.id === "stayLengthDays" && back ? (
@@ -779,6 +807,18 @@ function FieldControl({
     </button>
   ) : null;
 
+  if (LIST_FIELD_IDS.has(field.id)) {
+    return (
+      <ListField
+        id={field.id}
+        label={field.labelEs}
+        value={typeof value === "string" ? value : ""}
+        error={error}
+        onChange={onChange}
+      />
+    );
+  }
+
   if (COUNTRY_FIELD_IDS.has(field.id) && !showingDna) {
     return (
       <CountryField
@@ -841,7 +881,8 @@ function FieldControl({
         <label htmlFor={field.id}>{field.labelEs}</label>
         <textarea
           id={field.id}
-          rows={4}
+          rows={field.id.endsWith("Duties") ? 2 : 4}
+          placeholder={hint}
           value={typeof value === "string" ? value : ""}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? `${field.id}-error` : undefined}

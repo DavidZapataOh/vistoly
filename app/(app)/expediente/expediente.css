@@ -752,6 +752,20 @@
   border-color: var(--ex-petroleo);
   background: var(--ex-petroleo-50);
 }
+.ex-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.ex-chips button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 16px;
+  border: 1.5px solid var(--ex-petroleo);
+  border-radius: 999px;
+  background: var(--ex-petroleo-50);
+  color: var(--ex-tinta);
+  font-size: 16px;
+  font-weight: 600;
+}
 .ex-place { display: flex; flex-direction: column; gap: 16px; }
 .ex-country-row {
   display: flex;

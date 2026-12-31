@@ -16,6 +16,8 @@ const PLACE_GROUPS: PlaceGroupIds[] = [
   { countryId: "spouseBirthCountry", cityId: "spouseBirthCity" },
   { countryId: "formerSpouseBirthCountry", cityId: "formerSpouseBirthCity" },
   { countryId: "employerCountry", streetId: "employerStreet", cityId: "employerCity", stateId: "employerState" },
+  { countryId: "previousEmployerCountry", streetId: "previousEmployerStreet", cityId: "previousEmployerCity", stateId: "previousEmployerState" },
+  { countryId: "schoolCountry", streetId: "schoolStreet", cityId: "schoolCity", stateId: "schoolState" },
 ];
 
 function groupForField(fieldId: string): PlaceGroupIds | undefined {

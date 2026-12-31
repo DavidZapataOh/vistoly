@@ -1,5 +1,8 @@
 import { SOCIAL_FIELD_IDS } from "@/lib/expediente/screens";
-import { formatCeacValue } from "@/lib/ds160/format";
+import { isWorking } from "@/lib/expediente/work";
+import { formatCeacText, formatCeacValue } from "@/lib/ds160/format";
+import countryNamesEn from "@/lib/geo/country-names-en.json";
+import { LANGUAGES } from "@/lib/geo/languages";
 import { US_B1B2_DS160_SCHEMA } from "@/lib/visa-engine/ds160/schema";
 import type { Ds160Answers, Ds160Field, Ds160Schema } from "@/lib/visa-engine/ds160/types";
 import { isDoesNotApplyValue } from "@/lib/visa-engine/ds160/validate";
@@ -71,8 +74,32 @@ const PERSONAL_2_FIELD_IDS = new Set([
 const PREVIOUS_WORK_FIELD_IDS = new Set([
   "previouslyEmployed",
   "previousEmployer",
+  "previousEmployerCountry",
+  "previousEmployerStreet",
+  "previousEmployerCity",
+  "previousEmployerState",
+  "previousEmployerPostal",
+  "previousEmployerPhone",
+  "previousJobTitle",
+  "previousSupervisor",
+  "previousJobStart",
+  "previousJobEnd",
+  "previousJobDuties",
+  "otherPreviousJobs",
   "attendedSchool",
   "schoolName",
+  "schoolCourse",
+  "schoolStart",
+  "schoolEnd",
+  "schoolCountry",
+  "schoolStreet",
+  "schoolCity",
+  "schoolState",
+  "schoolPostal",
+  "otherSchools",
+  "traveledAbroad",
+  "countriesVisited",
+  "languages",
 ]);
 
 const OPTIONAL_FIELD_IDS = new Set([
@@ -81,6 +108,8 @@ const OPTIONAL_FIELD_IDS = new Set([
   "otherCompanions",
   "otherFormerSpouses",
   "otherImmediateRelatives",
+  "otherPreviousJobs",
+  "otherSchools",
 ]);
 
 const SCHEMA_PAGE_TO_CEAC: Record<string, CeacPageId> = {
@@ -158,11 +187,35 @@ export const CEAC_OPTION_EN: Record<string, Record<string, string>> = {
   relativeStatus: RELATIVE_STATUS_EN,
   fatherStatus: RELATIVE_STATUS_EN,
   motherStatus: RELATIVE_STATUS_EN,
-  occupation: {
-    employed: "EMPLOYED",
-    freelance: "SELF-EMPLOYED",
+  // For someone who works, occupationArea gives the value and this row is not shown.
+  workStatus: {
+    employed: "OTHER",
+    freelance: "OTHER",
+    business: "OTHER",
+    student: "STUDENT",
+    retired: "RETIRED",
+    homemaker: "HOMEMAKER",
+    unemployed: "NOT EMPLOYED",
+  },
+  occupationArea: {
     business: "BUSINESS",
-    student_other: "OTHER",
+    agriculture: "AGRICULTURE",
+    artist: "ARTIST/PERFORMER",
+    culinary: "CULINARY/FOOD SERVICES",
+    communications: "COMMUNICATIONS",
+    legal: "LEGAL PROFESSION",
+    education: "EDUCATION",
+    government: "GOVERNMENT",
+    religious: "RELIGIOUS VOCATION",
+    engineering: "ENGINEERING",
+    research: "RESEARCH",
+    military: "MILITARY",
+    medical: "MEDICAL/HEALTH",
+    computer: "COMPUTER SCIENCE",
+    social_science: "SOCIAL SCIENCE",
+    natural_science: "NATURAL SCIENCE",
+    physical_science: "PHYSICAL SCIENCES",
+    other: "OTHER",
   },
 };
 
@@ -186,12 +239,24 @@ function optionEnglish(field: Ds160Field, raw: string): string | null {
   return mapped ?? null;
 }
 
+const COUNTRY_NAMES_EN: Record<string, string> = countryNamesEn;
+/** Country answers are stored as codes; CEAC lists countries by their English name. */
+const COUNTRY_VALUE_FIELD = /(Country|ationality|countriesVisited)$/;
+
 export function ceacValueForField(field: Ds160Field, answers: Ds160Answers): string {
   const saved = answers[field.id];
   const raw = field.assumed !== undefined && (saved === null || saved === undefined || saved === "") ? field.assumed : saved;
   if (field.blankDoesNotApply && (raw === null || raw === undefined || String(raw).trim() === "")) return "DOES NOT APPLY";
   if (raw === null || raw === undefined) return "";
   if (field.verbatim && !isDoesNotApplyValue(raw)) return String(raw).trim();
+  if (typeof raw === "string" && COUNTRY_VALUE_FIELD.test(field.id)) {
+    const names = raw.split(",").map((code) => COUNTRY_NAMES_EN[code.trim()] ?? code.trim());
+    return formatCeacText(names.join(", "));
+  }
+  if (field.id === "languages" && typeof raw === "string") {
+    const names = raw.split(",").map((name) => LANGUAGES.find(([es]) => es === name.trim())?.[1] ?? name.trim());
+    return formatCeacText(names.join(", "));
+  }
   if (field.type === "email" && typeof raw === "string") {
     return raw.trim().toUpperCase();
   }
@@ -248,6 +313,8 @@ export function preparerFieldRows(): CeacFieldRow[] {
 
 /** Rows CEAC does not show for these answers. */
 function isUnusedRow(field: Ds160Field, answers: Ds160Answers): boolean {
+  if (field.id === "workStatus") return isWorking(answers);
+  if (field.id === "jobTitle") return answers.occupationArea !== "other";
   // With tickets CEAC asks for both dates; without them, for the arrival and the length of stay.
   if (field.id === "tripEndDate") return answers.specificPlans === "no";
   if (field.id === "stayLengthDays") return answers.specificPlans === "yes";

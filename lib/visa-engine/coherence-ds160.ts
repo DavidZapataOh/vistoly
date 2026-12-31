@@ -1,3 +1,4 @@
+import { reversedDates } from "@/lib/expediente/work";
 import type { Axis, FlagSeverity } from "@/lib/db/types";
 import type { ScanAnswers } from "@/lib/visa-engine/types";
 import type { Ds160Answers } from "@/lib/visa-engine/ds160/types";
@@ -173,17 +174,16 @@ export function evaluateDs160Coherence(input: {
     );
   }
 
-  const jobStart = parseIso(answers.jobStartDate);
-  const jobEnd = parseIso(answers.jobEndDate);
-  if (jobStart && jobEnd && jobStart.getTime() > jobEnd.getTime()) {
+  for (const id of reversedDates(answers)) {
+    const isJob = id === "previousJobEnd";
     flags.push(
       flag({
-        ruleId: "employment_end_before_start",
+        ruleId: isJob ? "employment_end_before_start" : "school_end_before_start",
         severity: "roja",
         axis: "arraigo",
         citation: null,
-        titleEs: "El empleo termina antes de empezar",
-        detailEs: "La fecha de fin del cargo debe ser igual o posterior a la fecha de inicio.",
+        titleEs: isJob ? "El trabajo anterior termina antes de empezar" : "Los estudios terminan antes de empezar",
+        detailEs: "La fecha en que terminaste debe ser posterior a la fecha en que empezaste.",
         chapter: "trabajo-estudios",
       }),
     );

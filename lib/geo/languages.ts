@@ -1,0 +1,23 @@
+/** Languages offered in the dossier, with the name CEAC expects. Any other one can be typed. */
+export const LANGUAGES: Array<[string, string]> = [
+  ["Español", "SPANISH"],
+  ["Inglés", "ENGLISH"],
+  ["Francés", "FRENCH"],
+  ["Portugués", "PORTUGUESE"],
+  ["Italiano", "ITALIAN"],
+  ["Alemán", "GERMAN"],
+  ["Chino mandarín", "MANDARIN CHINESE"],
+  ["Japonés", "JAPANESE"],
+  ["Coreano", "KOREAN"],
+  ["Ruso", "RUSSIAN"],
+  ["Árabe", "ARABIC"],
+  ["Hebreo", "HEBREW"],
+  ["Neerlandés", "DUTCH"],
+  ["Catalán", "CATALAN"],
+  ["Turco", "TURKISH"],
+  ["Hindi", "HINDI"],
+  ["Lengua de señas colombiana", "COLOMBIAN SIGN LANGUAGE"],
+  ["Wayuunaiki", "WAYUU"],
+  ["Nasa Yuwe", "NASA YUWE"],
+  ["Emberá", "EMBERA"],
+];

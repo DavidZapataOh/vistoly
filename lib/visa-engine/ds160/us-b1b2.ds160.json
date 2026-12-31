@@ -2642,7 +2642,7 @@
       }
     },
     {
-      "required": true,
+      "required": false,
       "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "occupation",
@@ -2669,7 +2669,185 @@
         }
       ],
       "mapsTo": {
+        "ds160": "Not on the DS-160",
+        "ceacPage": "none"
+      },
+      "assumed": ""
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "workStatus",
+      "chapter": "trabajo-estudios",
+      "labelEs": "¿A qué te dedicas?",
+      "type": "select",
+      "prefillFrom": "scanner",
+      "options": [
+        {
+          "value": "employed",
+          "labelEs": "Soy empleado o empleada"
+        },
+        {
+          "value": "freelance",
+          "labelEs": "Trabajo por mi cuenta"
+        },
+        {
+          "value": "business",
+          "labelEs": "Tengo un negocio"
+        },
+        {
+          "value": "student",
+          "labelEs": "Estudio"
+        },
+        {
+          "value": "retired",
+          "labelEs": "Recibo pensión"
+        },
+        {
+          "value": "homemaker",
+          "labelEs": "Me dedico al hogar"
+        },
+        {
+          "value": "unemployed",
+          "labelEs": "No tengo trabajo ahora"
+        }
+      ],
+      "mapsTo": {
         "ds160": "Primary Occupation",
+        "ceacPage": "work-education"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "unemployedReason",
+      "chapter": "trabajo-estudios",
+      "labelEs": "¿Por qué no tienes trabajo ahora?",
+      "type": "text",
+      "showIf": {
+        "field": "workStatus",
+        "equals": "unemployed"
+      },
+      "mapsTo": {
+        "ds160": "Not Employed: Explain",
+        "ceacPage": "work-education"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "occupationArea",
+      "chapter": "trabajo-estudios",
+      "labelEs": "¿En qué trabajas?",
+      "type": "select",
+      "showIf": {
+        "field": "workStatus",
+        "in": [
+          "employed",
+          "freelance",
+          "business"
+        ]
+      },
+      "options": [
+        {
+          "value": "business",
+          "labelEs": "Comercio, ventas u oficina"
+        },
+        {
+          "value": "agriculture",
+          "labelEs": "Campo y agricultura"
+        },
+        {
+          "value": "artist",
+          "labelEs": "Arte, música o espectáculos"
+        },
+        {
+          "value": "culinary",
+          "labelEs": "Cocina y restaurantes"
+        },
+        {
+          "value": "communications",
+          "labelEs": "Comunicaciones y medios"
+        },
+        {
+          "value": "legal",
+          "labelEs": "Derecho"
+        },
+        {
+          "value": "education",
+          "labelEs": "Educación"
+        },
+        {
+          "value": "government",
+          "labelEs": "Gobierno o entidad pública"
+        },
+        {
+          "value": "religious",
+          "labelEs": "Iglesia o vida religiosa"
+        },
+        {
+          "value": "engineering",
+          "labelEs": "Ingeniería"
+        },
+        {
+          "value": "research",
+          "labelEs": "Investigación"
+        },
+        {
+          "value": "military",
+          "labelEs": "Fuerzas militares"
+        },
+        {
+          "value": "medical",
+          "labelEs": "Salud"
+        },
+        {
+          "value": "computer",
+          "labelEs": "Sistemas y tecnología"
+        },
+        {
+          "value": "social_science",
+          "labelEs": "Ciencias sociales"
+        },
+        {
+          "value": "natural_science",
+          "labelEs": "Ciencias naturales"
+        },
+        {
+          "value": "physical_science",
+          "labelEs": "Física, química o matemáticas"
+        },
+        {
+          "value": "other",
+          "labelEs": "Otra cosa"
+        }
+      ],
+      "mapsTo": {
+        "ds160": "Primary Occupation",
+        "ceacPage": "work-education"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "jobTitle",
+      "chapter": "trabajo-estudios",
+      "labelEs": "Cargo",
+      "type": "text",
+      "showIf": {
+        "field": "workStatus",
+        "in": [
+          "employed",
+          "freelance",
+          "business"
+        ]
+      },
+      "mapsTo": {
+        "ds160": "Primary Occupation: Specify Other",
         "ceacPage": "work-education"
       }
     },
@@ -2682,11 +2860,12 @@
       "labelEs": "Empleador o negocio",
       "type": "text",
       "showIf": {
-        "field": "occupation",
+        "field": "workStatus",
         "in": [
           "employed",
           "freelance",
-          "business"
+          "business",
+          "student"
         ]
       },
       "mapsTo": {
@@ -2703,11 +2882,12 @@
       "labelEs": "País del empleador",
       "type": "text",
       "showIf": {
-        "field": "occupation",
+        "field": "workStatus",
         "in": [
           "employed",
           "freelance",
-          "business"
+          "business",
+          "student"
         ]
       },
       "mapsTo": {
@@ -2724,11 +2904,12 @@
       "labelEs": "Dirección del empleador",
       "type": "text",
       "showIf": {
-        "field": "occupation",
+        "field": "workStatus",
         "in": [
           "employed",
           "freelance",
-          "business"
+          "business",
+          "student"
         ]
       },
       "mapsTo": {
@@ -2745,11 +2926,12 @@
       "labelEs": "Ciudad del empleador",
       "type": "text",
       "showIf": {
-        "field": "occupation",
+        "field": "workStatus",
         "in": [
           "employed",
           "freelance",
-          "business"
+          "business",
+          "student"
         ]
       },
       "mapsTo": {
@@ -2766,11 +2948,12 @@
       "labelEs": "Departamento o estado del empleador",
       "type": "text",
       "showIf": {
-        "field": "occupation",
+        "field": "workStatus",
         "in": [
           "employed",
           "freelance",
-          "business"
+          "business",
+          "student"
         ]
       },
       "mapsTo": {
@@ -2778,6 +2961,31 @@
         "ceacPage": "work-education"
       },
       "doesNotApply": true
+    },
+    {
+      "required": false,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "employerPostal",
+      "chapter": "trabajo-estudios",
+      "labelEs": "Código postal",
+      "type": "text",
+      "doesNotApply": true,
+      "blankDoesNotApply": true,
+      "assumed": "DOES_NOT_APPLY",
+      "showIf": {
+        "field": "workStatus",
+        "in": [
+          "employed",
+          "freelance",
+          "business",
+          "student"
+        ]
+      },
+      "mapsTo": {
+        "ds160": "Employer Postal Zone/ZIP Code",
+        "ceacPage": "work-education"
+      }
     },
     {
       "required": true,
@@ -2788,36 +2996,16 @@
       "labelEs": "Teléfono del empleador",
       "type": "tel",
       "showIf": {
-        "field": "occupation",
+        "field": "workStatus",
         "in": [
           "employed",
           "freelance",
-          "business"
+          "business",
+          "student"
         ]
       },
       "mapsTo": {
         "ds160": "Employer Phone",
-        "ceacPage": "work-education"
-      }
-    },
-    {
-      "required": true,
-      "helpEs": "",
-      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
-      "id": "jobTitle",
-      "chapter": "trabajo-estudios",
-      "labelEs": "Cargo",
-      "type": "text",
-      "showIf": {
-        "field": "occupation",
-        "in": [
-          "employed",
-          "freelance",
-          "business"
-        ]
-      },
-      "mapsTo": {
-        "ds160": "Job Title",
         "ceacPage": "work-education"
       }
     },
@@ -2830,39 +3018,18 @@
       "labelEs": "Fecha de inicio en el cargo",
       "type": "date",
       "showIf": {
-        "field": "occupation",
+        "field": "workStatus",
         "in": [
           "employed",
           "freelance",
-          "business"
+          "business",
+          "student"
         ]
       },
       "mapsTo": {
         "ds160": "Start Date",
         "ceacPage": "work-education"
       }
-    },
-    {
-      "required": false,
-      "helpEs": "",
-      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
-      "id": "jobEndDate",
-      "chapter": "trabajo-estudios",
-      "labelEs": "Fecha de fin, si ya no estás ahí",
-      "type": "date",
-      "showIf": {
-        "field": "occupation",
-        "in": [
-          "employed",
-          "freelance",
-          "business"
-        ]
-      },
-      "mapsTo": {
-        "ds160": "End Date",
-        "ceacPage": "work-education"
-      },
-      "doesNotApply": true
     },
     {
       "required": true,
@@ -2875,7 +3042,18 @@
       "mapsTo": {
         "ds160": "Monthly Income",
         "ceacPage": "work-education"
-      }
+      },
+      "showIf": {
+        "field": "workStatus",
+        "in": [
+          "employed",
+          "freelance",
+          "business",
+          "student"
+        ]
+      },
+      "doesNotApply": true,
+      "doesNotApplyEs": "No tengo ingresos"
     },
     {
       "required": true,
@@ -2888,6 +3066,46 @@
       "mapsTo": {
         "ds160": "Briefly Describe Your Duties",
         "ceacPage": "work-education"
+      },
+      "showIf": {
+        "field": "workStatus",
+        "in": [
+          "employed",
+          "freelance",
+          "business",
+          "student"
+        ]
+      }
+    },
+    {
+      "required": false,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "workFromHome",
+      "chapter": "trabajo-estudios",
+      "labelEs": "¿Trabajas desde tu casa?",
+      "type": "yesno",
+      "options": [
+        {
+          "value": "yes",
+          "labelEs": "Sí"
+        },
+        {
+          "value": "no",
+          "labelEs": "No"
+        }
+      ],
+      "showIf": {
+        "field": "workStatus",
+        "in": [
+          "employed",
+          "freelance",
+          "business"
+        ]
+      },
+      "mapsTo": {
+        "ds160": "Not on the DS-160",
+        "ceacPage": "none"
       }
     },
     {
@@ -2926,7 +3144,216 @@
         "equals": "yes"
       },
       "mapsTo": {
-        "ds160": "Previous Employer Name",
+        "ds160": "Employer Name",
+        "ceacPage": "work-education"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "previousEmployerCountry",
+      "chapter": "trabajo-estudios",
+      "labelEs": "País de ese trabajo",
+      "type": "text",
+      "showIf": {
+        "field": "previouslyEmployed",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Previous Employer Country/Region",
+        "ceacPage": "work-education"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "previousEmployerStreet",
+      "chapter": "trabajo-estudios",
+      "labelEs": "Dirección de ese trabajo",
+      "type": "text",
+      "showIf": {
+        "field": "previouslyEmployed",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Previous Employer Street Address",
+        "ceacPage": "work-education"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "previousEmployerCity",
+      "chapter": "trabajo-estudios",
+      "labelEs": "Ciudad de ese trabajo",
+      "type": "text",
+      "showIf": {
+        "field": "previouslyEmployed",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Previous Employer City",
+        "ceacPage": "work-education"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "previousEmployerState",
+      "chapter": "trabajo-estudios",
+      "labelEs": "Departamento o estado de ese trabajo",
+      "type": "text",
+      "showIf": {
+        "field": "previouslyEmployed",
+        "equals": "yes"
+      },
+      "doesNotApply": true,
+      "mapsTo": {
+        "ds160": "Previous Employer State/Province",
+        "ceacPage": "work-education"
+      }
+    },
+    {
+      "required": false,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "previousEmployerPostal",
+      "chapter": "trabajo-estudios",
+      "labelEs": "Código postal",
+      "type": "text",
+      "doesNotApply": true,
+      "blankDoesNotApply": true,
+      "assumed": "DOES_NOT_APPLY",
+      "showIf": {
+        "field": "previouslyEmployed",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Previous Employer Postal Zone/ZIP Code",
+        "ceacPage": "work-education"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "previousEmployerPhone",
+      "chapter": "trabajo-estudios",
+      "labelEs": "Teléfono de ese trabajo",
+      "type": "tel",
+      "showIf": {
+        "field": "previouslyEmployed",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Previous Employer Telephone Number",
+        "ceacPage": "work-education"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "previousJobTitle",
+      "chapter": "trabajo-estudios",
+      "labelEs": "Cargo en ese trabajo",
+      "type": "text",
+      "showIf": {
+        "field": "previouslyEmployed",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Job Title",
+        "ceacPage": "work-education"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "previousSupervisor",
+      "chapter": "trabajo-estudios",
+      "labelEs": "Jefe en ese trabajo",
+      "type": "text",
+      "showIf": {
+        "field": "previouslyEmployed",
+        "equals": "yes"
+      },
+      "doesNotKnow": true,
+      "mapsTo": {
+        "ds160": "Supervisor's Surname and Given Names",
+        "ceacPage": "work-education"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "previousJobStart",
+      "chapter": "trabajo-estudios",
+      "labelEs": "Fecha en que empezaste ese trabajo",
+      "type": "date",
+      "showIf": {
+        "field": "previouslyEmployed",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Employment Date From",
+        "ceacPage": "work-education"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "previousJobEnd",
+      "chapter": "trabajo-estudios",
+      "labelEs": "Fecha en que terminaste ese trabajo",
+      "type": "date",
+      "showIf": {
+        "field": "previouslyEmployed",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Employment Date To",
+        "ceacPage": "work-education"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "previousJobDuties",
+      "chapter": "trabajo-estudios",
+      "labelEs": "Qué hacías en ese trabajo",
+      "type": "textarea",
+      "showIf": {
+        "field": "previouslyEmployed",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Briefly describe your duties",
+        "ceacPage": "work-education"
+      }
+    },
+    {
+      "required": false,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "otherPreviousJobs",
+      "chapter": "trabajo-estudios",
+      "labelEs": "Otros trabajos de los últimos cinco años",
+      "type": "textarea",
+      "showIf": {
+        "field": "previouslyEmployed",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Additional Previous Employers",
         "ceacPage": "work-education"
       }
     },
@@ -2936,7 +3363,7 @@
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "attendedSchool",
       "chapter": "trabajo-estudios",
-      "labelEs": "¿Cursaste educación media o superior?",
+      "labelEs": "¿Estudiaste bachillerato o algo más?",
       "type": "yesno",
       "options": [
         {
@@ -2963,10 +3390,220 @@
       "type": "text",
       "showIf": {
         "field": "attendedSchool",
-        "equals": "yes"
+        "notEquals": "no"
       },
       "mapsTo": {
         "ds160": "Name of Institution",
+        "ceacPage": "work-education"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "schoolCourse",
+      "chapter": "trabajo-estudios",
+      "labelEs": "Qué estudiaste",
+      "type": "text",
+      "showIf": {
+        "field": "attendedSchool",
+        "notEquals": "no"
+      },
+      "mapsTo": {
+        "ds160": "Course of Study",
+        "ceacPage": "work-education"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "schoolStart",
+      "chapter": "trabajo-estudios",
+      "labelEs": "Fecha en que empezaste a estudiar ahí",
+      "type": "date",
+      "showIf": {
+        "field": "attendedSchool",
+        "notEquals": "no"
+      },
+      "mapsTo": {
+        "ds160": "Date of Attendance From",
+        "ceacPage": "work-education"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "schoolEnd",
+      "chapter": "trabajo-estudios",
+      "labelEs": "Fecha en que terminaste de estudiar ahí",
+      "type": "date",
+      "showIf": {
+        "field": "attendedSchool",
+        "notEquals": "no"
+      },
+      "mapsTo": {
+        "ds160": "Date of Attendance To",
+        "ceacPage": "work-education"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "schoolCountry",
+      "chapter": "trabajo-estudios",
+      "labelEs": "País de donde estudiaste",
+      "type": "text",
+      "showIf": {
+        "field": "attendedSchool",
+        "notEquals": "no"
+      },
+      "mapsTo": {
+        "ds160": "Institution Country/Region",
+        "ceacPage": "work-education"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "schoolStreet",
+      "chapter": "trabajo-estudios",
+      "labelEs": "Dirección de donde estudiaste",
+      "type": "text",
+      "showIf": {
+        "field": "attendedSchool",
+        "notEquals": "no"
+      },
+      "mapsTo": {
+        "ds160": "Institution Street Address",
+        "ceacPage": "work-education"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "schoolCity",
+      "chapter": "trabajo-estudios",
+      "labelEs": "Ciudad de donde estudiaste",
+      "type": "text",
+      "showIf": {
+        "field": "attendedSchool",
+        "notEquals": "no"
+      },
+      "mapsTo": {
+        "ds160": "Institution City",
+        "ceacPage": "work-education"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "schoolState",
+      "chapter": "trabajo-estudios",
+      "labelEs": "Departamento o estado de donde estudiaste",
+      "type": "text",
+      "showIf": {
+        "field": "attendedSchool",
+        "notEquals": "no"
+      },
+      "doesNotApply": true,
+      "mapsTo": {
+        "ds160": "Institution State/Province",
+        "ceacPage": "work-education"
+      }
+    },
+    {
+      "required": false,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "schoolPostal",
+      "chapter": "trabajo-estudios",
+      "labelEs": "Código postal",
+      "type": "text",
+      "doesNotApply": true,
+      "blankDoesNotApply": true,
+      "assumed": "DOES_NOT_APPLY",
+      "showIf": {
+        "field": "attendedSchool",
+        "notEquals": "no"
+      },
+      "mapsTo": {
+        "ds160": "Institution Postal Zone/ZIP Code",
+        "ceacPage": "work-education"
+      }
+    },
+    {
+      "required": false,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "otherSchools",
+      "chapter": "trabajo-estudios",
+      "labelEs": "Otros lugares donde estudiaste",
+      "type": "textarea",
+      "showIf": {
+        "field": "attendedSchool",
+        "notEquals": "no"
+      },
+      "mapsTo": {
+        "ds160": "Additional Educational Institutions",
+        "ceacPage": "work-education"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "traveledAbroad",
+      "chapter": "trabajo-estudios",
+      "labelEs": "¿Viajaste a otro país en los últimos cinco años?",
+      "type": "yesno",
+      "options": [
+        {
+          "value": "yes",
+          "labelEs": "Sí"
+        },
+        {
+          "value": "no",
+          "labelEs": "No"
+        }
+      ],
+      "mapsTo": {
+        "ds160": "Have you traveled to any countries/regions within the last five years?",
+        "ceacPage": "work-education"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "countriesVisited",
+      "chapter": "trabajo-estudios",
+      "labelEs": "Países que visitaste en los últimos cinco años",
+      "type": "text",
+      "showIf": {
+        "field": "traveledAbroad",
+        "notEquals": "no"
+      },
+      "mapsTo": {
+        "ds160": "Countries/Regions Visited",
+        "ceacPage": "work-education"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "languages",
+      "chapter": "trabajo-estudios",
+      "labelEs": "Idiomas que hablas",
+      "type": "text",
+      "mapsTo": {
+        "ds160": "Languages You Speak",
         "ceacPage": "work-education"
       }
     },

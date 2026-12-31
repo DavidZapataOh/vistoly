@@ -29,11 +29,13 @@ describe("dossier screens", () => {
       fatherInUs: "yes",
       motherInUs: "yes",
       spouseSameAddress: "no",
+      previouslyEmployed: "yes",
     };
     for (const chapter of new Set(DOSSIER_SCREENS.map((screen) => screen.chapter))) {
       for (const maritalStatus of ["single", "married", "divorced"]) {
         for (const immediateRelativesInUs of ["yes", "no"]) {
-          for (const field of clientFieldsForChapter(chapter, { ...everything, maritalStatus, immediateRelativesInUs })) {
+          const workStatus = immediateRelativesInUs === "yes" ? "employed" : "unemployed";
+          for (const field of clientFieldsForChapter(chapter, { ...everything, maritalStatus, immediateRelativesInUs, workStatus })) {
             expect(screenForField(field.id)?.chapter, field.id).toBe(chapter);
           }
         }

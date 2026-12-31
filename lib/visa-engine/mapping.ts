@@ -69,7 +69,11 @@ export function prefillFromScanner(scannerAnswers: ScanAnswers | null | undefine
   if (scannerAnswers.companion) {
     next.travelingWithOthers = scannerAnswers.companion === "solo" ? "no" : "yes";
   }
-  if (scannerAnswers.occupation) next.occupation = scannerAnswers.occupation;
+  if (scannerAnswers.occupation) {
+    next.occupation = scannerAnswers.occupation;
+    // The diagnosis joins students, pensioners, and others; the dossier asks which one.
+    if (scannerAnswers.occupation !== "student_other") next.workStatus = scannerAnswers.occupation;
+  }
   if (scannerAnswers.funding) next.payer = scannerAnswers.funding;
   if (scannerAnswers.visaHistory === "renewal") next.hadUsVisa = "yes";
   if (scannerAnswers.visaHistory === "first") next.hadUsVisa = "no";

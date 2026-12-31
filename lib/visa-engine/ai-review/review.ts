@@ -57,7 +57,13 @@ const IDENTIFIER_FIELDS = new Set([
   "employerStreet",
   "employerPhone",
   "previousEmployer",
+  "previousEmployerStreet",
+  "previousEmployerPhone",
+  "previousSupervisor",
+  "otherPreviousJobs",
   "schoolName",
+  "schoolStreet",
+  "otherSchools",
   "visaNumber",
 ]);
 

@@ -76,6 +76,22 @@ export const PLACE_GROUPS: PlaceGroup[] = [
     stateId: "employerState",
     titleEs: "Dirección del empleador",
   },
+  {
+    id: "previous-employer",
+    countryId: "previousEmployerCountry",
+    streetId: "previousEmployerStreet",
+    cityId: "previousEmployerCity",
+    stateId: "previousEmployerState",
+    titleEs: "Dirección del trabajo anterior",
+  },
+  {
+    id: "school",
+    countryId: "schoolCountry",
+    streetId: "schoolStreet",
+    cityId: "schoolCity",
+    stateId: "schoolState",
+    titleEs: "Dirección de donde estudiaste",
+  },
 ];
 
 export function placeGroupForField(fieldId: string): PlaceGroup | undefined {

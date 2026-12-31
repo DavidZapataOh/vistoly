@@ -33,7 +33,7 @@ describe("CEAC page mapping", () => {
 
     const nationality = pages[1]?.fields.find((field) => field.id === "nationality");
     expect(nationality?.ceacPageId).toBe("personal-2");
-    expect(nationality?.valueEn).toBe("COL");
+    expect(nationality?.valueEn).toBe("COLOMBIA");
   });
 
   it("always declares the preparer question as YES with Vistoly", () => {
