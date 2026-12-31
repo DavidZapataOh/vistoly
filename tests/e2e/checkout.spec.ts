@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { grantPermanentE2eSession } from "../helpers/e2e-session";
+import { mockSupabaseAuth } from "../helpers/supabase-auth";
 
 test.beforeEach(async ({ page }) => {
   await grantPermanentE2eSession(page);
@@ -100,6 +101,7 @@ test("checkout requires Ley 1581 consent before creating an order", async ({ pag
       body: JSON.stringify({ sandboxReady: false, publicKey: null, integritySignature: "" }),
     });
   });
+  await mockSupabaseAuth(page);
 
   await page.goto("/checkout");
   const payButton = await waitForPayButtonReady(page);

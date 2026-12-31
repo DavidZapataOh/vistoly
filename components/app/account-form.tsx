@@ -6,6 +6,11 @@ import { FormEvent, useMemo, useState } from "react";
 import { GoogleMark } from "@/components/app/google-mark";
 import { PersonalConsentField } from "@/components/app/personal-consent-field";
 import {
+  MAGIC_LINK_SENT_COPY,
+  magicLinkErrorCopy,
+  sendAccountMagicLink,
+} from "@/lib/auth/email-sign-in";
+import {
   GOOGLE_OPEN_FAILED_COPY,
   markDiagnosisRestorePending,
   startGoogleSignIn,
@@ -135,27 +140,23 @@ export function AccountForm({
     try {
       const supabase = createClient();
       const { data: claims } = await supabase.auth.getClaims();
-      const isAnonymous = claims?.claims?.is_anonymous === true;
-
-      if (isAnonymous) {
-        const { error } = await supabase.auth.updateUser(
-          { email: email.trim() },
-          { emailRedirectTo: redirectTo },
-        );
-        if (error) throw error;
-      } else {
-        const { error } = await supabase.auth.signInWithOtp({
-          email: email.trim(),
-          options: { emailRedirectTo: redirectTo, shouldCreateUser: true },
-        });
-        if (error) throw error;
+      markDiagnosisRestorePending(window.sessionStorage);
+      const { error } = await sendAccountMagicLink(supabase, {
+        email: email.trim(),
+        redirectTo,
+        isAnonymous: claims?.claims?.is_anonymous === true,
+      });
+      if (error) {
+        setStatus("error");
+        setMessage(magicLinkErrorCopy(error));
+        return;
       }
 
       setStatus("sent");
-      setMessage("Te enviamos un enlace al correo. Ábrelo en este mismo teléfono para no perder el progreso.");
-    } catch {
+      setMessage(MAGIC_LINK_SENT_COPY);
+    } catch (error) {
       setStatus("error");
-      setMessage("No pudimos enviar el enlace. Revisa el correo e inténtalo de nuevo.");
+      setMessage(magicLinkErrorCopy(error));
     }
   }
 
