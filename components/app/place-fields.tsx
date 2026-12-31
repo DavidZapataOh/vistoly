@@ -82,8 +82,10 @@ export function PlaceFields({
   answers,
   errors,
   onPatch,
+  hints,
 }: {
   group: PlaceGroup;
+  hints?: Record<string, string>;
   fields: Ds160Field[];
   answers: Ds160Answers;
   errors: Record<string, string>;
@@ -186,6 +188,7 @@ export function PlaceFields({
           <input
             id={streetField.id}
             value={street}
+            placeholder={hints?.[streetField.id]}
             aria-invalid={errors[streetField.id] ? true : undefined}
             aria-describedby={errors[streetField.id] ? `${streetField.id}-error` : undefined}
             onChange={(event) => onPatch({ [streetField.id]: event.target.value })}
@@ -243,7 +246,7 @@ export function PlaceFields({
         )
       ) : null}
 
-      {cityField?.doesNotApply ? (
+      {cityField?.doesNotApply && (!colombia || city === DOES_NOT_APPLY) ? (
         <button
           type="button"
           className="ex-dna"
@@ -269,7 +272,7 @@ export function PlaceFields({
         </div>
       ) : null}
 
-      {stateField?.doesNotApply ? (
+      {stateField?.doesNotApply && (!colombia || state === DOES_NOT_APPLY) ? (
         <button
           type="button"
           className="ex-dna"

@@ -9,6 +9,15 @@ import { COUNTRY_FIELD_IDS, CountryField } from "@/components/app/country-field"
 import { PLACE_GROUPS, PlaceFields, placeGroupForField, type PlaceGroup } from "@/components/app/place-fields";
 import { VkIcon } from "@/components/app/visual-kit";
 import { clientChapters, clientFieldsForChapter, clientProgress, CLIENT_DS160_SCHEMA } from "@/lib/expediente/client-schema";
+import {
+  proposedIssueDate,
+  screensForChapter,
+  SOCIAL_FIELD_IDS,
+  socialMediaAnswer,
+  uncheckedToggles,
+  type DossierScreen,
+} from "@/lib/expediente/screens";
+import { countryLabel, loadCountries, type CountryOption } from "@/lib/geo/places";
 import { countsTowardProgress } from "@/lib/expediente/place-progress";
 import { withViajero } from "@/lib/expediente/viajero";
 import { redirectIfPersonalConsentRequired } from "@/lib/scan/server-consent";
@@ -35,19 +44,31 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
   const [autosave, setAutosave] = useState<"idle" | "saving" | "saved" | null>(null);
   const [sessionNote, setSessionNote] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [loaded, setLoaded] = useState(false);
+  // The passport opens as a list to confirm. Once the traveler edits it, it stays a form.
+  const [formOpen, setFormOpen] = useState(Boolean(requestedQuestion));
   const saveChain = useRef(Promise.resolve());
   const saveSeq = useRef(0);
 
   const fields = clientFieldsForChapter(chapter.id, answers);
-  const steps = wizardSteps(fields);
+  const steps = wizardSteps(chapter.id, fields);
   const linkedStep = requestedQuestion
     ? steps.findIndex((item) => item.fields.some((itemField) => itemField.id === requestedQuestion))
     : -1;
   const step = manualStep ?? (linkedStep >= 0 ? linkedStep : 0);
-  const setStep = setManualStep;
+  const setStep = (next: number) => {
+    setManualStep(next);
+    setFormOpen(false);
+  };
   const current = steps[Math.min(step, Math.max(steps.length - 1, 0))];
   const field = current?.kind === "field" ? current.field : undefined;
   const viajeroId = travelerId ?? requestedViajero;
+  const confirming =
+    current?.kind === "screen" &&
+    current.screen.confirm === true &&
+    loaded &&
+    !formOpen &&
+    stepIssues(current.fields, screenAnswers(current.screen, current.fields, answers)).length === 0;
 
   useEffect(() => {
     let cancelled = false;
@@ -63,6 +84,7 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
         if (!response.ok) return;
         const data = (await response.json()) as {
           activeTravelerId: string | null;
+          accountEmail?: string | null;
           active: {
             canReadAnswers: boolean;
             answers: Ds160Answers | null;
@@ -73,9 +95,12 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
         setTravelerId(data.activeTravelerId);
         setCanEdit(data.active?.canReadAnswers !== false);
         setPrefills(data.active?.prefills ?? { mrz: {}, scanner: {} });
-        setAnswers(data.active?.answers ?? {});
+        const saved = data.active?.answers ?? {};
+        setAnswers(data.accountEmail && !saved.email ? { ...saved, email: data.accountEmail } : saved);
       } catch {
         if (!cancelled) setSessionNote("Inicia sesión para guardar tus respuestas. Puedes recorrer las preguntas mientras tanto.");
+      } finally {
+        if (!cancelled) setLoaded(true);
       }
     }
     void load();
@@ -112,8 +137,12 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
     updatePatch({ [id]: value });
   }
 
-  function updatePatch(patch: Ds160Answers) {
+  function updatePatch(change: Ds160Answers) {
+    const patch = withSocialAnswer(answers, change);
     const next = { ...answers, ...patch };
+    setFormOpen(true);
+    // An answer can hide the linked question, so the screen in view stays put.
+    setManualStep(step);
     setAnswers(next);
     setErrors((currentErrors) => {
       const copy = { ...currentErrors };
@@ -127,19 +156,23 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
 
   async function goNext() {
     const stepFields = current?.fields ?? [];
-    const issues = stepIssues(stepFields, answers);
+    const merged = current?.kind === "screen" ? screenAnswers(current.screen, stepFields, answers) : answers;
+    const issues = stepIssues(stepFields, merged);
     if (issues.length > 0) {
       const nextErrors: Record<string, string> = {};
-      for (const issue of issues) nextErrors[issue.id] = issue.message;
+      for (const issue of issues) {
+        nextErrors[issue.id] = issue.id === "usesSocialMedia" ? "Escribe al menos una red o marca que no usas." : issue.message;
+      }
       setErrors(nextErrors);
       const first = document.getElementById(issues[0]!.id);
       first?.scrollIntoView({ block: "center" });
       first?.focus();
       return;
     }
+    if (merged !== answers) setAnswers(merged);
     if (travelerId && canEdit) {
       await saveChain.current;
-      const saved = await persist(answers);
+      const saved = await persist(merged);
       const missingIds = new Set((saved?.missing ?? []).map((item) => item.id));
       const serverIssues = stepFields.filter((item) => item.required && missingIds.has(item.id));
       if (saved && serverIssues.length > 0) {
@@ -237,11 +270,36 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
               {chapter.labelEs} · {Math.min(step + 1, steps.length)}/{steps.length}
             </p>
             <div className="ex-q-progress" aria-hidden="true">
-              {fields.map((item) => (
-                <span key={item.id} className={countsTowardProgress(CLIENT_DS160_SCHEMA, item, answers) ? "on" : ""} />
-              ))}
+              {screensForChapter(chapter.id).length > 0
+                ? steps.map((item) => (
+                    <span key={item.fields[0]?.id} className={stepIssues(item.fields, answers).length === 0 ? "on" : ""} />
+                  ))
+                : fields.map((item) => (
+                    <span key={item.id} className={countsTowardProgress(CLIENT_DS160_SCHEMA, item, answers) ? "on" : ""} />
+                  ))}
             </div>
-            {current?.kind === "place" ? (
+            {current?.kind === "screen" ? (
+              <>
+                <h1 className="ex-title">{confirming || !current.screen.confirm ? current.screen.titleEs : "Datos de tu pasaporte"}</h1>
+                {current.screen.noteEs ? <p className="ex-screen-note">{current.screen.noteEs}</p> : null}
+                {current.screen.confirm && !loaded ? null : confirming ? (
+                  <AnswerList fields={current.fields} answers={screenAnswers(current.screen, current.fields, answers)} />
+                ) : (
+                  <ScreenFields
+                    key={current.screen.id}
+                    screen={current.screen}
+                    fields={current.fields}
+                    answers={answers}
+                    errors={errors}
+                    onPatch={updatePatch}
+                    scanHref={current.screen.confirm && !answers.passportNumber && !requestedViajero ? "/pasaporte" : undefined}
+                  />
+                )}
+                {confirming && proposedIssueDate(answers) ? (
+                  <p className="ex-screen-note after">Calculamos la fecha de expedición. Compárala con tu pasaporte.</p>
+                ) : null}
+              </>
+            ) : current?.kind === "place" ? (
               <>
                 <h1 className="ex-title">{current.group.titleEs}</h1>
                 <PlaceFields
@@ -251,27 +309,6 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
                   errors={errors}
                   onPatch={updatePatch}
                 />
-                {current.group.id === "home" ? (
-                  <div className="ex-mailing">
-                    <label className="ex-check">
-                      <input
-                        type="checkbox"
-                        checked={answers.mailingSame !== "no"}
-                        onChange={(event) => updateValue("mailingSame", event.target.checked ? "yes" : "no")}
-                      />
-                      <span>Esta es también mi dirección de correspondencia</span>
-                    </label>
-                    {answers.mailingSame === "no" ? (
-                      <PlaceFields
-                        group={MAILING_GROUP}
-                        fields={current.fields}
-                        answers={answers}
-                        errors={errors}
-                        onPatch={updatePatch}
-                      />
-                    ) : null}
-                  </div>
-                ) : null}
                 {current.fields[0]?.consulWhyEs ? (
                   <Disclosure summary="¿Por qué pregunta esto un cónsul?">{current.fields[0].consulWhyEs}</Disclosure>
                 ) : null}
@@ -298,11 +335,29 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
             )}
 
             <div className="ex-nav-actions">
-              <button type="button" className="ex-btn-back" onClick={goBack}>
-                Anterior
-              </button>
-              <button type="button" className="ex-btn-primary" onClick={() => void goNext()}>
-                Continuar
+              {confirming ? (
+                <button
+                  type="button"
+                  className="ex-btn-back"
+                  onClick={() => {
+                    if (current?.kind === "screen") setAnswers(screenAnswers(current.screen, current.fields, answers));
+                    setFormOpen(true);
+                  }}
+                >
+                  Corregir
+                </button>
+              ) : (
+                <button type="button" className="ex-btn-back" onClick={goBack}>
+                  Anterior
+                </button>
+              )}
+              <button
+                type="button"
+                className="ex-btn-primary"
+                disabled={current?.kind === "screen" && current.screen.confirm === true && !loaded}
+                onClick={() => void goNext()}
+              >
+                {confirming ? "Está bien" : "Continuar"}
               </button>
             </div>
             <p className="ex-privacy-note">Se guarda cifrado.</p>
@@ -315,22 +370,168 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
 
 const MAILING_GROUP = PLACE_GROUPS.find((group) => group.id === "mailing")!;
 
+/** Answers as they will be saved: unchecked boxes become "no" and the issue date uses the proposal. */
+function screenAnswers(screen: DossierScreen, fields: Ds160Field[], answers: Ds160Answers): Ds160Answers {
+  const patch = uncheckedToggles(screen, fields, answers);
+  const issueDate = screen.confirm ? proposedIssueDate(answers) : null;
+  if (issueDate) patch.passportIssueDate = issueDate;
+  return Object.keys(patch).length > 0 ? { ...answers, ...patch } : answers;
+}
+
+function withSocialAnswer(answers: Ds160Answers, change: Ds160Answers): Ds160Answers {
+  if (change.usesSocialMedia === "no") {
+    return { ...change, ...Object.fromEntries(SOCIAL_FIELD_IDS.map((id) => [id, ""])) };
+  }
+  if (!SOCIAL_FIELD_IDS.some((id) => id in change)) return change;
+  return { ...change, usesSocialMedia: socialMediaAnswer({ ...answers, ...change }) };
+}
+
+const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+
+function AnswerList({ fields, answers }: { fields: Ds160Field[]; answers: Ds160Answers }) {
+  const [countries, setCountries] = useState<CountryOption[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    void loadCountries().then((list) => {
+      if (!cancelled) setCountries(list);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  function display(field: Ds160Field): string {
+    const value = String(answers[field.id] ?? "");
+    const date = field.type === "date" ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(value) : null;
+    if (date) return `${Number(date[3])} ${MONTHS[Number(date[2]) - 1]} ${date[1]}`;
+    if (COUNTRY_FIELD_IDS.has(field.id)) return countryLabel(value, countries);
+    return field.options?.find((option) => option.value === value)?.labelEs ?? value;
+  }
+
+  return (
+    <dl className="ex-answer-list">
+      {fields
+        .filter((field) => String(answers[field.id] ?? "") !== "")
+        .map((field) => (
+          <div key={field.id}>
+            <dt>{field.labelEs.replace(" del pasaporte", "").replace("Fecha de ", "").replace(/^./, (letter) => letter.toUpperCase())}</dt>
+            <dd>{display(field)}</dd>
+          </div>
+        ))}
+    </dl>
+  );
+}
+
+function ScreenFields({
+  screen,
+  fields,
+  answers,
+  errors,
+  onPatch,
+  scanHref,
+}: {
+  screen: DossierScreen;
+  fields: Ds160Field[];
+  answers: Ds160Answers;
+  errors: Record<string, string>;
+  onPatch: (patch: Ds160Answers) => void;
+  scanHref?: string;
+}) {
+  const labelled = fields.map((field) => ({ ...field, labelEs: screen.labels?.[field.id] ?? field.labelEs }));
+  const place = (group: PlaceGroup) => (
+    <PlaceFields
+      key={group.id}
+      group={group}
+      fields={labelled}
+      answers={answers}
+      errors={errors}
+      onPatch={onPatch}
+      hints={screen.hints}
+    />
+  );
+
+  return (
+    <div className="ex-screen">
+      {scanHref ? (
+        <Link href={scanHref} className="ex-scan-link">
+          Escanear mi pasaporte
+        </Link>
+      ) : null}
+      {labelled.map((field) => {
+        const group = placeGroupForField(field.id);
+        if (group) return group.id !== "mailing" && group.countryId === field.id ? place(group) : null;
+        const toggle = screen.toggles?.[field.id];
+        if (toggle) {
+          return (
+            <div key={field.id}>
+              <label className="ex-check">
+                <input
+                  id={field.id}
+                  type="checkbox"
+                  checked={answers[field.id] === toggle.checked}
+                  aria-invalid={errors[field.id] ? true : undefined}
+                  aria-describedby={errors[field.id] ? `${field.id}-error` : undefined}
+                  onChange={(event) =>
+                    onPatch({ [field.id]: event.target.checked ? toggle.checked : toggle.checked === "yes" ? "no" : "" })
+                  }
+                />
+                <span>{toggle.labelEs}</span>
+              </label>
+              {errors[field.id] ? (
+                <p id={`${field.id}-error`} className="ex-field-error" role="alert">
+                  {errors[field.id]}
+                </p>
+              ) : null}
+            </div>
+          );
+        }
+        return (
+          <div key={field.id}>
+            {field.type === "select" && fields.length > 1 ? <p className="ex-group-label">{field.labelEs}</p> : null}
+            <FieldControl
+              field={field}
+              value={answers[field.id]}
+              error={errors[field.id]}
+              hint={screen.hints?.[field.id]}
+              onChange={(value) => onPatch({ [field.id]: value })}
+            />
+          </div>
+        );
+      })}
+      {screen.id === "home" ? (
+        <>
+          <label className="ex-check">
+            <input
+              type="checkbox"
+              checked={answers.mailingSame !== "no"}
+              onChange={(event) => onPatch({ mailingSame: event.target.checked ? "yes" : "no" })}
+            />
+            <span>Esta es también mi dirección de correspondencia</span>
+          </label>
+          {answers.mailingSame === "no" ? place(MAILING_GROUP) : null}
+        </>
+      ) : null}
+    </div>
+  );
+}
+
 type WizardStep =
+  | { kind: "screen"; screen: DossierScreen; fields: Ds160Field[] }
   | { kind: "field"; field: Ds160Field; fields: Ds160Field[] }
   | { kind: "place"; group: PlaceGroup; fields: Ds160Field[] };
 
-function wizardSteps(fields: Ds160Field[]): WizardStep[] {
+function wizardSteps(chapterId: string, fields: Ds160Field[]): WizardStep[] {
   const steps: WizardStep[] = [];
+  for (const screen of screensForChapter(chapterId)) {
+    const own = screen.fields.flatMap((id) => fields.filter((field) => field.id === id));
+    if (own.length > 0) steps.push({ kind: "screen", screen, fields: own });
+  }
+  if (steps.length > 0) return steps;
   const seen = new Set<string>();
   for (const field of fields) {
     const group = placeGroupForField(field.id);
     if (!group) {
       steps.push({ kind: "field", field, fields: [field] });
-      continue;
-    }
-    // The mailing address opens inside the home address step, only when it is different.
-    if (group.id === "mailing") {
-      steps.find((item) => item.kind === "place" && item.group.id === "home")?.fields.push(field);
       continue;
     }
     if (seen.has(group.id)) continue;
@@ -348,9 +549,11 @@ function FieldControl({
   field,
   value,
   error,
+  hint,
   onChange,
 }: {
   field: Ds160Field;
+  hint?: string;
   value: Ds160AnswerValue | undefined;
   error?: string;
   onChange: (value: Ds160AnswerValue) => void;
@@ -422,7 +625,7 @@ function FieldControl({
       aria-pressed={showingDna}
       onClick={() => onChange(showingDna ? "" : DOES_NOT_APPLY)}
     >
-      No aplica
+      {field.doesNotApplyEs ?? "No aplica"}
     </button>
   ) : null;
 
@@ -509,6 +712,7 @@ function FieldControl({
         id={field.id}
         className={MONO_FIELDS.has(field.id) || field.type === "date" || field.type === "number" ? "mono" : undefined}
         type={inputType}
+        placeholder={hint}
         inputMode={field.type === "tel" ? "tel" : field.type === "email" ? "email" : field.type === "number" ? "numeric" : undefined}
         autoComplete={
           field.type === "email" ? "email" : field.type === "tel" ? "tel" : field.id === "surnames" ? "family-name" : field.id === "givenNames" ? "given-name" : undefined

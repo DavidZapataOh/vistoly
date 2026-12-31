@@ -296,6 +296,7 @@ export async function loadExpedienteHub(
       initials: person.initials,
     })),
     activeTravelerId: active?.travelerId ?? null,
+    accountEmail: active?.role === "titular" ? email : null,
     active: active
       ? {
           travelerId: active.travelerId,

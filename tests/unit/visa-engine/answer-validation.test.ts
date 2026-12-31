@@ -64,7 +64,7 @@ describe("dossier answer validation", () => {
     expect(isValidAnswer(nationalId, DOES_NOT_APPLY)).toBe(true);
 
     const issues = stepIssues([nationalId], {});
-    expect(issues[0]?.message).toMatch(/No aplica/);
+    expect(issues[0]?.message).toMatch(/No tengo cédula/);
 
     const complete = completeDs160Answers({ nationalId: DOES_NOT_APPLY, birthState: DOES_NOT_APPLY });
     expect(getMissingRequiredFields(US_B1B2_DS160_SCHEMA, complete)).toEqual([]);

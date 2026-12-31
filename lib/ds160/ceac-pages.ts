@@ -1,3 +1,4 @@
+import { SOCIAL_FIELD_IDS } from "@/lib/expediente/screens";
 import { formatCeacValue } from "@/lib/ds160/format";
 import { US_B1B2_DS160_SCHEMA } from "@/lib/visa-engine/ds160/schema";
 import type { Ds160Answers, Ds160Field, Ds160Schema } from "@/lib/visa-engine/ds160/types";
@@ -92,6 +93,7 @@ const SCHEMA_PAGE_TO_CEAC: Record<string, CeacPageId> = {
 
 export const CEAC_OPTION_EN: Record<string, Record<string, string>> = {
   sex: { M: "MALE", F: "FEMALE" },
+  usesSocialMedia: { no: "NONE" },
   maritalStatus: {
     single: "SINGLE",
     married: "MARRIED",
@@ -167,8 +169,7 @@ export function ceacValueForField(field: Ds160Field, answers: Ds160Answers): str
   const raw = field.assumed !== undefined && (saved === null || saved === undefined || saved === "") ? field.assumed : saved;
   if (field.blankDoesNotApply && (raw === null || raw === undefined || String(raw).trim() === "")) return "DOES NOT APPLY";
   if (raw === null || raw === undefined) return "";
-  // The only DS-160 field that takes letters outside the English alphabet.
-  if (field.id === "fullNameNative" && !isDoesNotApplyValue(raw)) return String(raw).trim();
+  if (field.verbatim && !isDoesNotApplyValue(raw)) return String(raw).trim();
   if (field.type === "email" && typeof raw === "string") {
     return raw.trim().toUpperCase();
   }
@@ -223,6 +224,12 @@ export function preparerFieldRows(): CeacFieldRow[] {
   ];
 }
 
+/** CEAC lists one row per network, so only the ones in use are worth copying. */
+function isUnusedSocialRow(field: Ds160Field, answers: Ds160Answers): boolean {
+  if (field.id === "usesSocialMedia") return answers.usesSocialMedia === "yes";
+  return SOCIAL_FIELD_IDS.includes(field.id) && !String(answers[field.id] ?? "").trim();
+}
+
 export function buildCeacPages(
   answers: Ds160Answers,
   schema: Ds160Schema = US_B1B2_DS160_SCHEMA,
@@ -231,7 +238,7 @@ export function buildCeacPages(
   for (const page of CEAC_PAGES) buckets.set(page.id, []);
 
   for (const field of schema.fields) {
-    if (!isFieldVisible(field, answers)) continue;
+    if (!isFieldVisible(field, answers) || isUnusedSocialRow(field, answers)) continue;
     const pageId = resolveCeacPageId(field);
     if (!pageId) continue;
     buckets.get(pageId)?.push(rowForField(field, pageId, answers));

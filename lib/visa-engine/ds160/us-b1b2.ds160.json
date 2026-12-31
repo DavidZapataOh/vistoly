@@ -101,6 +101,7 @@
       "doesNotApply": true,
       "blankDoesNotApply": true,
       "assumed": "DOES_NOT_APPLY",
+      "verbatim": true,
       "askIfNonLatin": ["surnames", "givenNames"]
     },
     {
@@ -243,6 +244,7 @@
       "labelEs": "Número de cédula",
       "type": "text",
       "doesNotApply": true,
+      "doesNotApplyEs": "No tengo cédula",
       "mapsTo": {
         "ds160": "National Identification Number",
         "ceacPage": "personal-1"
@@ -555,12 +557,211 @@
       "required": true,
       "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "usedOtherPhone",
+      "chapter": "direccion-contacto",
+      "labelEs": "¿Tuviste otro número en los últimos 5 años?",
+      "type": "yesno",
+      "options": [
+        {
+          "value": "yes",
+          "labelEs": "Sí"
+        },
+        {
+          "value": "no",
+          "labelEs": "No"
+        }
+      ],
+      "mapsTo": {
+        "ds160": "Have you used any other phone numbers in the last five years?",
+        "ceacPage": "address-phone"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "otherPhones",
+      "chapter": "direccion-contacto",
+      "labelEs": "Otros números",
+      "type": "text",
+      "showIf": {
+        "field": "usedOtherPhone",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Additional Phone Number",
+        "ceacPage": "address-phone"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "email",
       "chapter": "direccion-contacto",
       "labelEs": "Correo electrónico",
       "type": "email",
       "mapsTo": {
         "ds160": "Email Address",
+        "ceacPage": "address-phone"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "usedOtherEmail",
+      "chapter": "direccion-contacto",
+      "labelEs": "¿Usaste otro correo en los últimos 5 años?",
+      "type": "yesno",
+      "options": [
+        {
+          "value": "yes",
+          "labelEs": "Sí"
+        },
+        {
+          "value": "no",
+          "labelEs": "No"
+        }
+      ],
+      "mapsTo": {
+        "ds160": "Have you used any other email addresses in the last five years?",
+        "ceacPage": "address-phone"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "otherEmails",
+      "chapter": "direccion-contacto",
+      "labelEs": "Otros correos",
+      "type": "text",
+      "showIf": {
+        "field": "usedOtherEmail",
+        "equals": "yes"
+      },
+      "verbatim": true,
+      "mapsTo": {
+        "ds160": "Additional Email Address",
+        "ceacPage": "address-phone"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "usesSocialMedia",
+      "chapter": "direccion-contacto",
+      "labelEs": "Redes sociales",
+      "type": "yesno",
+      "options": [
+        {
+          "value": "yes",
+          "labelEs": "Sí"
+        },
+        {
+          "value": "no",
+          "labelEs": "No"
+        }
+      ],
+      "mapsTo": {
+        "ds160": "Social Media",
+        "ceacPage": "address-phone"
+      }
+    },
+    {
+      "required": false,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "socialInstagram",
+      "chapter": "direccion-contacto",
+      "labelEs": "Instagram",
+      "type": "text",
+      "showIf": {
+        "field": "usesSocialMedia",
+        "notEquals": "no"
+      },
+      "verbatim": true,
+      "maxLength": 100,
+      "mapsTo": {
+        "ds160": "Social Media: INSTAGRAM",
+        "ceacPage": "address-phone"
+      }
+    },
+    {
+      "required": false,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "socialFacebook",
+      "chapter": "direccion-contacto",
+      "labelEs": "Facebook",
+      "type": "text",
+      "showIf": {
+        "field": "usesSocialMedia",
+        "notEquals": "no"
+      },
+      "verbatim": true,
+      "maxLength": 100,
+      "mapsTo": {
+        "ds160": "Social Media: FACEBOOK",
+        "ceacPage": "address-phone"
+      }
+    },
+    {
+      "required": false,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "socialTikTok",
+      "chapter": "direccion-contacto",
+      "labelEs": "TikTok",
+      "type": "text",
+      "showIf": {
+        "field": "usesSocialMedia",
+        "notEquals": "no"
+      },
+      "verbatim": true,
+      "maxLength": 100,
+      "mapsTo": {
+        "ds160": "Additional Social Media: TIKTOK",
+        "ceacPage": "address-phone"
+      }
+    },
+    {
+      "required": false,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "socialX",
+      "chapter": "direccion-contacto",
+      "labelEs": "X (Twitter)",
+      "type": "text",
+      "showIf": {
+        "field": "usesSocialMedia",
+        "notEquals": "no"
+      },
+      "verbatim": true,
+      "maxLength": 100,
+      "mapsTo": {
+        "ds160": "Social Media: TWITTER",
+        "ceacPage": "address-phone"
+      }
+    },
+    {
+      "required": false,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "socialOther",
+      "chapter": "direccion-contacto",
+      "labelEs": "Otra",
+      "type": "text",
+      "showIf": {
+        "field": "usesSocialMedia",
+        "notEquals": "no"
+      },
+      "verbatim": true,
+      "maxLength": 100,
+      "mapsTo": {
+        "ds160": "Additional Social Media",
         "ceacPage": "address-phone"
       }
     },

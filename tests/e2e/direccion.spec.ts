@@ -4,11 +4,12 @@ import { grantPermanentE2eSession } from "../helpers/e2e-session";
 test("the postal code can stay blank", async ({ page }) => {
   await grantPermanentE2eSession(page);
   await page.goto("/expediente/direccion-contacto?pregunta=homePostal");
-  await expect(page.getByRole("heading", { name: "Código postal" })).toBeVisible();
+  await expect(page.getByLabel("Código postal")).toBeVisible();
   await expect(page.getByText("Si no lo sabes, déjalo en blanco.")).toBeVisible();
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-${test.info().project.name}.png` });
   await page.getByRole("button", { name: "Continuar" }).click();
-  await expect(page.getByRole("heading", { name: "Tu número de celular" })).toBeVisible();
+  await expect(page.locator("#homeStreet-error")).toBeVisible();
+  await expect(page.locator("#homePostal-error")).toHaveCount(0);
 });
 
 test("the mailing address opens only when it is different from home", async ({ page }) => {

@@ -54,6 +54,10 @@ export interface Ds160Field {
   required: boolean;
   /** When true, the person may choose No aplica instead of leaving the field blank. */
   doesNotApply?: boolean;
+  /** Everyday wording for that choice. Defaults to No aplica. */
+  doesNotApplyEs?: string;
+  /** Copied to the DS-160 as typed: user names, emails, and native-alphabet names. */
+  verbatim?: boolean;
   /** Answer used while the traveler has not given another one. The field gets no question of its own. */
   assumed?: string;
   /** Ask a field that has an assumed answer when any of these answers uses letters outside the Latin alphabet. */
