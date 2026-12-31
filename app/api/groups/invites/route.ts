@@ -60,6 +60,9 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ error: "Invitación inválida" }, { status: 400 });
     }
     const admin = createAdminClient();
+    if (!(await hasPersonalDataConsent(admin, session.userId))) {
+      return NextResponse.json({ error: "consent_required" }, { status: 403 });
+    }
     const revoked = await revokeGroupInvite(admin, session.userId, inviteId);
     if (!revoked.ok) return NextResponse.json({ error: revoked.error }, { status: revoked.status });
     return NextResponse.json(revoked);

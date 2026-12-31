@@ -91,6 +91,18 @@ describe("affiliate attribution", () => {
     expect(memoryRef.current?.tables.travel_groups[0]?.agency_id).toBe(AGENCY);
   });
 
+  it("does not attribute a group to an agency owned by the same traveler", async () => {
+    memoryRef.current!.tables.agency_members.push({
+      agency_id: AGENCY,
+      user_id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      role: "owner",
+    });
+    const admin = asAdminClient(memoryRef.current!);
+    const result = await attributeGroupIfNeeded(admin as never, GROUP, signReferralCode("ANDES01"));
+    expect(result).toMatchObject({ attributed: false, selfReferral: true });
+    expect(memoryRef.current?.tables.travel_groups[0]?.agency_id).toBeNull();
+  });
+
   it("records an idempotent commission when a paid order belongs to an attributed group", async () => {
     memoryRef.current!.tables.travel_groups[0]!.agency_id = AGENCY;
     const orderId = "o5555555-5555-5555-5555-555555555555";
