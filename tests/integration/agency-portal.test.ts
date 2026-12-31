@@ -234,5 +234,37 @@ describe("agency onboarding rules", () => {
       expect(portal.clients[0]?.completionPercent).toBe(50);
       expect(portal.kpis.attributedClients).toBe(1);
     }
+
+    memory.tables.agency_commissions.push(
+      {
+        id: "comm-1",
+        agency_id: agencyId,
+        order_id: "order-1",
+        group_id: "group-client",
+        order_amount_cop: 199000,
+        commission_rate_bps: 2000,
+        commission_cop: 39800,
+        status: "pending",
+        created_at: "2026-12-11T00:00:00.000Z",
+      },
+      {
+        id: "comm-void",
+        agency_id: agencyId,
+        order_id: "order-2",
+        group_id: "group-client",
+        order_amount_cop: 199000,
+        commission_rate_bps: 2000,
+        commission_cop: 39800,
+        status: "void",
+        created_at: "2026-12-12T00:00:00.000Z",
+      },
+    );
+    memory.tables.applications[memory.tables.applications.length - 1]!.status = "aprobada";
+    const paidPortal = await loadAgencyPortal(admin, USER_A, "https://vistoly.test");
+    expect(paidPortal.ok).toBe(true);
+    if (paidPortal.ok && !paidPortal.needsOnboarding) {
+      expect(paidPortal.kpis.commissionTotalCop).toBe(39800);
+      expect(paidPortal.clients[0]?.stage).toBe("aprobada");
+    }
   });
 });

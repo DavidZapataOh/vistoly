@@ -1,5 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createPaymentLink, getPaymentLinkStatus } from "@/lib/payments/bold";
+import {
+  assertBoldRuntimeConfig,
+  boldConfigured,
+  boldWebhookSecret,
+  buildPaymentLinkPayload,
+  createPaymentLink,
+  getPaymentLinkStatus,
+  parseLinkDetails,
+  parsePaymentLinkResponse,
+} from "@/lib/payments/bold";
 
 const original = { ...process.env };
 
@@ -85,5 +94,28 @@ describe("Bold live payment-link calls", () => {
     const details = await getPaymentLinkStatus("LNK_LIVE");
     expect(details.status).toBe("PAID");
     expect(details.transactionId).toBe("txn_1");
+  });
+
+  it("rejects incomplete Bold payloads and requires a production webhook secret", async () => {
+    expect(() => parsePaymentLinkResponse(null)).toThrow(/invalid/);
+    expect(() => parsePaymentLinkResponse({ payload: {} })).toThrow(/incomplete/);
+    expect(() => parseLinkDetails(null)).toThrow(/invalid/);
+    expect(() => parseLinkDetails({ status: "PAID", total: "nope" })).toThrow(/invalid/);
+    expect(() =>
+      buildPaymentLinkPayload({ amountCop: 0, reference: "vis_1", people: 1, orderId: "order" }),
+    ).toThrow(/positive/);
+
+    process.env.BOLD_IDENTITY_KEY = "identity-key";
+    process.env.BOLD_ENV = "production";
+    delete process.env.BOLD_WEBHOOK_SECRET;
+    process.env.VERCEL = "1";
+    expect(boldConfigured()).toBe(false);
+    expect(() => assertBoldRuntimeConfig()).toThrow(/production/);
+    expect(boldWebhookSecret()).toBeUndefined();
+
+    process.env.BOLD_ENV = "sandbox";
+    delete process.env.VERCEL;
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "nope" }), { status: 500 })));
+    await expect(getPaymentLinkStatus("LNK_LIVE")).rejects.toThrow(/could not be read/);
   });
 });
