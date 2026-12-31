@@ -128,6 +128,18 @@ describe("radar engine branches", () => {
     expect(auth).toMatchObject({ status: "error", reason: "auth" });
   });
 
+  it("logs in when no AIS session is stored and then records an empty check", async () => {
+    memory.tables.radar_subscriptions[0]!.ais_session_enc = null;
+    const result = await runRadarTick(asAdminClient(memory) as never, SUB, {
+      now: NOW,
+      transport: new MockAisTransport(mockState()),
+      rng: () => 0,
+    });
+    expect(result).toMatchObject({ status: "active", reason: "empty" });
+    expect(memory.tables.radar_subscriptions[0]?.logins_last_24h).toBe(1);
+    expect(memory.tables.radar_subscriptions[0]?.ais_session_enc).toBeTruthy();
+  });
+
   it("moves a transient AIS failure into cooldown", async () => {
     const transport = new MockAisTransport(mockState());
     transport.getDays = async () => {

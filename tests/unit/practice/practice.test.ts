@@ -89,6 +89,36 @@ describe("interview practice", () => {
     expect(evaluatePracticeAnswer({ questionId: "purpose", answer: long, answers }).reasonEs).toMatch(/larga/);
   });
 
+  it("rewrites practice prompts when the AI gateway returns usable Spanish", async () => {
+    process.env.AI_GATEWAY_API_KEY = "test-key";
+    const base = buildDeterministicPracticeCards(answers);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify({
+                    cards: [{ id: "purpose", promptEs: "¿Por qué viajas a Estados Unidos?" }],
+                  }),
+                },
+              },
+            ],
+          }),
+          { status: 200 },
+        ),
+      ),
+    );
+    const enhanced = await buildPracticeCards(answers);
+    expect(enhanced.aiStatus).toBe("ok");
+    expect(enhanced.cards.find((card) => card.id === "purpose")?.promptEs).toBe("¿Por qué viajas a Estados Unidos?");
+    expect(enhanced.cards.find((card) => card.id === "stay")?.promptEs).toBe(
+      base.find((card) => card.id === "stay")?.promptEs,
+    );
+  });
+
   it("falls back to deterministic cards when the AI gateway is unset or fails", async () => {
     delete process.env.AI_GATEWAY_API_KEY;
     const skipped = await buildPracticeCards(answers);
