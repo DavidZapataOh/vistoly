@@ -72,7 +72,7 @@ export function createMemoryAdmin(seed?: {
   const storage = new Map<string, Buffer>();
   const authState = { deleted: false, banned: false };
   const failOn = seed?.failOn ?? [];
-  const memoryState = { rateLimitAllowed: true };
+  const memoryState = { rateLimitAllowed: true, markOrderPaidFails: false };
 
   function tableFailure(table: string, op: "select" | "insert" | "update" | "delete" | "upsert") {
     const normalized = op === "upsert" ? "insert" : op;
@@ -423,6 +423,7 @@ export function createMemoryAdmin(seed?: {
 
   async function rpc(fn: string, args: Record<string, string | number | boolean>) {
     if (fn === "mark_order_paid") {
+      if (memoryState.markOrderPaidFails) return { data: null, error: { message: "mark_order_paid failed" } };
       const order = (tables.orders ?? []).find((row) => row.id === args.p_order_id);
       if (!order) return { data: null, error: { message: "pedido no encontrado" } };
       if (order.status === "pagado") return { data: "already_paid", error: null };
@@ -732,6 +733,12 @@ export function createMemoryAdmin(seed?: {
     },
     set rateLimitAllowed(value: boolean) {
       memoryState.rateLimitAllowed = value;
+    },
+    get markOrderPaidFails() {
+      return memoryState.markOrderPaidFails;
+    },
+    set markOrderPaidFails(value: boolean) {
+      memoryState.markOrderPaidFails = value;
     },
     from,
     rpc,

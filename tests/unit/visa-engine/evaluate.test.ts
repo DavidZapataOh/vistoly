@@ -38,6 +38,21 @@ describe("v2 diagnostic engine", () => {
     expect(freelance.pillars.find((pillar) => pillar.id === "ties")?.label).toBe("Por aclarar");
 
     const refused = evaluateDiagnostic({ ...solid, visaHistory: "refused" });
+    const businessStudent = evaluateDiagnostic({
+      ...solid,
+      purpose: "business",
+      occupation: "student_other",
+      durationDays: 70,
+    });
+    expect(businessStudent.pillars.find((pillar) => pillar.id === "purpose")?.status).toBe("sensitive");
+    const longSelfFunded = evaluateDiagnostic({
+      ...solid,
+      occupation: "student_other",
+      funding: "self",
+      durationDays: 50,
+    });
+    expect(longSelfFunded.pillars.find((pillar) => pillar.id === "solvency")?.status).not.toBe("solid");
+    expect(() => assertLegalOutput({ note: "tienes 80% de aprobación" })).toThrow(/legal language/);
     expect(refused.pillars.find((pillar) => pillar.id === "history")?.label).toBe("Punto sensible");
     expect(refused.questions[2]?.question).toMatch(/última solicitud/);
   });
