@@ -152,4 +152,14 @@ describe("paid group membership lock", () => {
     expect(result.applicationsUpdated).toBe(0);
     expect(memory.tables.applications.some((row) => row.status === "pagado")).toBe(false);
   });
+
+  it("ships migration 0021 that locks insert, update, and delete after payment", async () => {
+    const { readFileSync } = await import("node:fs");
+    const sql = readFileSync("supabase/migrations/0021_paid_group_membership_lock.sql", "utf8");
+    expect(sql).toContain("Apply this file after 0020_anonymous_user_cleanup.sql");
+    expect(sql).toContain("before insert or update or delete on public.group_members");
+    expect(sql).toContain("new.group_id is distinct from old.group_id");
+    expect(sql).toContain("paid travel group cannot be deleted while travelers remain");
+    expect(sql).toContain("deleted_at is not null");
+  });
 });

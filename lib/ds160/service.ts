@@ -427,6 +427,14 @@ export async function generateDs160Pdf(admin: AdminClient, userId: string, trave
   if (!unlocked) {
     return { ok: false as const, status: 409, error: "payment_required" };
   }
+  const { data: openOrders } = await admin
+    .from("orders")
+    .select("id, status, kind")
+    .eq("group_id", access.workspace.groupId)
+    .eq("kind", "ds160");
+  if ((openOrders ?? []).some((order) => order.status === "revision")) {
+    return { ok: false as const, status: 409, error: "withdrawal_in_review" };
+  }
 
   const answers = await loadAnswers(admin, userId, travelerId, access.application);
   const missing = getMissingRequiredFields(US_B1B2_DS160_SCHEMA, answers);

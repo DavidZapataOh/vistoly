@@ -169,5 +169,34 @@ export async function requestWithdrawal(admin: AdminClient, userId: string) {
 
   await admin.from("orders").update({ status: "revision" }).eq("id", state.paidOrderId);
 
+  // Bold payment-link API documents create and status only. There is no refund
+  // endpoint for links, so the order stays in revision for an operator refund.
+  const requestedAt = new Date();
+  const refundDueAt = new Date(requestedAt.getTime() + 30 * 24 * 60 * 60 * 1000);
+  const { data: profile } = await admin.from("profiles").select("email").eq("id", userId).maybeSingle();
+  try {
+    const { notifyRetraction } = await import("@/lib/payments/retraction-notify");
+    await notifyRetraction({
+      customerEmail: profile?.email ?? null,
+      orderId: state.paidOrderId,
+      groupId: state.groupId,
+      requestedAt,
+      refundDueAt,
+    });
+  } catch {
+    // The retraction itself is already recorded. A mail failure must not reopen access.
+  }
+
+  await admin.from("event_logs").insert({
+    application_id: application?.id ?? null,
+    type: "withdrawal_refund_due",
+    payload_min: {
+      order_id: state.paidOrderId,
+      group_id: state.groupId,
+      refund_due_at: refundDueAt.toISOString(),
+      bold_refund_api: false,
+    },
+  });
+
   return { ok: true as const, status: "revision" as const, orderId: state.paidOrderId };
 }
