@@ -52,6 +52,7 @@ export interface Ds160Field {
   type: Ds160FieldType;
   options?: Ds160Option[];
   required: boolean;
+  doesNotApply?: boolean;
   showIf?: Ds160ShowIf;
   mapsTo: {
     ds160: string;

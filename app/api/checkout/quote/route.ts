@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { listPendingCheckoutTravelers } from "@/lib/ds160/service";
 import { buildGroupQuote } from "@/lib/payments/orders";
 import { PricingError } from "@/lib/payments/pricing";
 import { captureHandledServerError } from "@/lib/observability/route-error";
@@ -32,9 +33,9 @@ export async function POST(request: Request) {
     const session = await requireUserId();
     if (!session.ok) return session.response;
     const userId = session.userId;
-    const supabase = await createClient();
+    const admin = createAdminClient();
 
-    const { data: group, error: groupError } = await supabase
+    const { data: group, error: groupError } = await admin
       .from("travel_groups")
       .select("id, owner_id")
       .eq("id", groupId)
@@ -48,7 +49,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Grupo no encontrado" }, { status: 404 });
     }
 
-    const { data: members, error: membersError } = await supabase
+    const { data: members, error: membersError } = await admin
       .from("group_members")
       .select("traveler_id, role")
       .eq("group_id", groupId);
@@ -61,8 +62,20 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "El grupo no tiene miembros" }, { status: 400 });
     }
 
+    const pendingTravelers = await listPendingCheckoutTravelers(admin, groupId, userId);
+    if (pendingTravelers.length > 0) {
+      return NextResponse.json(
+        {
+          error: "dossier_not_ready",
+          message: "El expediente todavía no está listo. Completa los campos obligatorios antes de cotizar el pago.",
+          pendingTravelers,
+        },
+        { status: 409 },
+      );
+    }
+
     const travelerIds = members.map((member) => member.traveler_id);
-    const { data: applications, error: applicationsError } = await supabase
+    const { data: applications, error: applicationsError } = await admin
       .from("applications")
       .select("id, traveler_id, is_second_attempt, previous_application_id, status, created_at")
       .in("traveler_id", travelerIds)
@@ -87,7 +100,7 @@ export async function POST(request: Request) {
 
     const previousById = new Map<string, { id: string; traveler_id: string; status: string }>();
     if (previousIds.length > 0) {
-      const { data: previousApplications, error: previousError } = await supabase
+      const { data: previousApplications, error: previousError } = await admin
         .from("applications")
         .select("id, traveler_id, status")
         .in("id", previousIds);

@@ -228,6 +228,7 @@
       "chapter": "pasaporte-personal",
       "labelEs": "Número de cédula",
       "type": "text",
+      "doesNotApply": true,
       "mapsTo": {
         "ds160": "National Identification Number",
         "ceacPage": "personal-1"
