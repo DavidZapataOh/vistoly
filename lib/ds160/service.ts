@@ -114,10 +114,22 @@ async function loadAnswers(
 ): Promise<Ds160Answers> {
   const traveler = await loadTravelerRecord(admin, travelerId);
   if (!traveler || traveler.owner_id !== userId) return {};
+  return loadTravelerAnswersForReadiness(admin, travelerId, application, userId);
+}
+
+async function loadTravelerAnswersForReadiness(
+  admin: AdminClient,
+  travelerId: string,
+  application: ApplicationRecord,
+  consentUserId?: string,
+): Promise<Ds160Answers> {
+  const traveler = await loadTravelerRecord(admin, travelerId);
+  if (!traveler) return {};
   const { dek } = await unwrapOwnedDek(admin, traveler);
   const stored = decryptDs160Answers(application.ds160_enc, dek);
   const scanner = decryptScannerAnswers(application.answers_enc, dek);
-  const sensitive = await hasCurrentSensitiveConsent(admin, userId);
+  const consentOwner = consentUserId ?? traveler.owner_id;
+  const sensitive = await hasCurrentSensitiveConsent(admin, consentOwner);
   const passport = sensitive ? await loadPassportFields(admin, traveler) : null;
   return mergeAnswers(prefillFromMrz(passport), prefillFromScanner(scanner), stored);
 }
@@ -417,6 +429,11 @@ export async function generateDs160Pdf(admin: AdminClient, userId: string, trave
   }
 
   const answers = await loadAnswers(admin, userId, travelerId, access.application);
+  const missing = getMissingRequiredFields(US_B1B2_DS160_SCHEMA, answers);
+  const redFlags = await openRedFlagCount(admin, access.application.id);
+  if (missing.length > 0 || redFlags > 0) {
+    return { ok: false as const, status: 409, error: "dossier_not_ready" };
+  }
   const pages = buildCeacPages(answers);
   return { ok: true as const, pages, application: access.application, travelerId };
 }
@@ -446,7 +463,7 @@ export async function recordDs160FinalGenerated(
   return generatedAt;
 }
 
-export async function listPendingCheckoutTravelers(admin: AdminClient, groupId: string, userId?: string) {
+export async function listPendingCheckoutTravelers(admin: AdminClient, groupId: string, _userId?: string) {
   const members = await loadMembers(admin, groupId);
   const pending: Array<{ travelerId: string; status: string }> = [];
   for (const member of members) {
@@ -457,9 +474,7 @@ export async function listPendingCheckoutTravelers(admin: AdminClient, groupId: 
       continue;
     }
     if (application.status === "ds160_listo") {
-      const answers = userId
-        ? await loadAnswers(admin, userId, member.traveler_id, application)
-        : {};
+      const answers = await loadTravelerAnswersForReadiness(admin, member.traveler_id, application);
       const missing = getMissingRequiredFields(US_B1B2_DS160_SCHEMA, answers);
       const redFlags = await openRedFlagCount(admin, application.id);
       if (missing.length > 0 || redFlags > 0) {

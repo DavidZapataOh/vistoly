@@ -104,7 +104,11 @@ export async function POST(request: Request) {
     const pendingTravelers = await listPendingCheckoutTravelers(admin, groupId, userId);
     if (!members || members.length === 0 || pendingTravelers.length > 0) {
       return NextResponse.json(
-        { error: "dossier_not_ready", pendingTravelers },
+        {
+          error: "dossier_not_ready",
+          message: "El expediente todavía no está listo. Completa los campos obligatorios antes de pagar.",
+          pendingTravelers,
+        },
         { status: 409 },
       );
     }
