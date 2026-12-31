@@ -37,6 +37,23 @@ type HubState = {
   } | null;
 };
 
+const NEXT_STEP_LABEL: Record<string, string> = {
+  "pasaporte-personal": "Pasaporte",
+  "direccion-contacto": "Dirección",
+  "plan-viaje": "Plan de viaje",
+  acompanantes: "Acompañantes",
+  "viajes-anteriores": "Viajes anteriores",
+  "contacto-eeuu": "Contacto en EE. UU.",
+  familia: "Familia",
+  "trabajo-estudios": "Trabajo y estudios",
+  antecedentes: "Antecedentes",
+  foto: "Foto",
+};
+
+function nextStepLabel(chapterId: string, fallback: string) {
+  return NEXT_STEP_LABEL[chapterId] ?? fallback;
+}
+
 export function ExpedienteHub() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -44,6 +61,8 @@ export function ExpedienteHub() {
   const chapters = clientChapters();
   const [hub, setHub] = useState<HubState | null>(null);
   const [sessionNote, setSessionNote] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const [activeId, setActiveId] = useState<string | null>(requestedViajero);
 
   useEffect(() => {
@@ -58,23 +77,24 @@ export function ExpedienteHub() {
         }
         if (await redirectIfPersonalConsentRequired(response, "/expediente")) return;
         if (!response.ok) {
-          if (!cancelled) setSessionNote("Cuando tu cuenta esté lista, aquí verás el avance de cada sección.");
+          if (!cancelled) setLoadFailed(true);
           return;
         }
         const data = (await response.json()) as HubState;
         if (!cancelled) {
           setHub(data);
           setActiveId(data.activeTravelerId);
+          setLoadFailed(false);
         }
       } catch {
-        if (!cancelled) setSessionNote("Cuando tu cuenta esté lista, aquí verás el avance de cada sección.");
+        if (!cancelled) setLoadFailed(true);
       }
     }
     void load(activeId ?? requestedViajero);
     return () => {
       cancelled = true;
     };
-  }, [activeId, requestedViajero]);
+  }, [activeId, requestedViajero, reloadKey]);
 
   const travelers = hub?.travelers ?? [
     {
@@ -120,11 +140,19 @@ export function ExpedienteHub() {
       progress={Math.round((done / total) * 100)}
       exitHref="/cuenta"
     >
-      <main className="ex-wrap-wide">
+      <main className="ex-wrap-wide ex-hub">
         <div>
           <h1 className="ex-title">Tu expediente, por secciones</h1>
         </div>
         {sessionNote ? <p className="ex-session-note">{sessionNote}</p> : null}
+        {loadFailed ? (
+          <p className="ex-load-note" role="status">
+            No se pudo actualizar el avance. Puedes seguir con las secciones.{" "}
+            <button type="button" className="ex-load-retry" onClick={() => setReloadKey((value) => value + 1)}>
+              Reintentar
+            </button>
+          </p>
+        ) : null}
 
         {travelers.length > 1 ? (
           <div className="ex-people" role="group" aria-label="Personas del grupo">
@@ -152,54 +180,56 @@ export function ExpedienteHub() {
         <div className="ex-app-grid">
           <div>
             <div className="ex-panel ex-progress-card">
-              <div className="ex-ring" aria-hidden="true">
-                <svg viewBox="0 0 92 92">
-                  <circle className="ex-ring-track" cx="46" cy="46" r="42" fill="none" strokeWidth="8" />
-                  <circle
-                    className="ex-ring-bar"
-                    cx="46"
-                    cy="46"
-                    r="42"
-                    fill="none"
-                    strokeWidth="8"
-                    strokeLinecap="round"
-                    strokeDasharray="263.9"
-                    strokeDashoffset={dash}
-                  />
-                </svg>
-                <div className="ex-ring-inner">
-                  <span className="ex-ring-num">{done}</span>
-                  <span className="ex-ring-of">de {total}</span>
+              <div className="ex-progress-summary">
+                <div className="ex-ring" aria-hidden="true">
+                  <svg viewBox="0 0 92 92">
+                    <circle className="ex-ring-track" cx="46" cy="46" r="42" fill="none" strokeWidth="8" />
+                    <circle
+                      className="ex-ring-bar"
+                      cx="46"
+                      cy="46"
+                      r="42"
+                      fill="none"
+                      strokeWidth="8"
+                      strokeLinecap="round"
+                      strokeDasharray="263.9"
+                      strokeDashoffset={dash}
+                    />
+                  </svg>
+                  <div className="ex-ring-inner">
+                    <span className="ex-ring-num">{done}</span>
+                    <span className="ex-ring-of">de {total}</span>
+                  </div>
+                </div>
+                <div>
+                  <h2 className="ex-progress-title">
+                    {done} de {total} secciones
+                  </h2>
+                  {canEdit ? (
+                    <p className="ex-progress-text">Sigue con {nextStepLabel(nextChapter.id, nextChapter.labelEs)}.</p>
+                  ) : (
+                    <p className="ex-progress-text">
+                      De esta persona solo ves el avance. Sus respuestas permanecen privadas.
+                    </p>
+                  )}
                 </div>
               </div>
-              <div>
-                <h2 className="ex-progress-title">
-                  {done} de {total} secciones completas
-                </h2>
-                {canEdit ? (
-                  <>
-                    <p className="ex-progress-text">Sigue con {nextChapter.labelEs}.</p>
-                    <div className="ex-progress-actions">
-                      <Link href={withViajero(`/expediente/${nextChapter.id}`, viajeroId)} className="ex-btn-primary">
-                        Continuar con {nextChapter.labelEs}
-                      </Link>
-                      {flags.length > 0 ? (
-                        <Link href={withViajero("/expediente/revision", viajeroId)} className="ex-flag-link">
-                          {flags.length} punto{flags.length === 1 ? "" : "s"} por revisar
-                        </Link>
-                      ) : (
-                        <Link href={withViajero("/expediente/revision", viajeroId)} className="ex-flag-link">
-                          Revisar expediente
-                        </Link>
-                      )}
-                    </div>
-                  </>
-                ) : (
-                  <p className="ex-progress-text">
-                    De esta persona solo ves el avance. Sus respuestas permanecen privadas.
-                  </p>
-                )}
-              </div>
+              {canEdit ? (
+                <div className="ex-progress-actions">
+                  <Link
+                    href={withViajero(`/expediente/${nextChapter.id}`, viajeroId)}
+                    className="ex-btn-primary ex-btn-continue"
+                    aria-label={`Continuar con ${nextChapter.labelEs}`}
+                  >
+                    Continuar
+                  </Link>
+                  {flags.length > 0 ? (
+                    <Link href={withViajero("/expediente/revision", viajeroId)} className="ex-review-quiet">
+                      {flags.length} punto{flags.length === 1 ? "" : "s"} por revisar
+                    </Link>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
 
             <div className="ex-panel ex-chapters">
@@ -212,16 +242,19 @@ export function ExpedienteHub() {
                 const body = (
                   <>
                     <span className="ex-chapter-mark">
-                      {complete ? <VkIcon name="check" size={16} /> : <VkIcon name={chapterIcon(chapter.id)} size={16} />}
+                      {complete ? <VkIcon name="check" size={18} /> : <VkIcon name={chapterIcon(chapter.id)} size={18} />}
                     </span>
-                    <span>
+                    <span className="ex-chapter-copy">
                       <span className="ex-chapter-title">{chapter.labelEs}</span>
-                    </span>
-                    <span className="ex-chapter-meta">
-                      <span className="ex-chapter-count">
-                        {count.done}/{count.total || "–"}
+                      <span className="ex-chapter-meta">
+                        <span className="ex-chapter-count">
+                          {count.done}/{count.total || "–"}
+                        </span>
+                        <span className="ex-chapter-bar" aria-hidden="true">
+                          <span style={{ width: `${count.total ? Math.round((count.done / count.total) * 100) : 0}%` }} />
+                        </span>
+                        <span className={`ex-chapter-status ${status}`}>{labels[status]}</span>
                       </span>
-                      <span className={`ex-status-pill ${status}`}>{labels[status]}</span>
                     </span>
                     <span className="ex-chapter-go" aria-hidden="true" />
                   </>
@@ -269,18 +302,18 @@ export function ExpedienteHub() {
             </div>
             <div className="ex-panel ex-side-card">
               <h2 className="ex-side-title">Cómo funciona</h2>
-              <ul className="vk-chips">
-                <li className="vk-chip">
-                  <VkIcon name="lock" size={14} />
-                  Cifrado
+              <ul className="ex-how">
+                <li>
+                  <VkIcon name="lock" size={18} />
+                  <span>Cifrado</span>
                 </li>
-                <li className="vk-chip">
-                  <VkIcon name="review" size={14} />
-                  Coherencia
+                <li>
+                  <VkIcon name="review" size={18} />
+                  <span>Coherencia</span>
                 </li>
-                <li className="vk-chip">
-                  <VkIcon name="stamp" size={14} />
-                  USD 185 aparte
+                <li>
+                  <VkIcon name="stamp" size={18} />
+                  <span>Tasa aparte</span>
                 </li>
               </ul>
             </div>
