@@ -32,7 +32,11 @@ export type VkIconName =
   | "offline"
   | "search"
   | "info"
-  | "chevron";
+  | "chevron"
+  | "close"
+  | "image"
+  | "edit"
+  | "torch";
 
 export function VkIcon({ name, size = 20 }: { name: VkIconName; size?: number }) {
   const common = { width: size, height: size, viewBox: "0 0 24 24", "aria-hidden": true as const, ...STROKE };
@@ -202,6 +206,33 @@ export function VkIcon({ name, size = 20 }: { name: VkIconName; size?: number })
           <path d="M12 8h.01" />
         </svg>
       );
+    case "close":
+      return (
+        <svg {...common}>
+          <path d="m6 6 12 12M18 6 6 18" />
+        </svg>
+      );
+    case "image":
+      return (
+        <svg {...common}>
+          <rect x="4" y="5" width="16" height="14" rx="2" />
+          <circle cx="9" cy="10" r="1.5" />
+          <path d="m5 17 4.5-4 3 2.5L16 12l4 3.5" />
+        </svg>
+      );
+    case "edit":
+      return (
+        <svg {...common}>
+          <path d="m5 19 .8-3.6L16 5.2a1.6 1.6 0 0 1 2.3 0l.5.5a1.6 1.6 0 0 1 0 2.3L8.6 18.2Z" />
+          <path d="m14.5 6.7 2.8 2.8" />
+        </svg>
+      );
+    case "torch":
+      return (
+        <svg {...common}>
+          <path d="M13 3 6 13h5l-1 8 8-11h-5.5Z" />
+        </svg>
+      );
     case "chevron":
       return (
         <svg {...common}>
@@ -281,26 +312,6 @@ export function StateBlock({
       {line ? <p className="vk-state-line">{line}</p> : null}
       {action}
     </section>
-  );
-}
-
-export function PassportExample({ kind }: { kind: "ok" | "crop" | "glare" | "blur" }) {
-  const label = kind === "ok" ? "Bien" : kind === "crop" ? "Recortado" : kind === "glare" ? "Reflejo" : "Borroso";
-  return (
-    <figure className={`vk-passport is-${kind}`}>
-      <svg viewBox={kind === "crop" ? "22 0 88 58" : "0 0 88 58"} aria-hidden="true">
-        <rect x="2" y="2" width="84" height="54" rx="4" fill="#F6F8F7" stroke="#0B5351" strokeWidth="1.6" />
-        <rect x="8" y="8" width="22" height="28" rx="2" fill="#E1ECEB" stroke="#0B5351" strokeWidth="1.2" />
-        <circle cx="19" cy="18" r="5" fill="none" stroke="#0B5351" strokeWidth="1.2" />
-        <path d="M34 12h40M34 20h32M34 28h36" stroke="#0B5351" strokeWidth="1.4" />
-        <path d="M8 44h72M8 50h72" stroke="#0B5351" strokeWidth="1.6" />
-        {kind === "glare" ? <path d="M48 6 70 52" stroke="#FFB23F" strokeWidth="6" opacity="0.85" /> : null}
-      </svg>
-      <figcaption>
-        <VkIcon name={kind === "ok" ? "check" : "alert"} size={14} />
-        {label}
-      </figcaption>
-    </figure>
   );
 }
 

@@ -78,11 +78,12 @@ describe("MRZ canvas harness", () => {
         terminate: async () => undefined,
       }),
     }));
-    const { recognizeMrzFromCanvas } = await import("@/lib/mrz/ocr");
+    const { createMrzReader } = await import("@/lib/mrz/ocr");
+    const reader = await createMrzReader();
     const source = fixtureCanvas(400, 280);
     const cropped = cropAndEnhance(source as unknown as HTMLCanvasElement);
-    expect(cropped.width).toBe(mrzBandCrop(400, 280).width);
-    const result = await recognizeMrzFromCanvas(source as unknown as HTMLCanvasElement);
+    expect(cropped.width).toBeGreaterThan(mrzBandCrop(400, 280).width);
+    const result = await reader.read(source as unknown as HTMLCanvasElement);
     expect(result.ok).toBe(true);
     expect(result.fields?.surnames).toBe("RESTREPO");
     expect(result.confidence).toBe(91);
@@ -102,7 +103,7 @@ describe("MRZ canvas harness", () => {
       }),
     }));
     const ocr = await import("@/lib/mrz/ocr");
-    const low = await ocr.recognizeMrzFromCanvas(fixtureCanvas(400, 280) as unknown as HTMLCanvasElement);
+    const low = await ocr.readPhoto(await ocr.createMrzReader(), fixtureCanvas(400, 280) as unknown as HTMLCanvasElement);
     expect(low.ok).toBe(false);
     expect(low.confidence).toBe(20);
 

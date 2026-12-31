@@ -56,14 +56,19 @@ export async function canvasFromSource(
   return canvas;
 }
 
+const READ_WIDTH = 1300;
+
 export function cropAndEnhance(source: HTMLCanvasElement, crop = mrzBandCrop(source.width, source.height)): HTMLCanvasElement {
+  // Both code lines fill about this width, which keeps letters near the size the reader was trained on.
+  const scale = READ_WIDTH / crop.width;
   const canvas = document.createElement("canvas");
-  canvas.width = crop.width;
-  canvas.height = crop.height;
-  const ctx = canvas.getContext("2d");
+  canvas.width = READ_WIDTH;
+  canvas.height = Math.max(1, Math.round(crop.height * scale));
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
   if (!ctx) throw new Error("Canvas is unavailable");
-  ctx.drawImage(source, crop.x, crop.y, crop.width, crop.height, 0, 0, crop.width, crop.height);
-  const image = ctx.getImageData(0, 0, crop.width, crop.height);
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(source, crop.x, crop.y, crop.width, crop.height, 0, 0, canvas.width, canvas.height);
+  const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
   ctx.putImageData(enhanceMrzImageData(image), 0, 0);
   return canvas;
 }

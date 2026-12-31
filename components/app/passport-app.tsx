@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ConsentSensitive } from "@/components/app/consent-sensitive";
-import { PassportExample } from "@/components/app/visual-kit";
+import { PassportScanner } from "@/components/app/passport-scanner";
+import { VkIcon } from "@/components/app/visual-kit";
 import { Encaje } from "@/components/marketing/shared";
 import type { Td3Fields } from "@/lib/mrz/parse";
 import { redirectIfPersonalConsentRequired } from "@/lib/scan/server-consent";
-import { canvasFromFile, canvasFromVideo, recognizeMrzFromCanvas } from "@/lib/mrz/ocr";
+import type { MrzOcrResult } from "@/lib/mrz/ocr";
 import "@/app/(app)/pasaporte/pasaporte.css";
 
 type Step = "consent" | "scan" | "review" | "manual" | "saved";
@@ -70,17 +71,11 @@ function canvasToJpeg(canvas: HTMLCanvasElement): string {
 }
 
 export function PassportApp() {
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
-  const streamRef = useRef<MediaStream | null>(null);
   const lastCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const [step, setStep] = useState<Step>("consent");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [cameraMode, setCameraMode] = useState("Cámara lista");
-  const [retry, setRetry] = useState(false);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [form, setForm] = useState<PassportForm>(EMPTY_FORM);
   const [editing, setEditing] = useState<keyof PassportForm | null>(null);
   const [checksPassed, setChecksPassed] = useState(false);
@@ -98,7 +93,7 @@ export function PassportApp() {
     return "Pasaporte";
   }, [step]);
 
-  const progress = step === "consent" ? 10 : step === "scan" ? 20 : step === "manual" ? 25 : 30;
+  const progress = step === "consent" ? 33 : step === "scan" || step === "manual" ? 66 : 100;
 
   useEffect(() => {
     void fetch("/api/vault/passport/vision")
@@ -109,46 +104,6 @@ export function PassportApp() {
       })
       .catch(() => undefined);
   }, []);
-
-  useEffect(() => {
-    if (step !== "scan") {
-      streamRef.current?.getTracks().forEach((track) => track.stop());
-      streamRef.current = null;
-      return;
-    }
-
-    let cancelled = false;
-    async function startCamera() {
-      if (!navigator.mediaDevices?.getUserMedia) {
-        setCameraMode("Sin cámara");
-        return;
-      }
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          audio: false,
-          video: { facingMode: { ideal: "environment" } },
-        });
-        if (cancelled) {
-          stream.getTracks().forEach((track) => track.stop());
-          return;
-        }
-        streamRef.current = stream;
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-          await videoRef.current.play().catch(() => undefined);
-        }
-        setCameraMode("Cámara lista");
-      } catch {
-        setCameraMode("Sin cámara");
-      }
-    }
-    void startCamera();
-    return () => {
-      cancelled = true;
-      streamRef.current?.getTracks().forEach((track) => track.stop());
-      streamRef.current = null;
-    };
-  }, [step]);
 
   async function authorize() {
     setBusy(true);
@@ -177,86 +132,46 @@ export function PassportApp() {
     }
   }
 
-  async function readCanvas(canvas: HTMLCanvasElement) {
-    setBusy(true);
+  const onScanned = useCallback((result: MrzOcrResult, page: HTMLCanvasElement) => {
+    if (!result.fields) return;
+    lastCanvasRef.current = page;
+    setForm(fieldsFromMrz(result.fields));
+    setChecksPassed(true);
+    setSource("mrz");
+    setMrzText(result.lines?.join("\n"));
     setError(null);
-    setRetry(false);
-    lastCanvasRef.current = canvas;
-    setPreviewUrl(canvasToJpeg(canvas));
-    try {
-      const result = await recognizeMrzFromCanvas(canvas);
-      if (!result.ok || !result.fields) {
-        setRetry(true);
-        setCameraMode("Revisa la foto");
-        return;
-      }
-      setForm(fieldsFromMrz(result.fields));
-      setChecksPassed(true);
-      setSource("mrz");
-      setMrzText(result.lines?.join("\n"));
-      setStep("review");
-    } catch {
-      setRetry(true);
-    } finally {
-      setBusy(false);
-    }
-  }
+    setStep("review");
+  }, []);
 
-  async function capturePhoto() {
-    const video = videoRef.current;
-    if (!video || !video.videoWidth) {
-      setError("No hay imagen de cámara. Sube una foto de la galería o escribe los datos a mano.");
-      return;
-    }
-    await readCanvas(canvasFromVideo(video));
-  }
-
-  async function onGallery(file: File | undefined) {
-    if (!file) return;
-    if (!file.type.startsWith("image/")) {
-      setError("Ese archivo no es una foto. Sube una imagen JPG o PNG del pasaporte.");
-      return;
-    }
-    try {
-      const canvas = await canvasFromFile(file);
-      await readCanvas(canvas);
-    } catch {
-      setError("No pudimos abrir esa imagen. Prueba con una foto JPG o PNG.");
-    }
-  }
-
-  async function runVisionFallback() {
-    const canvas = lastCanvasRef.current;
-    if (!canvas) return;
-    setBusy(true);
-    setError(null);
+  async function runVisionFallback(page: HTMLCanvasElement): Promise<string | null> {
     try {
       const response = await fetch("/api/vault/passport/vision", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           fallbackAccepted: true,
-          imageBase64: canvasToJpeg(canvas),
+          imageBase64: canvasToJpeg(page),
           imageMimeType: "image/jpeg",
         }),
       });
       if (response.status === 503) {
         setVisionAvailable(false);
-        setError("El respaldo de visión no está disponible. Toma otra foto o escribe los datos a mano.");
-        return;
+        return "El lector externo no está disponible. Toma otra foto o escribe los datos a mano.";
       }
-      if (await redirectIfPersonalConsentRequired(response, "/pasaporte")) return;
+      if (await redirectIfPersonalConsentRequired(response, "/pasaporte")) return null;
       const data = (await response.json()) as { ok?: boolean; fields?: Td3Fields };
       if (!response.ok || !data.ok || !data.fields) {
-        setError("No pudimos leer el pasaporte. Toma otra foto o escribe los datos a mano.");
-        return;
+        return "Tampoco se pudo leer. Toma otra foto o escribe los datos a mano.";
       }
+      lastCanvasRef.current = page;
       setForm(fieldsFromMrz(data.fields));
       setChecksPassed(true);
       setSource("vision");
+      setMrzText(undefined);
       setStep("review");
-    } finally {
-      setBusy(false);
+      return null;
+    } catch {
+      return "No pudimos enviar la foto. Revisa tu conexión e inténtalo de nuevo.";
     }
   }
 
@@ -343,103 +258,11 @@ export function PassportApp() {
       ) : null}
 
       {step === "scan" ? (
-        <div className="pp-wrap-wide">
-          <h1 className="pp-title">Encuadra las dos líneas de abajo</h1>
-          <div className="pp-capture-grid">
-            <div className="pp-camera">
-              <div className="pp-camera-top">
-                <span className="pp-privacy-badge">La foto se queda en tu teléfono</span>
-                <span className="pp-camera-mode">{busy ? "Leyendo" : cameraMode}</span>
-              </div>
-              <div className="pp-viewfinder" aria-label="Marco de la cámara con la franja de códigos del pasaporte resaltada">
-                <span className="pp-corner tl" />
-                <span className="pp-corner tr" />
-                <span className="pp-corner bl" />
-                <span className="pp-corner br" />
-                {previewUrl && retry ? (
-                  // Local preview only; the image never leaves the device on this path.
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={previewUrl} alt="Foto del pasaporte para revisar" />
-                ) : (
-                  <video ref={videoRef} playsInline muted autoPlay />
-                )}
-                <span className="pp-mrz-guide" aria-hidden="true" />
-              </div>
-              <p className="pp-camera-hint">La franja marcada son las dos líneas de códigos.</p>
-              <div className="pp-camera-controls">
-                <button type="button" className="pp-cam-side" onClick={() => fileRef.current?.click()}>
-                  Subir de la galería
-                </button>
-                <button
-                  type="button"
-                  className="pp-shutter"
-                  aria-label="Tomar foto del pasaporte"
-                  onClick={() => void capturePhoto()}
-                  disabled={busy}
-                >
-                  Tomar foto
-                </button>
-                <button type="button" className="pp-cam-side" onClick={() => setStep("manual")}>
-                  Escribir a mano
-                </button>
-              </div>
-              <input
-                ref={fileRef}
-                className="pp-hidden-file"
-                type="file"
-                accept="image/*"
-                onChange={(event) => void onGallery(event.target.files?.[0])}
-              />
-              {retry ? (
-                <div className="pp-quality" role="status">
-                  <h2>¿Se ve todo claro?</h2>
-                  <p>Revisa que las dos líneas de abajo se lean completas, sin reflejos ni partes borrosas.</p>
-                  <div className="pp-quality-actions">
-                    <button
-                      type="button"
-                      className="pp-btn-secondary"
-                      onClick={() => {
-                        setRetry(false);
-                        setPreviewUrl(null);
-                        setCameraMode("Cámara lista");
-                      }}
-                    >
-                      Tomar otra foto
-                    </button>
-                    <button type="button" className="pp-btn-primary" onClick={() => setStep("manual")}>
-                      Escribir los datos a mano
-                    </button>
-                  </div>
-                  {visionAvailable ? (
-                    <p className="pp-note">
-                      Si la foto se ve bien y aun así no se lee, puedes aceptar un respaldo que envía la imagen una sola vez.{" "}
-                      <button type="button" className="pp-link-btn" onClick={() => void runVisionFallback()}>
-                        Usar respaldo de visión
-                      </button>
-                    </p>
-                  ) : null}
-                </div>
-              ) : null}
-              {error ? (
-                <p className="pp-error" role="alert">
-                  {error}
-                </p>
-              ) : null}
-            </div>
-            <aside className="pp-panel pp-tips">
-              <h2>Así se lee bien</h2>
-              <div className="vk-examples" aria-label="Ejemplos de foto del pasaporte">
-                <PassportExample kind="ok" />
-                <PassportExample kind="crop" />
-                <PassportExample kind="glare" />
-                <PassportExample kind="blur" />
-              </div>
-              <div className="pp-tips-foot">
-                <p>¿No tienes cámara? Usa «Escribir a mano» junto a la cámara.</p>
-              </div>
-            </aside>
-          </div>
-        </div>
+        <PassportScanner
+          onRead={onScanned}
+          onManual={() => setStep("manual")}
+          onVision={visionAvailable ? runVisionFallback : undefined}
+        />
       ) : null}
 
       {step === "review" ? (
@@ -452,6 +275,8 @@ export function PassportApp() {
                 {editing === row.key ? (
                   <input
                     className={`pp-row-input${row.mono ? " mono" : ""}`}
+                    type={row.key === "birthDate" || row.key === "expiryDate" ? "date" : "text"}
+                    aria-label={row.label}
                     value={form[row.key]}
                     onChange={(event) => setForm((current) => ({ ...current, [row.key]: event.target.value }))}
                     onBlur={() => setEditing(null)}
@@ -466,18 +291,18 @@ export function PassportApp() {
                   aria-label={`Editar ${row.label}`}
                   onClick={() => setEditing(row.key)}
                 >
-                  Editar
+                  <VkIcon name="edit" size={20} />
                 </button>
               </div>
             ))}
           </div>
           <div className={`pp-verify${checksPassed ? "" : " warn"}`}>
+            <VkIcon name={checksPassed ? "check" : "alert"} size={22} />
             <div>
-              <strong>{checksPassed ? "Dígitos de control verificados" : "Revisa los datos antes de continuar"}</strong>
-              <span>{checksPassed ? "Los códigos coinciden." : "Corrige lo que no coincida."}</span>
+              <strong>{checksPassed ? "Número y fechas verificados" : "Revisa los datos antes de continuar"}</strong>
+              <span>{checksPassed ? "Confirma que tu nombre esté igual que en el pasaporte." : "Corrige lo que no coincida."}</span>
             </div>
           </div>
-          <p className="pp-note">El nombre va igual que en el pasaporte.</p>
           <label className="pp-check-row pp-keep">
             <input
               type="checkbox"
