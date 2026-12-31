@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { createClient } from "@/lib/supabase/server";
 import { listPendingCheckoutTravelers } from "@/lib/ds160/service";
 import {
   BoldConfigError,
@@ -42,12 +41,9 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const supabase = await createClient();
-    const { data: claimsData, error: claimsError } = await supabase.auth.getClaims();
-    const userId = claimsData?.claims?.sub;
-    if (claimsError || !userId) {
-      return NextResponse.json({ error: "Sesión requerida" }, { status: 401 });
-    }
+    const session = await requireUserId();
+    if (!session.ok) return session.response;
+    const userId = session.userId;
 
     let body: Record<string, unknown> = {};
     try {

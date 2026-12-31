@@ -3,12 +3,14 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { CheckoutPanel } from "@/components/app/checkout-panel";
 import { Logo } from "@/components/marketing/shared";
+import { redirectUnlessPermanentAccount } from "@/lib/auth/require-permanent-page";
 
 export const metadata: Metadata = {
   title: "Checkout · Vistoly",
 };
 
-export default function CheckoutPage() {
+export default async function CheckoutPage() {
+  await redirectUnlessPermanentAccount("/checkout");
   return (
     <main className="min-h-dvh bg-papel">
       <header className="border-b border-linea">

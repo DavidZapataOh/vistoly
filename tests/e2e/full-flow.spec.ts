@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { grantPermanentE2eSession } from "../helpers/e2e-session";
 
 const BANNED = ["1 toque", "Toca una respuesta", "Demostración", "Ejemplo ilustrativo"];
 
@@ -122,6 +123,7 @@ test("sensitive consent, passport, expediente, ds160, and Bold sandbox checkout 
   page,
 }) => {
   test.setTimeout(90_000);
+  await grantPermanentE2eSession(page);
   await page.goto("/pasaporte");
   await expect(page.getByRole("heading", { name: "Antes de leer tu pasaporte" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Autorizo y escaneo mi pasaporte" })).toBeDisabled();
@@ -337,6 +339,7 @@ test("grupo private adult invite, privacy isolation, and six-member cap", async 
     });
   });
 
+  await grantPermanentE2eSession(page);
   await page.goto("/grupo");
   await expect(page.getByText("2 / 6")).toBeVisible();
   await expect(page.getByText("Solo ves el avance. Sus respuestas son privadas.")).toBeVisible();
