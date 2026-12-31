@@ -45,7 +45,15 @@ export function ExpedienteShell({
             )}
           </div>
         </div>
-        <div className="ex-progress-rail" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
+        <div
+          className="ex-progress-rail"
+          role="progressbar"
+          aria-label="Avance del expediente"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={progress}
+          aria-valuetext={`${progress}%`}
+        >
           <span style={{ width: `${progress}%` }} />
         </div>
       </header>
