@@ -178,7 +178,7 @@ Crons in `vercel.json`. WhatsApp templates include `radar_slot_found` and `radar
 | UX-12 | seo | 404 and 500 Spanish recovery | 404 heading and home link | `tests/e2e/public-routes.spec.ts` | pass |
 | UX-13 | seo | robots.txt and sitemap.xml | Public pages listed; journey disallowed | `tests/unit/legal/seo-and-copy.test.ts`; `tests/e2e/public-routes.spec.ts` | fixed |
 | UX-14 | seo | Landing meta title/description | Root layout metadata | `app/layout.tsx` | pass |
-| UX-15 | visual | Landing snapshots | Baselines may drift in this environment | `tests/visual/landing.spec.ts` | needs-owner |
+| UX-15 | visual | Landing snapshots | Baselines regenerated in the Playwright Docker image and compared again | `tests/visual/landing.spec.ts` | fixed |
 | JOB-01 | jobs | Jobs cron unauthorized | 401 | `tests/integration/route-auth-smoke.test.ts` | pass |
 | JOB-02 | jobs | Message drain lease | One worker drains | `supabase/migrations/0017_drain_lease.sql` | pass |
 | JOB-03 | jobs | Vault rewrap cron | Unauthorized rejected | `tests/unit/vault/rewrap-cron.test.ts` | pass |
@@ -192,9 +192,9 @@ Crons in `vercel.json`. WhatsApp templates include `radar_slot_found` and `radar
 | status | rows |
 |---|---:|
 | pass | 109 |
-| fixed | 19 |
+| fixed | 20 |
 | fail | 0 |
-| needs-owner | 1 |
+| needs-owner | 0 |
 | needs-owner-coordination | 10 |
 | total | 139 |
 
@@ -202,12 +202,12 @@ Crons in `vercel.json`. WhatsApp templates include `radar_slot_found` and `radar
 
 `npm run test:coverage` after the new tests:
 
-- Statements 70.52% (4998/7087)
-- Branches 60.51% (3292/5440)
-- Functions 78.19% (789/1009)
-- Lines 73.41% (4609/6278)
+- Statements 73.43% (5306/7225)
+- Branches 62.65% (3456/5516)
+- Functions 81.04% (834/1029)
+- Lines 76.22% (4885/6409)
 
-100% line/branch on `lib/`, `app/api/`, webhooks, and jobs is not reached. The largest remaining gaps are live AIS transport branches, message drain, Supabase browser/server clients, OCR/preprocess, and several route success paths that need a signed-in memory fixture. Every page route in the public set is exercised by Playwright on desktop 1440x900 and mobile 390x844.
+100% line/branch on `lib/`, `app/api/`, webhooks, and jobs is not reached. The largest remaining gaps are live AIS transport branches, OCR/preprocess, and several route success paths. Every page route in the public set is exercised by Playwright on desktop 1440x900 and mobile 390x844.
 
 ### Coverage exclusions
 
@@ -218,15 +218,15 @@ Crons in `vercel.json`. WhatsApp templates include `radar_slot_found` and `radar
 
 ## Migrations
 
-- `supabase/migrations/0021_paid_group_membership_lock.sql` — not applied. Main already has `0020_anonymous_user_cleanup.sql`.
+- `supabase/migrations/0021_paid_group_membership_lock.sql` — merged in PR #32. The owner reported it applied in production. This QA branch did not apply it.
 
 ## Business decisions
 
-These are decided and implemented on the open PRs. They are not applied to production from those PRs.
+Decision 3 is on main from PR #32. Decision 1 is implemented on PR #36.
 
 1. Passport under six months: Colombia is on the CBP Six-Month Club exemption list (Six-Month Passport Validity Update, 18 December 2025, https://www.cbp.gov/sites/default/files/2025-12/Six-Month%20Passport%20Validity%20Update%2020251218.pdf). Do not block. Show an amber notice. Block only if the passport is expired, expires before arrival, or expires during the trip.
 2. A traveler registered as a minor who is 18 or older on the Bogota calendar date at checkout or final DS-160 generation must consent from their own account. Guardian consent is not enough.
 3. Bold payment-link API documents create and status only. There is no refund endpoint for payment links. Retraction moves the order to `revision`, emails the customer and `hola@vistoly.com`, and records a refund due date 30 calendar days out. Final DS-160 generation stays blocked while the order is in review.
 4. A membership change clears the pending Bold link. If an old link is paid with a different amount, the order goes to `revision` and ops is notified. Access stays locked.
 5. Rate-limit RPC missing or erroring fails closed on auth, checkout, payment webhook, radar, passport upload, export, delete, and invites. Public read-only pages do not call the limiter.
-6. Visual baselines were not regenerated. Docker was not available in this environment, so the Playwright image could not be used.
+6. Visual baselines were regenerated in `mcr.microsoft.com/playwright:v1.66.1-noble` and the same image compared them successfully. `.github/workflows/visual-snapshots.yml` can compare or regenerate them on `workflow_dispatch`.
