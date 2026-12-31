@@ -34,6 +34,10 @@ describe("DS-160 mapping", () => {
     });
   });
 
+  it("asks for sex when the passport has no M or F, because the DS-160 accepts nothing else", () => {
+    expect(prefillFromMrz({ surnames: "ERIKSSON", sex: "X" })).toEqual({ surnames: "ERIKSSON" });
+  });
+
   it("prefills trip, funding, occupation, and visa history from the scanner", () => {
     expect(
       prefillFromScanner({

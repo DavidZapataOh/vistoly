@@ -102,7 +102,7 @@
     },
     {
       "required": true,
-      "helpEs": "",
+      "helpEs": "Tu sexo al nacer. El DS-160 solo acepta masculino o femenino.",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "sex",
       "chapter": "pasaporte-personal",
@@ -117,10 +117,6 @@
         {
           "value": "F",
           "labelEs": "Femenino"
-        },
-        {
-          "value": "X",
-          "labelEs": "X"
         }
       ],
       "mapsTo": {

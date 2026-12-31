@@ -50,7 +50,6 @@ function displayDate(iso: string): string {
 function sexLabel(value: string): string {
   if (value === "F") return "Femenino";
   if (value === "M") return "Masculino";
-  if (value === "X") return "X";
   return value;
 }
 
@@ -62,7 +61,8 @@ function fieldsFromMrz(fields: Td3Fields): PassportForm {
     nationality: displayNationality(fields.nationality),
     birthDate: fields.birthDate,
     expiryDate: fields.expiryDate,
-    sex: fields.sex,
+    // The code may carry X or a blank; the DS-160 needs M or F, so the traveler picks it.
+    sex: fields.sex === "X" ? "" : fields.sex,
   };
 }
 
@@ -272,7 +272,23 @@ export function PassportApp() {
             {reviewRows.map((row) => (
               <div className="pp-row" key={row.key}>
                 <span className="pp-row-label">{row.label}</span>
-                {editing === row.key ? (
+                {row.key === "sex" && (editing === "sex" || !form.sex) ? (
+                  <select
+                    className="pp-row-input"
+                    aria-label="Sexo"
+                    value={form.sex}
+                    onChange={(event) => {
+                      setForm((current) => ({ ...current, sex: event.target.value }));
+                      setEditing(null);
+                    }}
+                  >
+                    <option value="" disabled>
+                      Elige una opción
+                    </option>
+                    <option value="F">Femenino</option>
+                    <option value="M">Masculino</option>
+                  </select>
+                ) : editing === row.key ? (
                   <input
                     className={`pp-row-input${row.mono ? " mono" : ""}`}
                     type={row.key === "birthDate" || row.key === "expiryDate" ? "date" : "text"}
@@ -322,7 +338,7 @@ export function PassportApp() {
             <button type="button" className="pp-btn-secondary" onClick={() => setStep("scan")}>
               Volver a escanear
             </button>
-            <button type="button" className="pp-btn-primary" disabled={busy} onClick={() => void savePassport(source)}>
+            <button type="button" className="pp-btn-primary" disabled={busy || !form.sex} onClick={() => void savePassport(source)}>
               Sí, está bien
             </button>
           </div>

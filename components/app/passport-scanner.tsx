@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { VkIcon } from "@/components/app/visual-kit";
 import {
   codeBand,
-  createNameConsensus,
+  createReadConsensus,
   frameToSource,
   looksLikeCodes,
   measureQuality,
@@ -165,7 +165,7 @@ export function PassportScanner({
     if (phase !== "live") return;
     let stopped = false;
     async function watch() {
-      const agree = createNameConsensus();
+      const agree = createReadConsensus();
       let failed = 0;
       let sawCodes = false;
       let reader: MrzReader;
@@ -190,8 +190,8 @@ export function PassportScanner({
           return;
         }
         if (stopped) return;
-        const name = result.ok && result.lines ? agree(result.lines[0]) : null;
-        if (name && result.lines?.[0] === name) {
+        const unchecked = result.ok && result.lines ? `${result.lines[0]}${result.fields?.sex}` : null;
+        if (unchecked && agree(unchecked) === unchecked) {
           await finish(result, cropCanvas(shot.source, shot.page));
           return;
         }

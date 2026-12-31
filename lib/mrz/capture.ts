@@ -120,17 +120,17 @@ export function looksLikeCodes(text: string): boolean {
 }
 
 /**
- * Check digits protect the second line but not the name. A name is accepted when two
- * verified frames agree, or by majority after four, so one misread letter is not saved.
+ * Check digits do not cover the name or the sex. They are accepted when two verified
+ * frames agree, or by majority after four, so one misread letter is not saved.
  */
-export function createNameConsensus() {
+export function createReadConsensus() {
   const counts = new Map<string, number>();
   let total = 0;
-  return (nameLine: string): string | null => {
-    const count = (counts.get(nameLine) ?? 0) + 1;
-    counts.set(nameLine, count);
+  return (reading: string): string | null => {
+    const count = (counts.get(reading) ?? 0) + 1;
+    counts.set(reading, count);
     total += 1;
-    if (count >= 2) return nameLine;
+    if (count >= 2) return reading;
     if (total < 4) return null;
     return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]![0];
   };

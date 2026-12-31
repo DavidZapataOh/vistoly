@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   codeBand,
-  createNameConsensus,
+  createReadConsensus,
   frameToSource,
   looksLikeCodes,
   measureQuality,
@@ -66,7 +66,7 @@ describe("passport capture", () => {
   });
 
   it("accepts a name only when frames agree", () => {
-    const agree = createNameConsensus();
+    const agree = createReadConsensus();
     expect(agree("RESTREPO<<LAURA")).toBeNull();
     expect(agree("RESTREP0<<LAURA")).toBeNull();
     expect(agree("RESTREPO<<LAURA")).toBe("RESTREPO<<LAURA");
