@@ -64,7 +64,7 @@ test("grupo shows private adult invites, minor consent, capacity, and option A p
   await expect(page.getByText("Solo ves el avance. Sus respuestas son privadas.")).toBeVisible();
   await expect(page.locator(".ex-price-line.total .amt")).toHaveText("COP 348.000");
   await expect(page.getByText("USD 185 × 2")).toBeVisible();
-  await expect(page.getByText("1 acompañante")).toBeVisible();
+  await expect(page.getByText("1 acompañante · COP 149.000 c/u")).toBeVisible();
   await expect(page.locator(".ex-price-line").filter({ hasText: "1 acompañante" })).toContainText("COP 149.000");
   await expect(page.getByText("Radar de citas · opcional")).toBeVisible();
   await expect(page.getByRole("link", { name: "Abrir el radar del grupo" })).toHaveAttribute("href", "/radar");

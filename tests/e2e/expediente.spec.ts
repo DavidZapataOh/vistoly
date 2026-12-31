@@ -230,8 +230,8 @@ test("grupo shows the three-person AE1 price with the consular fee apart", async
   await expect(page.locator(".ex-price-line.total .amt")).toHaveText("COP 497.000");
   await expect(page.getByText("USD 185 × 3")).toBeVisible();
   await expect(page.locator(".ex-price-line").filter({ hasText: "Titular" })).toContainText("COP 199.000");
-  await expect(page.getByText("2 acompañantes")).toBeVisible();
-  await expect(page.getByText("COP 199.000 + 2 × COP 149.000")).toBeVisible();
+  await expect(page.getByText("2 acompañantes · COP 149.000 c/u")).toBeVisible();
+  await expect(page.getByText("COP 199.000 + 2 × COP 149.000")).toHaveCount(0);
   await expect(page.locator(".ex-price-line").filter({ hasText: "2 acompañantes" })).toContainText("COP 298.000");
   await expect(page.getByText("Radar de citas · opcional")).toBeVisible();
   await expect(page.locator(".ex-price-line.total")).not.toContainText("100.000");
@@ -433,17 +433,19 @@ test("revision hides payment when the server says the dossier is not ready", asy
     });
   });
   await page.goto("/expediente/revision");
-  await expect(page.getByRole("heading", { name: "Revisa tu expediente antes de seguir" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Revisa tu expediente" })).toBeVisible();
   await expect(page.getByText("Expediente listo. Ya puedes pasar al pago.")).toHaveCount(0);
   await expect(page.getByRole("link", { name: /Ir a pagar/ })).toHaveCount(0);
 });
 
 test("revision blocks ds160_listo when required fields are missing", async ({ page }) => {
   await page.goto("/expediente/revision");
-  await expect(page.getByRole("heading", { name: "Revisa tu expediente antes de seguir" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Revisa tu expediente" })).toBeVisible();
   await page.getByRole("button", { name: "Validar expediente" }).click();
-  await expect(page.locator(".ex-pay-block")).toContainText(/Faltan \d+ datos/);
-  await expect(page.getByRole("link", { name: "Editar" }).first()).toHaveAttribute("href", /pregunta=/);
+  await expect(page.locator(".ex-review-summary")).toContainText(/Faltan \d+ datos en \d+ secciones/);
+  await expect(page.getByRole("link", { name: "Completar" }).first()).toHaveAttribute("href", /pregunta=/);
+  const words = (await page.locator("body").innerText()).split(/\s+/).filter((token) => /[\p{L}\p{N}]/u.test(token));
+  expect(words.length).toBeLessThanOrEqual(150);
   await expect(page.getByText("ds160_listo")).toHaveCount(0);
   await expect(page.getByText("Expediente listo. Ya puedes pasar al pago.")).toHaveCount(0);
   await assertBannedCopyAbsent(page);

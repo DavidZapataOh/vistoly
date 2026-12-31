@@ -383,7 +383,7 @@ export function GrupoApp() {
                 {extra > 0 ? (
                   <div className="ex-price-line">
                     <span>
-                      {extra} acompañante{extra === 1 ? "" : "s"}
+                      {extra} acompañante{extra === 1 ? "" : "s"} · COP 149.000 c/u
                     </span>
                     <span className="amt">{formatCop(extra * 149000)}</span>
                   </div>
@@ -395,11 +395,6 @@ export function GrupoApp() {
                 <p className="ex-fee-note">
                   Radar de citas · opcional · COP 100.000. Se cobra después, aparte de este total.
                 </p>
-                {pricing.people === 3 ? (
-                  <p className="ex-fee-note">
-                    COP 199.000 + 2 × COP 149.000 = <strong>COP 497.000</strong>
-                  </p>
-                ) : null}
                 <p className="ex-fee-note">
                   Tasa consular aparte · <span className="ex-mono">USD 185 × {pricing.people}</span>. Cada persona la
                   paga directo en el portal oficial.
