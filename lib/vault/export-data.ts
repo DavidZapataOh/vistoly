@@ -167,6 +167,92 @@ export async function exportSubjectData(admin: AdminClient, userId: string) {
     .eq("subject_id", userId)
     .order("created_at", { ascending: true });
 
+  let phone: string | null = null;
+  const phoneTraveler = owned.find((row) => row.dek_wrapped);
+  if (profile?.phone_enc && phoneTraveler) {
+    try {
+      phone = await decryptVaultCiphertext(asTraveler(phoneTraveler), profile.phone_enc);
+    } catch {
+      phone = null;
+    }
+  }
+
+  const { data: ownedGroups } = await admin
+    .from("travel_groups")
+    .select("id, agency_id, attributed_at, radar_paid_at, created_at")
+    .eq("owner_id", userId);
+  const { data: memberships } = travelerIds.length
+    ? await admin
+        .from("group_members")
+        .select("group_id, traveler_id, role, is_minor, guardian_traveler_id")
+        .in("traveler_id", travelerIds)
+    : { data: [] as Array<{ group_id: string; traveler_id: string; role: string; is_minor: boolean; guardian_traveler_id: string | null }> };
+
+  const groupIds = [...new Set((ownedGroups ?? []).map((row) => row.id))];
+
+  const orders: Array<{
+    id: string;
+    groupId: string;
+    kind: string;
+    amountCop: number;
+    peopleCount: number;
+    reference: string;
+    status: string;
+    provider: string;
+    createdAt: string;
+  }> = [];
+  const payments: Array<{
+    id: string;
+    orderId: string;
+    status: string;
+    amountInCents: number;
+    provider: string;
+    createdAt: string;
+  }> = [];
+  if (groupIds.length > 0) {
+    const { data: orderRows } = await admin
+      .from("orders")
+      .select("id, group_id, kind, amount_cop, people_count, reference, status, provider, created_at")
+      .in("group_id", groupIds);
+    for (const row of orderRows ?? []) {
+      orders.push({
+        id: row.id,
+        groupId: row.group_id,
+        kind: row.kind,
+        amountCop: row.amount_cop,
+        peopleCount: row.people_count,
+        reference: row.reference,
+        status: row.status,
+        provider: row.provider,
+        createdAt: row.created_at,
+      });
+    }
+    const orderIds = orders.map((row) => row.id);
+    if (orderIds.length > 0) {
+      const { data: paymentRows } = await admin
+        .from("payments")
+        .select("id, order_id, status, amount_in_cents, provider, created_at")
+        .in("order_id", orderIds);
+      for (const row of paymentRows ?? []) {
+        payments.push({
+          id: row.id,
+          orderId: row.order_id,
+          status: row.status,
+          amountInCents: row.amount_in_cents,
+          provider: row.provider,
+          createdAt: row.created_at,
+        });
+      }
+    }
+  }
+
+  const { data: radarRows } = await admin
+    .from("radar_subscriptions")
+    .select(
+      "id, group_id, status, mode, current_appointment_date, target_min_date, target_max_date, last_verified_date, pending_slot_date, created_at, updated_at",
+    )
+    .eq("owner_id", userId);
+
   await admin.from("event_logs").insert({
     type: "vault.export",
     payload_min: {
@@ -179,8 +265,8 @@ export async function exportSubjectData(admin: AdminClient, userId: string) {
   return {
     exportedAt: new Date().toISOString(),
     profile: profile
-      ? { id: profile.id, email: profile.email, createdAt: profile.created_at }
-      : { id: userId, email: null, createdAt: null },
+      ? { id: profile.id, email: profile.email, phone, createdAt: profile.created_at }
+      : { id: userId, email: null, phone: null, createdAt: null },
     travelers: owned.map((row) => ({
       id: row.id,
       countryOrigin: row.country_origin,
@@ -190,6 +276,35 @@ export async function exportSubjectData(admin: AdminClient, userId: string) {
     })),
     vaultDocuments: documents,
     applications,
+    groups: (ownedGroups ?? []).map((row) => ({
+      id: row.id,
+      agencyId: row.agency_id,
+      attributedAt: row.attributed_at,
+      radarPaidAt: row.radar_paid_at,
+      createdAt: row.created_at,
+    })),
+    memberships: (memberships ?? []).map((row) => ({
+      groupId: row.group_id,
+      travelerId: row.traveler_id,
+      role: row.role,
+      isMinor: row.is_minor,
+      guardianTravelerId: row.guardian_traveler_id,
+    })),
+    orders,
+    payments,
+    radarSubscriptions: (radarRows ?? []).map((row) => ({
+      id: row.id,
+      groupId: row.group_id,
+      status: row.status,
+      mode: row.mode,
+      currentAppointmentDate: row.current_appointment_date,
+      targetMinDate: row.target_min_date,
+      targetMaxDate: row.target_max_date,
+      lastVerifiedDate: row.last_verified_date,
+      pendingSlotDate: row.pending_slot_date,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    })),
     consents: (consents ?? []).map((row) => ({
       id: row.id,
       purpose: row.purpose,
