@@ -423,13 +423,14 @@
       "blankDoesNotApply": true
     },
     {
-      "required": true,
+      "required": false,
       "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "mailingSame",
       "chapter": "direccion-contacto",
-      "labelEs": "¿Recibes cartas y paquetes en tu casa?",
+      "labelEs": "Esta es también mi dirección de correspondencia",
       "type": "yesno",
+      "assumed": "yes",
       "options": [
         {
           "value": "yes",
@@ -442,6 +443,95 @@
       ],
       "mapsTo": {
         "ds160": "Mailing Address Same as Home",
+        "ceacPage": "address-phone"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "mailingCountry",
+      "chapter": "direccion-contacto",
+      "labelEs": "País",
+      "type": "text",
+      "showIf": {
+        "field": "mailingSame",
+        "equals": "no"
+      },
+      "mapsTo": {
+        "ds160": "Mailing Address Country/Region",
+        "ceacPage": "address-phone"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "mailingStreet",
+      "chapter": "direccion-contacto",
+      "labelEs": "Dirección de correspondencia",
+      "type": "text",
+      "showIf": {
+        "field": "mailingSame",
+        "equals": "no"
+      },
+      "mapsTo": {
+        "ds160": "Mailing Address Line 1",
+        "ceacPage": "address-phone"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "mailingCity",
+      "chapter": "direccion-contacto",
+      "labelEs": "Ciudad",
+      "type": "text",
+      "showIf": {
+        "field": "mailingSame",
+        "equals": "no"
+      },
+      "mapsTo": {
+        "ds160": "Mailing Address City",
+        "ceacPage": "address-phone"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "mailingState",
+      "chapter": "direccion-contacto",
+      "labelEs": "Departamento",
+      "type": "text",
+      "doesNotApply": true,
+      "showIf": {
+        "field": "mailingSame",
+        "equals": "no"
+      },
+      "mapsTo": {
+        "ds160": "Mailing Address State/Province",
+        "ceacPage": "address-phone"
+      }
+    },
+    {
+      "required": false,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "mailingPostal",
+      "chapter": "direccion-contacto",
+      "labelEs": "Código postal",
+      "type": "text",
+      "doesNotApply": true,
+      "blankDoesNotApply": true,
+      "showIf": {
+        "field": "mailingSame",
+        "equals": "no"
+      },
+      "assumed": "DOES_NOT_APPLY",
+      "mapsTo": {
+        "ds160": "Mailing Address Postal Zone",
         "ceacPage": "address-phone"
       }
     },
