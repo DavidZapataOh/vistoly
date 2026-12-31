@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Ds160Copilot } from "@/components/app/ds160-copilot";
+import { redirectUnlessPermanentAccount } from "@/lib/auth/require-permanent-page";
 
 export const metadata: Metadata = {
   title: "Copiloto DS-160 · Vistoly",
 };
 
-export default function Ds160Page() {
+export default async function Ds160Page() {
+  await redirectUnlessPermanentAccount("/ds160");
   return (
     <Suspense fallback={null}>
       <Ds160Copilot />

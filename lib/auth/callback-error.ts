@@ -1,3 +1,6 @@
+import { isGoogleLinkFallbackCallback } from "@/lib/auth/google-sign-in";
+import { sanitizeNextPath } from "@/lib/auth/next-path";
+
 export type AuthCallbackErrorCode = "expired" | "invalid" | "missing";
 
 export function classifyAuthCallbackError(input: {
@@ -20,6 +23,18 @@ export function classifyAuthCallbackError(input: {
   return "invalid";
 }
 
-export function cuentaErrorPath(code: AuthCallbackErrorCode): string {
-  return `/cuenta?error=${code}`;
+export function cuentaErrorPath(code: AuthCallbackErrorCode, nextPath?: string | null): string {
+  const params = new URLSearchParams({ error: code });
+  if (nextPath) {
+    params.set("next", sanitizeNextPath(nextPath));
+  }
+  return `/cuenta?${params.toString()}`;
 }
+
+export function authContinuePath(nextPath: string, retryGoogle = false): string {
+  const params = new URLSearchParams({ next: sanitizeNextPath(nextPath) });
+  if (retryGoogle) params.set("retry", "google");
+  return `/auth/continuar?${params.toString()}`;
+}
+
+export { isGoogleLinkFallbackCallback };

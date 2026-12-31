@@ -1,4 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
+import { grantPermanentE2eSession } from "../helpers/e2e-session";
+
+test.beforeEach(async ({ page }) => {
+  await grantPermanentE2eSession(page);
+});
 
 const BANNED = ["1 toque", "Toca una respuesta", "Demostración", "Ejemplo ilustrativo"];
 

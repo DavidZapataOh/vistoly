@@ -79,6 +79,27 @@ describe("POST /api/vault/passport", () => {
     expect(hasCurrentSensitiveConsent).not.toHaveBeenCalled();
   });
 
+  it("rejects anonymous sessions before storing passport data", async () => {
+    getClaims.mockResolvedValue({
+      data: { claims: { sub: USER, is_anonymous: true } },
+      error: null,
+    });
+    const { POST } = await import("@/app/api/vault/passport/route");
+    const response = await POST(
+      new Request("http://localhost/api/vault/passport", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          travelerId: TRAVELER,
+          source: "manual",
+          fields: FIELDS,
+          checksPassed: false,
+        }),
+      }),
+    );
+    expect(response.status).toBe(401);
+  });
+
   it("returns 403 when personal-data consent is missing", async () => {
     getClaims.mockResolvedValue({
       data: { claims: { sub: USER } },

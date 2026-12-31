@@ -3,7 +3,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useMemo, useState } from "react";
+import { GoogleMark } from "@/components/app/google-mark";
 import { PersonalConsentField } from "@/components/app/personal-consent-field";
+import {
+  GOOGLE_OPEN_FAILED_COPY,
+  markDiagnosisRestorePending,
+  startGoogleSignIn,
+} from "@/lib/auth/google-sign-in";
+import { continuesPaidJourney } from "@/lib/auth/journey";
 import { sanitizeNextPath } from "@/lib/auth/next-path";
 import { ensureAnonymousSession } from "@/lib/scan/session";
 import { CONSENT_REQUIRED_COPY, saveDiagnosisToServer } from "@/lib/scan/save-diagnosis";
@@ -12,7 +19,8 @@ import { createClient } from "@/lib/supabase/browser";
 type AccountFormProps = {
   errorCode: string | null;
   nextPath: string;
-  hasSession?: boolean;
+  permanentAccount?: boolean;
+  consentGranted?: boolean;
 };
 
 function errorCopy(code: string | null): string | null {
@@ -21,6 +29,9 @@ function errorCopy(code: string | null): string | null {
   }
   if (code === "invalid" || code === "missing") {
     return "No pudimos abrir ese enlace. Pide uno nuevo para guardar tu progreso.";
+  }
+  if (code === "google") {
+    return GOOGLE_OPEN_FAILED_COPY;
   }
   return null;
 }
@@ -32,27 +43,15 @@ function saveFailureCopy(result: "consent_failed" | "upload_failed"): string {
   return "No pudimos registrar tu autorización. Revisa tu conexión e inténtalo de nuevo.";
 }
 
-function continuesJourney(nextPath: string): boolean {
-  return (
-    nextPath === "/expediente" ||
-    nextPath.startsWith("/expediente/") ||
-    nextPath === "/grupo" ||
-    nextPath.startsWith("/grupo/") ||
-    nextPath === "/pasaporte" ||
-    nextPath.startsWith("/pasaporte?") ||
-    nextPath === "/ds160" ||
-    nextPath.startsWith("/ds160?") ||
-    nextPath === "/practica" ||
-    nextPath.startsWith("/practica?") ||
-    nextPath === "/checkout" ||
-    nextPath.startsWith("/checkout?")
-  );
-}
-
-export function AccountForm({ errorCode, nextPath, hasSession = false }: AccountFormProps) {
+export function AccountForm({
+  errorCode,
+  nextPath,
+  permanentAccount = false,
+  consentGranted = false,
+}: AccountFormProps) {
   const router = useRouter();
   const [email, setEmail] = useState("");
-  const [accepted, setAccepted] = useState(false);
+  const [accepted, setAccepted] = useState(consentGranted);
   const [consentError, setConsentError] = useState<string | null>(null);
   const [status, setStatus] = useState<"idle" | "sending" | "sent" | "error">("idle");
   const [message, setMessage] = useState<string | null>(errorCopy(errorCode));
@@ -60,9 +59,10 @@ export function AccountForm({ errorCode, nextPath, hasSession = false }: Account
     process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
   );
   const continueHref = useMemo(() => sanitizeNextPath(nextPath), [nextPath]);
-  const journey = continuesJourney(continueHref);
+  const journey = continuesPaidJourney(continueHref);
   const skipHref = journey ? "/resultado" : continueHref;
-  const primaryLabel = errorCode
+  const resendLink = errorCode === "expired" || errorCode === "invalid" || errorCode === "missing";
+  const primaryLabel = resendLink
     ? "Pedir otro enlace"
     : journey
       ? "Continuar a mi expediente"
@@ -75,7 +75,7 @@ export function AccountForm({ errorCode, nextPath, hasSession = false }: Account
   }, [nextPath]);
 
   function requireConsent(): boolean {
-    if (accepted) {
+    if (consentGranted || accepted) {
       setConsentError(null);
       return true;
     }
@@ -85,6 +85,7 @@ export function AccountForm({ errorCode, nextPath, hasSession = false }: Account
 
   async function authorizeDiagnosis(): Promise<boolean> {
     await ensureAnonymousSession();
+    if (consentGranted) return true;
     const result = await saveDiagnosisToServer(window.localStorage);
     if (result === "saved") return true;
     setStatus("error");
@@ -105,7 +106,7 @@ export function AccountForm({ errorCode, nextPath, hasSession = false }: Account
     if (!requireConsent()) return;
 
     if (!email.trim()) {
-      if (hasSession && journey) {
+      if (permanentAccount && journey) {
         await continueAfterConsent();
         return;
       }
@@ -180,22 +181,15 @@ export function AccountForm({ errorCode, nextPath, hasSession = false }: Account
     try {
       const supabase = createClient();
       const { data: claims } = await supabase.auth.getClaims();
-      if (claims?.claims?.is_anonymous === true) {
-        const { error } = await supabase.auth.linkIdentity({
-          provider: "google",
-          options: { redirectTo },
-        });
-        if (error) throw error;
-        return;
-      }
-      const { error } = await supabase.auth.signInWithOAuth({
-        provider: "google",
-        options: { redirectTo },
+      markDiagnosisRestorePending(window.sessionStorage);
+      const { error } = await startGoogleSignIn(supabase, {
+        redirectTo,
+        isAnonymous: claims?.claims?.is_anonymous === true,
       });
       if (error) throw error;
     } catch {
       setStatus("error");
-      setMessage("No pudimos abrir Google. Puedes guardar el progreso con tu correo.");
+      setMessage(GOOGLE_OPEN_FAILED_COPY);
     }
   }
 
@@ -230,15 +224,22 @@ export function AccountForm({ errorCode, nextPath, hasSession = false }: Account
           className="min-h-[52px] rounded-[12px] border border-linea bg-blanco px-4 text-[16px] text-tinta placeholder:text-tinta-2"
           placeholder="laura@correo.com"
         />
-        <PersonalConsentField
-          id="cuenta-datos-personales"
-          checked={accepted}
-          onChange={(next) => {
-            setAccepted(next);
-            if (next) setConsentError(null);
-          }}
-          error={consentError}
-        />
+        {consentGranted ? (
+          <p className="text-[15px] leading-snug text-tinta-2">
+            Tu autorización para guardar respuestas y diagnóstico ya está registrada. Falta entrar a tu
+            cuenta.
+          </p>
+        ) : (
+          <PersonalConsentField
+            id="cuenta-datos-personales"
+            checked={accepted}
+            onChange={(next) => {
+              setAccepted(next);
+              if (next) setConsentError(null);
+            }}
+            error={consentError}
+          />
+        )}
         <button
           type="submit"
           disabled={status === "sending"}
@@ -257,8 +258,10 @@ export function AccountForm({ errorCode, nextPath, hasSession = false }: Account
       <button
         type="button"
         onClick={() => void continueWithGoogle()}
-        className="inline-flex min-h-[52px] w-full items-center justify-center rounded-[12px] border border-linea bg-blanco px-5 text-[16px] font-semibold text-tinta"
+        disabled={status === "sending"}
+        className="inline-flex min-h-[52px] w-full items-center justify-center gap-3 rounded-[12px] border border-linea bg-blanco px-5 text-[16px] font-semibold text-tinta disabled:opacity-60"
       >
+        <GoogleMark />
         Continuar con Google
       </button>
 
