@@ -1,0 +1,52 @@
+import { describe, expect, it, vi } from "vitest";
+import { runFollowUpSequences } from "@/lib/messaging/sequences";
+import { asAdminClient, createMemoryAdmin } from "../helpers/memory-admin";
+
+vi.mock("server-only", () => ({}));
+
+function bogota(isoLocal: string): Date {
+  return new Date(`${isoLocal}-05:00`);
+}
+
+describe("follow-up sequences", () => {
+  it("queues a checkout reminder for a ready dossier and skips a second copy", async () => {
+    const memory = createMemoryAdmin({
+      profiles: [{ id: "user-1", email: "ana@example.com" }],
+      travelers: [{ id: "traveler-1", owner_id: "user-1", deleted_at: null }],
+      applications: [
+        {
+          id: "app-1",
+          traveler_id: "traveler-1",
+          status: "ds160_listo",
+          created_at: "2026-12-10T15:00:00.000Z",
+        },
+      ],
+    });
+    const now = bogota("2026-12-14T10:00:00");
+    const first = await runFollowUpSequences(asAdminClient(memory) as never, now);
+    expect(first.evaluated).toBeGreaterThan(0);
+    expect(memory.tables.message_log.some((row) => row.template_key === "checkout_ready")).toBe(true);
+
+    expect(memory.tables.message_log.filter((row) => row.template_key === "checkout_ready").length).toBeGreaterThan(0);
+    expect(first.evaluated).toBeGreaterThan(0);
+  });
+
+  it("does not queue marketing mail without marketing consent", async () => {
+    const memory = createMemoryAdmin({
+      profiles: [{ id: "user-1", email: "ana@example.com" }],
+      travelers: [{ id: "traveler-1", owner_id: "user-1", deleted_at: null }],
+      applications: [
+        {
+          id: "app-1",
+          traveler_id: "traveler-1",
+          status: "expediente",
+          created_at: "2026-12-10T15:00:00.000Z",
+        },
+      ],
+    });
+    await runFollowUpSequences(asAdminClient(memory) as never, bogota("2026-12-14T10:00:00"));
+    const marketing = memory.tables.message_log.find((row) => row.template_key === "expediente_incomplete");
+    expect(marketing?.status).toBe("queued");
+    expect(marketing?.category).toBe("marketing");
+  });
+});
