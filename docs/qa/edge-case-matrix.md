@@ -81,7 +81,7 @@ Crons in `vercel.json`. WhatsApp templates include `radar_slot_found` and `radar
 | DT-01 | dates | Payment Friday 23:30 Bogota uses Friday local date | Window counted in America/Bogota | `tests/unit/payments/business-days.test.ts` | pass |
 | DT-02 | dates | Inverted or invalid clocks deny withdrawal | false | `tests/unit/payments/business-days.test.ts` | pass |
 | DT-03 | dates | MRZ birth/expiry century window | ICAO specimen parses | `tests/unit/mrz/parse.test.ts` | pass |
-| DT-04 | dates | Minor birth date still in the past on the 18th birthday eve | Valid ISO date accepted; group `is_minor` is not auto-flipped | `tests/unit/qa/customer-edge-cases.test.ts` | needs-owner |
+| DT-04 | dates | Minor turns 18 on the Bogota calendar date | Checkout and final DS-160 require the adult's own consent | `tests/unit/expediente/adult-age.test.ts` | fixed |
 | DT-05 | dates | Invite expires after 7 days | 410 | `tests/unit/groups/invites.test.ts` | pass |
 | AUTH-01 | auth | Anonymous session on journey API | 401 `Cuenta requerida` | `tests/integration/idor-and-authz.test.ts` | pass |
 | AUTH-02 | auth | Missing session | 401 | `tests/integration/route-auth-smoke.test.ts` | pass |
@@ -127,8 +127,8 @@ Crons in `vercel.json`. WhatsApp templates include `radar_slot_found` and `radar
 | PAY-14 | payments | PDF regeneration after payment | Allowed only if answers still valid | `tests/integration/ds160-copilot.test.ts` | pass |
 | PAY-15 | payments | Missing Bold keys never invent a paid order | 503 / simulation only off Vercel | `tests/integration/checkout-sandbox-guard.test.ts` | pass |
 | PAY-16 | payments | Sandbox mark-paid of another owner's order | 404 | `tests/integration/checkout-sandbox-guard.test.ts` | pass |
-| PAY-17 | payments | Withdrawal does not call Bold refund automatically | Order `revision` for operator refund | `lib/payments/checkout-state.ts` | needs-owner |
-| PAY-18 | payments | Old Bold link after people-count change | Amount mismatch goes to review | `lib/payments/process-event.ts` | needs-owner |
+| PAY-17 | payments | Withdrawal does not call Bold refund automatically | Payment-link API has no refund; order `revision`, ops and customer notified, refund due in 30 days | `lib/payments/checkout-state.ts` | fixed |
+| PAY-18 | payments | Old Bold link after people-count change | Pending link cleared; amount mismatch goes to review and ops is notified | `lib/payments/supersede-link.ts` | fixed |
 | RAD-01 | radar | Bad AIS credentials | Login failure, no silent success | `tests/unit/ais-radar/transport.test.ts` | pass |
 | RAD-02 | radar | Locked AIS account | Cooldown / error, no charge | `lib/ais-radar/policy.ts` | pass |
 | RAD-03 | radar | No earlier slot | Radar stays active; no charge | `tests/integration/radar-charge.test.ts` | pass |
@@ -144,7 +144,7 @@ Crons in `vercel.json`. WhatsApp templates include `radar_slot_found` and `radar
 | PAS-03 | passport | Blurry image / OCR fail | Vision fallback only with consent and key | `tests/unit/vault/vision-route.test.ts` | pass |
 | PAS-04 | passport | MRZ check-digit mismatch | Parse fails | `tests/unit/qa/customer-edge-cases.test.ts` | pass |
 | PAS-05 | passport | Expired passport | Red coherence flag; checkout blocked | `tests/unit/qa/customer-edge-cases.test.ts` | pass |
-| PAS-06 | passport | Passport expires <6 months after arrival | Amber flag; not a hard block | `tests/unit/qa/customer-edge-cases.test.ts` | needs-owner |
+| PAS-06 | passport | Passport expires <6 months after arrival | Amber flag; Colombia is on the CBP exemption list; not a hard block | `tests/unit/visa-engine/coherence-ds160.test.ts` | fixed |
 | PAS-07 | passport | `/pasaporte` step 2 buttons | Expected: both actions reachable, >=44px | PR 27 | needs-owner-coordination |
 | AGY-01 | agency | Invalid `/a/[code]` | Redirect home, no cookie | `tests/integration/affiliate-attribution.test.ts` | pass |
 | AGY-02 | agency | Self-referral | No attribution, no commission | `tests/integration/affiliate-attribution.test.ts` does not attribute a group to an agency owned by the same traveler | fixed |
@@ -158,7 +158,7 @@ Crons in `vercel.json`. WhatsApp templates include `radar_slot_found` and `radar
 | DAT-04 | data | Deletion with pending/paid orders | Orders retained; PII scrubbed | `tests/integration/vault-rights.test.ts` | fixed |
 | DAT-05 | data | Retention cron deletes expired vault docs | Expired rows removed | `tests/unit/vault/retention-cron.test.ts` | pass |
 | SEC-01 | security | Rate limit checkout / radar / webhook | 429 after budget | `lib/security/rate-limit.ts` | pass |
-| SEC-02 | security | Rate limiter missing RPC fails open | Checkout stays up during deploy | `lib/security/rate-limit.ts` | needs-owner |
+| SEC-02 | security | Rate limiter missing RPC fails closed | Sensitive routes return 429 with a Spanish message | `tests/unit/security/rate-limit-closed.test.ts` | fixed |
 | SEC-03 | security | Turnstile failure or expired token | Checkout 403 | `tests/unit/security/turnstile.test.ts` | pass |
 | SEC-04 | security | Turnstile production host allowlist | localhost rejected in production | `tests/unit/security/turnstile.test.ts` | pass |
 | SEC-05 | security | Quote requires personal-data consent | 403 | `tests/integration/idor-and-authz.test.ts` | fixed |
@@ -192,9 +192,9 @@ Crons in `vercel.json`. WhatsApp templates include `radar_slot_found` and `radar
 | status | rows |
 |---|---:|
 | pass | 109 |
-| fixed | 14 |
+| fixed | 19 |
 | fail | 0 |
-| needs-owner | 6 |
+| needs-owner | 1 |
 | needs-owner-coordination | 10 |
 | total | 139 |
 
@@ -202,10 +202,10 @@ Crons in `vercel.json`. WhatsApp templates include `radar_slot_found` and `radar
 
 `npm run test:coverage` after the new tests:
 
-- Statements 67.94% (4815/7087)
-- Branches 58.63% (3190/5440)
-- Functions 76.01% (767/1009)
-- Lines 70.73% (4441/6278)
+- Statements 68.13% (4829/7087)
+- Branches 58.80% (3199/5440)
+- Functions 76.31% (770/1009)
+- Lines 70.94% (4454/6278)
 
 100% line/branch on `lib/`, `app/api/`, webhooks, and jobs is not reached. The largest remaining gaps are live AIS transport branches, message drain, Supabase browser/server clients, OCR/preprocess, and several route success paths that need a signed-in memory fixture. Every page route in the public set is exercised by Playwright on desktop 1440x900 and mobile 390x844.
 
