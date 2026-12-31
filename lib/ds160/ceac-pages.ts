@@ -1,6 +1,7 @@
 import { formatCeacValue } from "@/lib/ds160/format";
 import { US_B1B2_DS160_SCHEMA } from "@/lib/visa-engine/ds160/schema";
 import type { Ds160Answers, Ds160Field, Ds160Schema } from "@/lib/visa-engine/ds160/types";
+import { isDoesNotApplyValue } from "@/lib/visa-engine/ds160/validate";
 import { isFieldVisible } from "@/lib/visa-engine/mapping";
 
 export const CEAC_PAGE_IDS = [
@@ -166,6 +167,8 @@ export function ceacValueForField(field: Ds160Field, answers: Ds160Answers): str
   const raw = field.assumed !== undefined && (saved === null || saved === undefined || saved === "") ? field.assumed : saved;
   if (field.blankDoesNotApply && (raw === null || raw === undefined || String(raw).trim() === "")) return "DOES NOT APPLY";
   if (raw === null || raw === undefined) return "";
+  // The only DS-160 field that takes letters outside the English alphabet.
+  if (field.id === "fullNameNative" && !isDoesNotApplyValue(raw)) return String(raw).trim();
   if (field.type === "email" && typeof raw === "string") {
     return raw.trim().toUpperCase();
   }

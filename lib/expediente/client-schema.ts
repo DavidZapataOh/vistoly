@@ -4,13 +4,21 @@ import { computeChapterProgress, isFieldVisible } from "@/lib/visa-engine/mappin
 
 export const CLIENT_DS160_SCHEMA = US_B1B2_DS160_SCHEMA;
 
+const NON_LATIN = /[^\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]/u;
+
+/** Fields with an assumed answer stay hidden, except when the typed name needs its native alphabet. */
+function isAsked(field: Ds160Field, answers: Ds160Answers): boolean {
+  if (field.assumed === undefined) return true;
+  return (field.askIfNonLatin ?? []).some((id) => NON_LATIN.test(String(answers[id] ?? "")));
+}
+
 export function clientChapters(): Ds160Chapter[] {
   return CLIENT_DS160_SCHEMA.chapters;
 }
 
 export function clientFieldsForChapter(chapterId: string, answers: Ds160Answers): Ds160Field[] {
   return CLIENT_DS160_SCHEMA.fields.filter(
-    (field) => field.chapter === chapterId && field.assumed === undefined && isFieldVisible(field, answers),
+    (field) => field.chapter === chapterId && isAsked(field, answers) && isFieldVisible(field, answers),
   );
 }
 

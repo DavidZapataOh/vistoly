@@ -8,7 +8,7 @@ test("the postal code can stay blank", async ({ page }) => {
   await expect(page.getByText("Si no lo sabes, déjalo en blanco.")).toBeVisible();
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-${test.info().project.name}.png` });
   await page.getByRole("button", { name: "Continuar" }).click();
-  await expect(page.getByRole("heading", { name: "Teléfono principal" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Tu número de celular" })).toBeVisible();
 });
 
 test("the mailing address opens only when it is different from home", async ({ page }) => {

@@ -39,17 +39,17 @@ describe("dossier answer validation", () => {
   });
 
   it("keeps the dossier open while a Does Not Apply field is still blank", () => {
-    const { fullNameNative: _blank, ...withoutNativeName } = completeDs160Answers();
+    const { nationalId: _blank, ...withoutNationalId } = completeDs160Answers();
     void _blank;
-    const chapter = (answers: typeof withoutNativeName) =>
+    const chapter = (answers: typeof withoutNationalId) =>
       computeChapterProgress(US_B1B2_DS160_SCHEMA, answers).chapters["pasaporte-personal"]!;
-    expect(getMissingRequiredFields(US_B1B2_DS160_SCHEMA, withoutNativeName).map((field) => field.id)).toEqual([
-      "fullNameNative",
+    expect(getMissingRequiredFields(US_B1B2_DS160_SCHEMA, withoutNationalId).map((field) => field.id)).toEqual([
+      "nationalId",
     ]);
-    expect(canMarkDs160Ready(US_B1B2_DS160_SCHEMA, withoutNativeName)).toBe(false);
-    expect(chapter(withoutNativeName).done).toBe(chapter(withoutNativeName).total - 1);
+    expect(canMarkDs160Ready(US_B1B2_DS160_SCHEMA, withoutNationalId)).toBe(false);
+    expect(chapter(withoutNationalId).done).toBe(chapter(withoutNationalId).total - 1);
 
-    const answered = { ...withoutNativeName, fullNameNative: DOES_NOT_APPLY };
+    const answered = { ...withoutNationalId, nationalId: DOES_NOT_APPLY };
     expect(canMarkDs160Ready(US_B1B2_DS160_SCHEMA, answered)).toBe(true);
     expect(chapter(answered).done).toBe(chapter(answered).total);
   });
@@ -63,7 +63,7 @@ describe("dossier answer validation", () => {
     expect(isValidAnswer(surnames, DOES_NOT_APPLY)).toBe(false);
     expect(isValidAnswer(nationalId, DOES_NOT_APPLY)).toBe(true);
 
-    const issues = stepIssues([nativeName], {});
+    const issues = stepIssues([nationalId], {});
     expect(issues[0]?.message).toMatch(/No aplica/);
 
     const complete = completeDs160Answers({ nationalId: DOES_NOT_APPLY, birthState: DOES_NOT_APPLY });
