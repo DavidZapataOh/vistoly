@@ -54,6 +54,11 @@ function nextStepLabel(chapterId: string, fallback: string) {
   return NEXT_STEP_LABEL[chapterId] ?? fallback;
 }
 
+function groupCardName(person: { role: string; name: string; roleLabel: string }) {
+  if (person.role === "titular" && (!person.name.trim() || person.name === person.roleLabel)) return "Tú";
+  return person.name;
+}
+
 export function ExpedienteHub() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -287,7 +292,7 @@ export function ExpedienteHub() {
                   <li key={person.travelerId}>
                     <span className="ex-avatar">{person.initials}</span>
                     <span>
-                      <span className="ex-mini-name">{person.name}</span>
+                      <span className="ex-mini-name">{groupCardName(person)}</span>
                       <span className="ex-mini-role">{person.roleLabel}</span>
                     </span>
                     <span className="ex-mini-status">

@@ -25,6 +25,19 @@ describe("dossier answer validation", () => {
     expect(canMarkDs160Ready(US_B1B2_DS160_SCHEMA, { surnames: "LOPEZ" })).toBe(false);
   });
 
+  it("does not count a default birth country until city and department are filled", () => {
+    const countryOnly = computeChapterProgress(US_B1B2_DS160_SCHEMA, { birthCountry: "COL" });
+    const withCity = computeChapterProgress(US_B1B2_DS160_SCHEMA, { birthCountry: "COL", birthCity: "Bogotá" });
+    const completePlace = computeChapterProgress(US_B1B2_DS160_SCHEMA, {
+      birthCountry: "COL",
+      birthCity: "Bogotá",
+      birthState: "Bogotá, D.C.",
+    });
+    expect(countryOnly.chapters["pasaporte-personal"]?.done).toBe(0);
+    expect(withCity.chapters["pasaporte-personal"]?.done).toBe(0);
+    expect(completePlace.chapters["pasaporte-personal"]?.done).toBe(2);
+  });
+
   it("counts an explicit No aplica only on fields that allow it", () => {
     const nativeName = ds160FieldById("fullNameNative")!;
     const surnames = ds160FieldById("surnames")!;
