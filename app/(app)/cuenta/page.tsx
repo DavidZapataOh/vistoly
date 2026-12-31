@@ -128,7 +128,7 @@ export default async function CuentaPage({
             <div className="mt-8">
               <AccountForm
                 errorCode={params.error ?? null}
-                nextPath={nextPath}
+                nextPath={params.next ?? ""}
                 permanentAccount={permanent}
                 consentGranted={consented}
               />

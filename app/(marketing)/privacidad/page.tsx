@@ -36,6 +36,10 @@ const BLOCKS: [string, string][] = [
     "Borrar mis datos",
     "Desde tu cuenta puedes borrar todos tus datos en un clic. También puedes pedirlo a hola@vistoly.com y lo hacemos en un máximo de 15 días hábiles.",
   ],
+  [
+    "Sesiones anónimas sin uso",
+    "Si visitas el diagnóstico sin crear una cuenta, podemos abrir una sesión anónima temporal. Si esa sesión tiene más de 30 días, no tiene autorización de datos, no tiene expediente y no tiene pedidos, la borramos de forma automática. El registro de esa limpieza no guarda correos ni otros datos personales.",
+  ],
 ];
 
 export default function Page() {
@@ -54,7 +58,7 @@ export default function Page() {
               </section>
             ))}
           </div>
-          <p className="mt-12 text-[14px] text-tinta-2">Última actualización: 26 de diciembre de 2026.</p>
+          <p className="mt-12 text-[14px] text-tinta-2">Última actualización: 31 de diciembre de 2026.</p>
         </div>
       </main>
       <Footer />

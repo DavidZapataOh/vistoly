@@ -28,6 +28,7 @@ describe("auth callback errors", () => {
     expect(authContinuePath("/expediente", true)).toBe(
       "/auth/continuar?next=%2Fexpediente&retry=google",
     );
+    expect(authContinuePath(null)).toBe("/auth/continuar");
   });
 
   it("still classifies expired magic links", () => {
