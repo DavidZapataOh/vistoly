@@ -580,6 +580,44 @@ export function createMemoryAdmin(seed?: {
     if (fn === "create_or_get_ds160_order") {
       return { data: null, error: { message: "rpc_unavailable_in_memory" } };
     }
+    if (fn === "reopen_unpaid_ds160") {
+      const application = (tables.applications ?? []).find((row) => row.id === args.p_application_id);
+      if (!application) return { data: null, error: { message: "application not found" } };
+      if (application.status !== "ds160_listo") return { data: application, error: null };
+      const paid = (tables.orders ?? []).some(
+        (row) => row.group_id === application.group_id && row.kind === "ds160" && row.status === "pagado",
+      );
+      const progress = application.ds160_progress;
+      const pdfGenerated =
+        Boolean(
+          progress &&
+            typeof progress === "object" &&
+            !Array.isArray(progress) &&
+            typeof (progress as { ds160_final_generated_at?: unknown }).ds160_final_generated_at === "string" &&
+            (progress as { ds160_final_generated_at: string }).ds160_final_generated_at,
+        ) ||
+        (tables.event_logs ?? []).some(
+          (row) => row.application_id === application.id && row.type === "ds160_final_generated",
+        );
+      if (paid || pdfGenerated) return { data: application, error: null };
+      const next = {
+        ...application,
+        status: "expediente",
+        last_activity_at: new Date().toISOString(),
+      };
+      tables.applications = (tables.applications ?? []).map((row) => (row.id === application.id ? next : row));
+      tables.event_logs = [
+        ...(tables.event_logs ?? []),
+        {
+          id: crypto.randomUUID(),
+          application_id: application.id,
+          type: "ds160_reopened",
+          payload_min: { from: "ds160_listo", to: "expediente", reason: "answers_not_ready" },
+          created_at: new Date().toISOString(),
+        },
+      ];
+      return { data: next, error: null };
+    }
     if (fn !== "transition_application_status") {
       return { data: null, error: { message: `unknown_rpc_${fn}` } };
     }

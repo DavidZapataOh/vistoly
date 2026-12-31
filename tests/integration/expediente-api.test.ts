@@ -305,7 +305,7 @@ describe("expediente and grupo APIs", () => {
     expect((await answersFor(titularHub.activeTravelerId)).surnames).toBe("TITULAR");
   });
 
-  it("clears readyForCheckout after a breaking edit even if status stays ds160_listo", async () => {
+  it("returns status to expediente after a breaking edit and keeps checkout closed", async () => {
     authed();
     const { GET } = await import("@/app/api/expediente/route");
     const hub = (await (await GET(new Request("http://localhost/api/expediente"))).json()) as {
@@ -345,8 +345,20 @@ describe("expediente and grupo APIs", () => {
       readyForCheckout: boolean;
       active: { status: string };
     };
-    expect(broken.active.status).toBe("ds160_listo");
+    expect(broken.active.status).toBe("expediente");
     expect(broken.readyForCheckout).toBe(false);
+    expect(memoryRef.current?.tables.event_logs.some((row) => row.type === "ds160_reopened")).toBe(true);
+
+    const again = await PUT(
+      new Request(`http://localhost/api/expediente/${hub.activeTravelerId}/answers`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ answers: { surnames: "" } }),
+      }),
+      { params: Promise.resolve({ travelerId: hub.activeTravelerId }) },
+    );
+    expect(again.status).toBe(200);
+    expect(((await again.json()) as { status: string }).status).toBe("expediente");
 
     const blocked = await POST(new Request("http://localhost/review", { method: "POST" }), {
       params: Promise.resolve({ travelerId: hub.activeTravelerId }),
@@ -354,5 +366,53 @@ describe("expediente and grupo APIs", () => {
     const blockedBody = (await blocked.json()) as { unlocked: boolean; missing: unknown[] };
     expect(blockedBody.unlocked).toBe(false);
     expect(blockedBody.missing.length).toBeGreaterThan(0);
+  });
+
+  it("does not reopen a paid dossier when answers are edited", async () => {
+    authed();
+    const { GET } = await import("@/app/api/expediente/route");
+    const hub = (await (await GET(new Request("http://localhost/api/expediente"))).json()) as {
+      activeTravelerId: string;
+    };
+    const { PUT } = await import("@/app/api/expediente/[travelerId]/answers/route");
+    const { POST } = await import("@/app/api/expediente/[travelerId]/review/route");
+    await PUT(
+      new Request(`http://localhost/api/expediente/${hub.activeTravelerId}/answers`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ answers: completeDs160Answers() }),
+      }),
+      { params: Promise.resolve({ travelerId: hub.activeTravelerId }) },
+    );
+    await POST(new Request("http://localhost/review", { method: "POST" }), {
+      params: Promise.resolve({ travelerId: hub.activeTravelerId }),
+    });
+
+    const application = memoryRef.current!.tables.applications.find((row) => row.traveler_id === hub.activeTravelerId);
+    if (application) application.status = "pagado";
+    memoryRef.current!.tables.orders.push({
+      id: crypto.randomUUID(),
+      group_id: application?.group_id,
+      kind: "ds160",
+      amount_cop: 199000,
+      people_count: 1,
+      reference: "vis_paid_keep",
+      status: "pagado",
+      created_at: new Date().toISOString(),
+    });
+
+    const saved = await PUT(
+      new Request(`http://localhost/api/expediente/${hub.activeTravelerId}/answers`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ answers: { surnames: "" } }),
+      }),
+      { params: Promise.resolve({ travelerId: hub.activeTravelerId }) },
+    );
+    expect(saved.status).toBe(200);
+    expect(((await saved.json()) as { status: string }).status).toBe("pagado");
+    expect(memoryRef.current?.tables.applications.find((row) => row.traveler_id === hub.activeTravelerId)?.status).toBe(
+      "pagado",
+    );
   });
 });

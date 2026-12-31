@@ -70,7 +70,7 @@ export function ExpedienteReview() {
         setCanEdit(data.active?.canReadAnswers !== false);
         setAnswers(data.active?.answers ?? {});
         setFlags(data.active?.flags ?? []);
-        setUnlocked(Boolean(data.readyForCheckout ?? data.active?.readyForCheckout));
+        setUnlocked(data.readyForCheckout === true && data.active?.readyForCheckout === true);
         if (data.pricing?.serviceTotalCop) setPrice(data.pricing.serviceTotalCop);
       } catch {
         if (!cancelled) setNote("Inicia sesión para validar tu expediente.");
