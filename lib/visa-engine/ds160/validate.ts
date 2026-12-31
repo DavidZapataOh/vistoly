@@ -3,7 +3,7 @@ import type { Ds160AnswerValue, Ds160Field } from "./types";
 export const DOES_NOT_APPLY = "DOES_NOT_APPLY";
 export const DO_NOT_KNOW = "DO_NOT_KNOW";
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL_RE = /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i;
 const PHONE_RE = /^\+?[0-9][0-9\s().-]{5,18}[0-9]$/;
 const PASSPORT_RE = /^[A-Z0-9]{5,15}$/i;
 const NATIONAL_ID_RE = /^[0-9A-Z.-]{5,20}$/i;
