@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { Disclosure } from "@/components/app/disclosure";
 import { ScannerHeader } from "@/components/app/scanner-header";
+import { StepRail, VkIcon, formatSpanishDate } from "@/components/app/visual-kit";
 import { RADAR_MANDATE_TEXT } from "@/lib/ais-radar/mandate-copy";
 import type { RadarSafeSubscription, RadarTimelineEvent } from "@/lib/ais-radar/types";
 import "@/app/scanner.css";
@@ -35,6 +37,30 @@ const EVENT_LABELS: Record<string, string> = {
   charge_skipped_already_paid: "Este grupo ya había pagado el radar",
 };
 
+function isoToColombian(iso: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
+  const [year, month, day] = iso.split("-");
+  return `${day}/${month}/${year}`;
+}
+
+function colombianToIso(value: string): string | null {
+  const trimmed = value.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(trimmed);
+  if (!match) return null;
+  const day = Number(match[1]);
+  const month = Number(match[2]);
+  const year = Number(match[3]);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
+  return `${match[3]}-${match[2]}-${match[1]}`;
+}
+
+function publicRadarError(message: string): string {
+  if (/supabase no está configurado/i.test(message)) return "No se pudo leer el radar.";
+  return message;
+}
+
 function formatWhen(value: string | null): string {
   if (!value) return "Aún no hay revisión";
   return new Intl.DateTimeFormat("es-CO", {
@@ -62,9 +88,9 @@ export function RadarApp() {
   function applyState(payload: RadarState) {
     setState(payload);
     if (payload.subscription) {
-      setCurrentAppointmentDate(payload.subscription.currentAppointmentDate);
-      setTargetMinDate(payload.subscription.targetMinDate);
-      setTargetMaxDate(payload.subscription.targetMaxDate);
+      setCurrentAppointmentDate(isoToColombian(payload.subscription.currentAppointmentDate));
+      setTargetMinDate(isoToColombian(payload.subscription.targetMinDate));
+      setTargetMaxDate(isoToColombian(payload.subscription.targetMaxDate));
       setNeedsAsc(payload.subscription.needsAsc);
       setMode(payload.subscription.mode);
       setScheduleId(payload.subscription.scheduleId);
@@ -75,7 +101,7 @@ export function RadarApp() {
     const response = await fetch("/api/radar");
     const payload = (await response.json()) as RadarState & { error?: string };
     if (!response.ok) {
-      setError(payload.error ?? "No se pudo leer el radar.");
+      setError(publicRadarError(payload.error ?? "No se pudo leer el radar."));
       return;
     }
     applyState(payload);
@@ -88,14 +114,14 @@ export function RadarApp() {
       const payload = (await response.json()) as RadarState & { error?: string };
       if (cancelled) return;
       if (!response.ok) {
-        setError(payload.error ?? "No se pudo leer el radar.");
+        setError(publicRadarError(payload.error ?? "No se pudo leer el radar."));
         return;
       }
       setState(payload);
       if (payload.subscription) {
-        setCurrentAppointmentDate(payload.subscription.currentAppointmentDate);
-        setTargetMinDate(payload.subscription.targetMinDate);
-        setTargetMaxDate(payload.subscription.targetMaxDate);
+        setCurrentAppointmentDate(isoToColombian(payload.subscription.currentAppointmentDate));
+        setTargetMinDate(isoToColombian(payload.subscription.targetMinDate));
+        setTargetMaxDate(isoToColombian(payload.subscription.targetMaxDate));
         setNeedsAsc(payload.subscription.needsAsc);
         setMode(payload.subscription.mode);
         setScheduleId(payload.subscription.scheduleId);
@@ -128,6 +154,25 @@ export function RadarApp() {
   }, [state?.subscription?.status]);
 
   async function activate() {
+    const currentIso = colombianToIso(currentAppointmentDate);
+    const minIso = colombianToIso(targetMinDate);
+    const maxIso = colombianToIso(targetMaxDate);
+    if (!currentAppointmentDate.trim() || !targetMinDate.trim() || !targetMaxDate.trim() || !scheduleId.trim() || !aisEmail.trim() || !aisPassword) {
+      setError("Completa la cita, el rango, el número de programación y las credenciales de AIS.");
+      return;
+    }
+    if (!currentIso || !minIso || !maxIso) {
+      setError("Usa fechas con el formato dd/mm/aaaa.");
+      return;
+    }
+    if (minIso > maxIso) {
+      setError("La fecha Desde no puede ser posterior a Hasta.");
+      return;
+    }
+    if (!mandateAccepted) {
+      setError("Marca el mandato para activar el radar.");
+      return;
+    }
     setBusy(true);
     setError(null);
     const response = await fetch("/api/radar", {
@@ -138,9 +183,9 @@ export function RadarApp() {
         aisEmail,
         aisPassword,
         scheduleId,
-        currentAppointmentDate,
-        targetMinDate,
-        targetMaxDate,
+        currentAppointmentDate: currentIso,
+        targetMinDate: minIso,
+        targetMaxDate: maxIso,
         needsAsc,
         mode,
         whatsappPhone,
@@ -149,7 +194,7 @@ export function RadarApp() {
     const payload = (await response.json()) as { error?: string };
     setBusy(false);
     if (!response.ok) {
-      setError(payload.error ?? "No se pudo activar el radar.");
+      setError(publicRadarError(payload.error ?? "No se pudo activar el radar."));
       return;
     }
     setAisPassword("");
@@ -207,22 +252,37 @@ export function RadarApp() {
     <main className="radar-shell">
       <ScannerHeader badge="Radar de citas" actionLabel="Ir al expediente" actionHref="/expediente" />
       <div className="radar-wrap">
-        <p className="radar-kicker">Bogotá · Embajada y CAS</p>
-        <h1 className="radar-title">Vigila un cupo más cercano, en tu propia cuenta</h1>
-        <p className="radar-lead">
-          Eliges el rango. El radar consulta AIS con tu mandato. Si aparece una fecha anterior, tú
-          confirmas. El cobro de COP 100.000 por grupo ocurre una sola vez y solo después de verificar
-          la nueva cita.
-        </p>
+        <h1 className="radar-title">Vigila un cupo más cercano</h1>
+        <StepRail
+          current="ais"
+          steps={[
+            { id: "ais", label: "Conectas tu cuenta AIS", icon: "account" },
+            { id: "watch", label: "Vigilamos cupos", icon: "calendar" },
+            { id: "alert", label: "Te avisamos o reprogramamos", icon: "chat" },
+          ]}
+        />
+        <div className="vk-calendar">
+          <div className="vk-calendar-day">
+            <VkIcon name="calendar" size={16} />
+            <strong>{colombianToIso(currentAppointmentDate)?.slice(8, 10) ?? "—"}</strong>
+            <span>Cita</span>
+          </div>
+          <div>
+            <p className="vk-calendar-date">
+              {colombianToIso(currentAppointmentDate)
+                ? formatSpanishDate(colombianToIso(currentAppointmentDate)!)
+                : "Aún no hay cita cargada"}
+            </p>
+            <p className="vk-calendar-meta">{statusLabel}</p>
+          </div>
+        </div>
 
-        <aside className="radar-banner">
-          <p>
-            <strong>Servicio independiente.</strong> Vistoly no está afiliado a la Embajada de Estados
-            Unidos, al Departamento de Estado ni a AIS. Nadie puede garantizar una visa ni una fecha de
-            cita. La tasa consular USD 185 se paga aparte, directo a la Embajada. GLEMO S.A.S., NIT
-            902.091.972-5, Medellín, Antioquia, Colombia.
-          </p>
-        </aside>
+        <p className="radar-note">Servicio independiente de la Embajada y de AIS.</p>
+        <Disclosure summary="Qué no incluye este servicio">
+          Vistoly no está afiliado a la Embajada de Estados Unidos, al Departamento de Estado ni a AIS.
+          Nadie puede garantizar una visa ni una fecha de cita. La tasa consular USD 185 se paga aparte,
+          directo a la Embajada. GLEMO S.A.S., NIT 902.091.972-5, Medellín, Antioquia, Colombia.
+        </Disclosure>
 
         {state?.subscription ? (
           <p className="radar-status">
@@ -236,11 +296,11 @@ export function RadarApp() {
             <div className="radar-diff">
               <div>
                 <span>Cita anterior</span>
-                <strong>{previous}</strong>
+                <strong>{previous ? formatSpanishDate(previous) : previous}</strong>
               </div>
               <div>
                 <span>{verified ? "Cita verificada" : "Cupo encontrado"}</span>
-                <strong>{verified ?? pending}</strong>
+                <strong>{formatSpanishDate(verified ?? pending ?? "")}</strong>
               </div>
             </div>
             {state?.subscription?.status === "awaiting_confirmation" ? (
@@ -268,7 +328,10 @@ export function RadarApp() {
               <span className="radar-label">Fecha actual de la cita</span>
               <input
                 className="radar-input"
-                type="date"
+                lang="es-CO"
+                inputMode="numeric"
+                placeholder="dd/mm/aaaa"
+                autoComplete="off"
                 value={currentAppointmentDate}
                 onChange={(event) => setCurrentAppointmentDate(event.target.value)}
               />
@@ -286,7 +349,10 @@ export function RadarApp() {
               <span className="radar-label">Desde</span>
               <input
                 className="radar-input"
-                type="date"
+                lang="es-CO"
+                inputMode="numeric"
+                placeholder="dd/mm/aaaa"
+                autoComplete="off"
                 value={targetMinDate}
                 onChange={(event) => setTargetMinDate(event.target.value)}
               />
@@ -295,7 +361,10 @@ export function RadarApp() {
               <span className="radar-label">Hasta</span>
               <input
                 className="radar-input"
-                type="date"
+                lang="es-CO"
+                inputMode="numeric"
+                placeholder="dd/mm/aaaa"
+                autoComplete="off"
                 value={targetMaxDate}
                 onChange={(event) => setTargetMaxDate(event.target.value)}
               />
@@ -307,10 +376,10 @@ export function RadarApp() {
           </p>
           <div className="radar-choice">
             <button type="button" aria-pressed={true} disabled>
-              Embajada · sede 25
+              Embajada de EE. UU. en Bogotá
             </button>
             <button type="button" aria-pressed={needsAsc} onClick={() => setNeedsAsc((value) => !value)}>
-              CAS/ASC · sede 26
+              CAS Bogotá
             </button>
           </div>
 
@@ -336,9 +405,7 @@ export function RadarApp() {
             }}
           >
             <h2>Credenciales AIS</h2>
-            <p className="radar-note">
-              El correo y la contraseña se cifran en el servidor. Nunca vuelven al navegador.
-            </p>
+            <p className="radar-note">Se cifran.</p>
             <div className="radar-grid">
               <label>
                 <span className="radar-label">Correo de AIS</span>
@@ -373,18 +440,18 @@ export function RadarApp() {
                 autoComplete="tel"
               />
             </label>
-            <p className="radar-note">
-              Si lo guardas, lo ciframos y lo usamos solo para avisarte de un cupo. Formato Colombia:
-              +57 y 10 dígitos.
-            </p>
             <label className="radar-check" style={{ marginTop: 16 }}>
               <input
                 type="checkbox"
                 checked={mandateAccepted}
                 onChange={(event) => setMandateAccepted(event.target.checked)}
               />
-              <span>{RADAR_MANDATE_TEXT}</span>
+              <span>
+                Autorizas la vigilancia de tu cuenta AIS. COP 100.000 solo después de verificar un cupo
+                anterior. Puedes revocar cuando quieras.
+              </span>
             </label>
+            <Disclosure summary="Leer mandato completo">{RADAR_MANDATE_TEXT}</Disclosure>
             <div className="radar-actions">
               <button type="submit" className="radar-btn" disabled={busy}>
                 Activar radar
@@ -433,7 +500,19 @@ export function RadarApp() {
                 type="button"
                 className="radar-btn-secondary"
                 disabled={busy}
-                onClick={() => void patch({ targetMinDate, targetMaxDate, mode, needsAsc, whatsappPhone })}
+                onClick={() => {
+                  const minIso = colombianToIso(targetMinDate);
+                  const maxIso = colombianToIso(targetMaxDate);
+                  if (!minIso || !maxIso) {
+                    setError("Usa fechas con el formato dd/mm/aaaa.");
+                    return;
+                  }
+                  if (minIso > maxIso) {
+                    setError("La fecha Desde no puede ser posterior a Hasta.");
+                    return;
+                  }
+                  void patch({ targetMinDate: minIso, targetMaxDate: maxIso, mode, needsAsc, whatsappPhone });
+                }}
               >
                 Guardar rango
               </button>
@@ -458,7 +537,7 @@ export function RadarApp() {
               ))}
             </ol>
           ) : (
-            <p className="radar-note">Cuando actives el radar, aquí verás cada revisión y cada aviso.</p>
+            <p className="radar-note">Aquí aparecen las revisiones cuando el radar esté activo.</p>
           )}
         </section>
       </div>

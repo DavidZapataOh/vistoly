@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useSyncExternalStore } from "react";
+import { Disclosure } from "@/components/app/disclosure";
 import { ScanIcon } from "@/components/app/scanner-icons";
 import { ScannerHeader } from "@/components/app/scanner-header";
 import {
@@ -35,7 +36,7 @@ function currentAnswered(questionId: QuestionId, answers: ScanAnswers): boolean 
   return Boolean(answers[questionId]);
 }
 
-export function ScannerApp() {
+export function ScannerApp({ savedToAccount = false }: { savedToAccount?: boolean }) {
   const router = useRouter();
   const snapshot = useSyncExternalStore(
     subscribeDraft,
@@ -201,13 +202,9 @@ export function ScannerApp() {
           </div>
         )}
 
-        <details className="scan-consul-note" key={question.id}>
-          <summary>
-            <ScanIcon name="info" size={16} />
-            ¿Por qué pregunta esto un cónsul?
-          </summary>
-          <p>{question.why}</p>
-        </details>
+        <Disclosure key={question.id} summary="¿Por qué pregunta esto un cónsul?">
+          {question.why}
+        </Disclosure>
 
         <div className="scan-nav-actions">
           <button
@@ -227,7 +224,9 @@ export function ScannerApp() {
 
         <p className="scan-local-note">
           <ScanIcon name="lock" size={15} />
-          Tus respuestas se quedan en este navegador hasta que decidas guardarlas.
+          {savedToAccount
+            ? "Tus respuestas se guardan en tu cuenta."
+            : "Tus respuestas se quedan en este navegador hasta que decidas guardarlas."}
         </p>
       </section>
     </main>

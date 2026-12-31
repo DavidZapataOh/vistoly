@@ -4,9 +4,13 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ExpedienteShell, formatCop } from "@/components/app/expediente-shell";
+import { Disclosure } from "@/components/app/disclosure";
+import { VkIcon, chapterIcon } from "@/components/app/visual-kit";
 import { clientChapters, clientFieldsForChapter, clientProgress } from "@/lib/expediente/client-schema";
 import { withViajero } from "@/lib/expediente/viajero";
 import { redirectIfPersonalConsentRequired } from "@/lib/scan/server-consent";
+import { reviewSectionCopy } from "@/lib/expediente/review-summary";
+import { fieldIssue, isValidAnswer } from "@/lib/visa-engine/answer-validation";
 import type { Ds160Answers } from "@/lib/visa-engine/ds160/types";
 import "@/app/(app)/expediente/expediente.css";
 
@@ -35,7 +39,7 @@ export function ExpedienteReview() {
   const [travelerId, setTravelerId] = useState<string | null>(requestedViajero);
   const [canEdit, setCanEdit] = useState(true);
   const [flags, setFlags] = useState<Flag[]>([]);
-  const [missing, setMissing] = useState<Array<{ id: string; chapter: string; labelEs: string }>>([]);
+  const [, setMissing] = useState<Array<{ id: string; chapter: string; labelEs: string }>>([]);
   const [unlocked, setUnlocked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -83,13 +87,29 @@ export function ExpedienteReview() {
   }, [requestedViajero]);
 
   const progress = clientProgress(answers);
+  const issues = chapters.flatMap((chapter) =>
+    clientFieldsForChapter(chapter.id, answers).flatMap((field) => {
+      const blank = answers[field.id] === undefined || answers[field.id] === null || answers[field.id] === "";
+      const mustAnswer = field.required || field.doesNotApply === true || field.doesNotKnow === true;
+      if (!mustAnswer && blank) return [];
+      const message = fieldIssue(field, answers[field.id]);
+      if (!message) return [];
+      return [{ id: field.id, chapter: field.chapter, labelEs: field.labelEs, kind: blank ? "missing" : "invalid" as const }];
+    }),
+  );
+  const missingCount = issues.filter((item) => item.kind === "missing").length;
+  const invalidCount = issues.filter((item) => item.kind === "invalid").length;
+  const openSections = new Set(issues.map((item) => item.chapter)).size;
+  const answeredRequired = Object.values(progress.chapters).reduce((sum, chapterCount) => sum + chapterCount.done, 0);
+  const totalRequired = Object.values(progress.chapters).reduce((sum, chapterCount) => sum + chapterCount.total, 0);
+  const overallPercent = Math.round((answeredRequired / Math.max(totalRequired, 1)) * 100);
 
   async function validate() {
     if (!travelerId) {
       setMissing(
         chapters.flatMap((chapter) =>
           clientFieldsForChapter(chapter.id, answers)
-            .filter((field) => field.required && (answers[field.id] === undefined || answers[field.id] === "" || answers[field.id] === false))
+            .filter((field) => field.required && !isValidAnswer(field, answers[field.id]))
             .map((field) => ({ id: field.id, chapter: field.chapter, labelEs: field.labelEs })),
         ),
       );
@@ -121,7 +141,7 @@ export function ExpedienteReview() {
 
   if (!canEdit) {
     return (
-      <ExpedienteShell badge="Expediente · Revisión" progress={90} exitHref={withViajero("/expediente", viajeroId)}>
+      <ExpedienteShell badge="Expediente · Revisión" progress={Math.round((progress.chapters_done / Math.max(progress.chapters_total, 1)) * 100)} exitHref={withViajero("/expediente", viajeroId)}>
         <main className="ex-wrap-wide">
           <h1 className="ex-title">Este expediente es privado</h1>
           <p className="ex-subtitle">De otro adulto del grupo solo puedes ver el avance, no revisar sus respuestas.</p>
@@ -134,38 +154,68 @@ export function ExpedienteReview() {
   }
 
   return (
-    <ExpedienteShell badge="Expediente · Revisión" progress={90} exitHref={withViajero("/expediente", viajeroId)}>
+    <ExpedienteShell
+      badge="Expediente · Revisión"
+      progress={Math.round((progress.chapters_done / Math.max(progress.chapters_total, 1)) * 100)}
+      exitHref={withViajero("/expediente", viajeroId)}
+    >
       <main className="ex-wrap-wide">
-        <h1 className="ex-title">Revisa tu expediente antes de seguir</h1>
-        <p className="ex-subtitle">Estos son los datos que pasarán al DS-160. Corrige lo que haga falta desde cada sección.</p>
+        <h1 className="ex-title">Revisa tu expediente</h1>
+
+        <div className="ex-panel ex-review-summary">
+          <ReviewRing percent={overallPercent} label={`${overallPercent}%`} />
+          <p className="ex-review-summary-copy">{reviewSectionCopy(missingCount, invalidCount, openSections)}</p>
+        </div>
 
         <div className="ex-app-grid">
           <div>
             {chapters.map((chapter) => {
               const count = progress.chapters[chapter.id] ?? { done: 0, total: 0 };
-              const complete = count.total > 0 && count.done === count.total;
-              const chapterMissing = missing.filter((item) => item.chapter === chapter.id);
+              const chapterIssues = issues.filter((item) => item.chapter === chapter.id);
+              const invalid = chapterIssues.some((item) => item.kind === "invalid");
+              const complete = chapterIssues.length === 0 && count.total > 0 && count.done === count.total;
+              const action = invalid ? "Corregir" : complete ? null : "Completar";
+              const href = withViajero(
+                chapterIssues[0]
+                  ? `/expediente/${chapter.id}?pregunta=${encodeURIComponent(chapterIssues[0].id)}`
+                  : `/expediente/${chapter.id}`,
+                viajeroId,
+              );
               return (
-                <section key={chapter.id} className="ex-panel ex-summary">
-                  <div className="ex-summary-head">
-                    <h2 className="ex-summary-title">
-                      {chapter.labelEs}{" "}
-                      <span className={`ex-status-pill ${complete ? "done" : "review"}`}>
-                        {complete ? "Completo" : `${count.done}/${count.total}`}
-                      </span>
-                    </h2>
-                    <Link href={withViajero(`/expediente/${chapter.id}`, viajeroId)} className="ex-edit-link">
-                      Editar
-                    </Link>
+                <section key={chapter.id} className="ex-panel ex-review-card">
+                  <div className="ex-review-row">
+                    <ReviewRing
+                      percent={Math.round((count.done / Math.max(count.total, 1)) * 100)}
+                      label={`${count.done}/${count.total}`}
+                      small
+                    />
+                    <div className="ex-review-copy">
+                      <h2 className="ex-summary-title">
+                        <VkIcon name={chapterIcon(chapter.id)} size={16} /> {chapter.labelEs}
+                      </h2>
+                      <p className={`ex-review-status ${complete ? "done" : invalid ? "invalid" : "missing"}`}>
+                        <VkIcon name={complete ? "check" : "alert"} size={14} />
+                        {complete ? "Completo" : invalid ? "Formato" : "Falta"}
+                      </p>
+                    </div>
+                    {action ? (
+                      <Link href={href} className="ex-btn-secondary ex-review-action">
+                        {action}
+                      </Link>
+                    ) : null}
                   </div>
-                  {chapterMissing.length > 0 ? (
-                    <ul className="ex-kv">
-                      {chapterMissing.map((item) => (
-                        <li key={item.id} className="ex-kv-row">
-                          <Link href={withViajero(`/expediente/${chapter.id}`, viajeroId)}>{item.labelEs}</Link>
-                        </li>
-                      ))}
-                    </ul>
+                  {chapterIssues.length > 0 ? (
+                    <Disclosure summary="Ver pendientes">
+                      <ul className="ex-review-pending">
+                        {chapterIssues.map((item) => (
+                          <li key={item.id}>
+                            <Link href={withViajero(`/expediente/${chapter.id}?pregunta=${encodeURIComponent(item.id)}`, viajeroId)}>
+                              {item.labelEs}
+                            </Link>
+                          </li>
+                        ))}
+                      </ul>
+                    </Disclosure>
                   ) : null}
                 </section>
               );
@@ -173,13 +223,14 @@ export function ExpedienteReview() {
           </div>
 
           <aside className="ex-side">
+            {flags.length > 0 ? (
             <div className="ex-panel ex-flags">
               <div className="ex-flags-head">
                 <h2 className="ex-side-title" style={{ margin: 0 }}>
                   Revisión de coherencia
                 </h2>
-                <span className={`ex-status-pill ${flags.length ? "review" : "done"}`}>
-                  {flags.length ? `${flags.length} abierto${flags.length === 1 ? "" : "s"}` : "Sin pendientes"}
+                <span className="ex-status-pill review">
+                  {flags.length} abierto{flags.length === 1 ? "" : "s"}
                 </span>
               </div>
               {flags.map((flag) => (
@@ -197,31 +248,23 @@ export function ExpedienteReview() {
                 </div>
               ))}
             </div>
+            ) : null}
 
             <div className="ex-panel ex-pay-card">
-              <h2 className="ex-pay-title">Cuando todo esté en orden, desbloqueas el pago</h2>
-              <p className="ex-pay-text">Pagas solo cuando tu DS-160 está listo. Después te guiamos para copiarlo en la página oficial.</p>
+              <h2 className="ex-pay-title">Pago</h2>
               <div className="ex-price-box">
                 <div className="ex-price-line total">
-                  <span>Servicio Vistoly</span>
+                  <span>Servicio</span>
                   <span className="amt">{formatCop(price)}</span>
                 </div>
                 <p className="ex-fee-note">
-                  Tasa consular aparte · <span className="ex-mono">USD 185</span>. La pagas directo en el portal oficial.
+                  USD 185 aparte
                 </p>
               </div>
               <button type="button" className="ex-btn-primary" onClick={() => void validate()} disabled={busy}>
                 Validar expediente
               </button>
-              {unlocked ? (
-                <p className="ex-pay-block ok">Expediente listo. Ya puedes pasar al pago.</p>
-              ) : (
-                <p className="ex-pay-block">
-                  {missing.length > 0
-                    ? `Faltan ${missing.length} campos obligatorios.`
-                    : "Valida el expediente para ver si ya puede quedar listo."}
-                </p>
-              )}
+              {unlocked ? <p className="ex-pay-block ok">Listo para pagar.</p> : null}
               {note ? <p className="ex-pay-text">{note}</p> : null}
               {unlocked ? (
                 <Link href="/checkout" className="ex-btn-primary" style={{ marginTop: 12 }}>
@@ -233,5 +276,30 @@ export function ExpedienteReview() {
         </div>
       </main>
     </ExpedienteShell>
+  );
+}
+
+function ReviewRing({ percent, label, small = false }: { percent: number; label: string; small?: boolean }) {
+  const radius = 18;
+  const circumference = 2 * Math.PI * radius;
+  const offset = circumference - (Math.min(100, Math.max(0, percent)) / 100) * circumference;
+  return (
+    <div className={`ex-review-ring${small ? " small" : ""}`} aria-hidden="true">
+      <svg viewBox="0 0 44 44">
+        <circle className="ex-ring-track" cx="22" cy="22" r={radius} fill="none" strokeWidth="4" />
+        <circle
+          className="ex-ring-bar"
+          cx="22"
+          cy="22"
+          r={radius}
+          fill="none"
+          strokeWidth="4"
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={offset}
+        />
+      </svg>
+      <span>{label}</span>
+    </div>
   );
 }

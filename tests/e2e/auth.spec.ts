@@ -103,6 +103,20 @@ test("account save stays local until the Ley 1581 checkbox is checked", async ({
   expect(draft).toContain('"sensitiveConsent":false');
 });
 
+test("direct account visit asks for an access link when there is no diagnosis", async ({ page }) => {
+  await page.goto("/cuenta");
+  await expect(page.getByRole("button", { name: "Recibir enlace de acceso" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Guardar mi diagnóstico" })).toHaveCount(0);
+});
+
+test("signed-in account shows the masked email and sign out", async ({ page }) => {
+  await grantPermanentE2eSession(page, true);
+  await page.goto("/cuenta");
+  await expect(page.getByRole("heading", { name: "Tu cuenta" })).toBeVisible();
+  await expect(page.getByText("v***@correo.com")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Cerrar sesión" })).toBeVisible();
+});
+
 test("anonymous or logged-out /cuenta still shows the account form", async ({ page }) => {
   await page.goto("/cuenta");
   await expect(page.getByRole("heading", { name: "Guarda tu progreso" })).toBeVisible();

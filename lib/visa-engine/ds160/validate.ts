@@ -1,6 +1,7 @@
 import type { Ds160AnswerValue, Ds160Field } from "./types";
 
 export const DOES_NOT_APPLY = "DOES_NOT_APPLY";
+export const DO_NOT_KNOW = "DO_NOT_KNOW";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_RE = /^\+?[0-9][0-9\s().-]{5,18}[0-9]$/;
@@ -12,6 +13,12 @@ export function isDoesNotApplyValue(value: Ds160AnswerValue | undefined): boolea
   if (typeof value !== "string") return false;
   const normalized = value.trim().toUpperCase().replace(/\s+/g, "_");
   return normalized === DOES_NOT_APPLY || normalized === "NO_APLICA" || normalized === "N/A";
+}
+
+export function isDoNotKnowValue(value: Ds160AnswerValue | undefined): boolean {
+  if (typeof value !== "string") return false;
+  const normalized = value.trim().toUpperCase().replace(/\s+/g, "_");
+  return normalized === DO_NOT_KNOW || normalized === "NO_LO_SE" || normalized === "NO_LO_SÉ";
 }
 
 function isBlank(value: Ds160AnswerValue | undefined): boolean {
@@ -37,6 +44,7 @@ function optionValues(field: Ds160Field): Set<string> {
 
 export function isAnswerValid(field: Ds160Field, value: Ds160AnswerValue | undefined): boolean {
   if (field.doesNotApply && isDoesNotApplyValue(value)) return true;
+  if (field.doesNotKnow && (isDoNotKnowValue(value) || isDoesNotApplyValue(value))) return true;
   if (isBlank(value)) return false;
 
   if (field.type === "checkbox") return value === true;
@@ -80,7 +88,7 @@ export function isAnswerValid(field: Ds160Field, value: Ds160AnswerValue | undef
 
 export function isAnswerComplete(field: Ds160Field, value: Ds160AnswerValue | undefined): boolean {
   if (!field.required) {
-    if (isBlank(value) && !isDoesNotApplyValue(value)) return true;
+    if (isBlank(value) && !isDoesNotApplyValue(value) && !isDoNotKnowValue(value)) return true;
     return isAnswerValid(field, value);
   }
   return isAnswerValid(field, value);

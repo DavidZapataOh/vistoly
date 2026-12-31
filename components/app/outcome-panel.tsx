@@ -128,7 +128,7 @@ export function OutcomePanel() {
       ) : null}
       <p className="mt-4 text-[14px] text-tinta-2">
         También puedes{" "}
-        <Link href="/practica" className="font-medium text-petroleo">
+        <Link href="/practica" className="inline-flex min-h-[48px] items-center font-medium text-petroleo underline underline-offset-4">
           practicar la entrevista
         </Link>
         .

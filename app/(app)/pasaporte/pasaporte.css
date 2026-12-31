@@ -299,6 +299,9 @@
 }
 
 .pp-link-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
   background: none;
   border: 0;
   padding: 8px 4px;
@@ -438,6 +441,11 @@
   background: var(--pp-blanco);
   border: 4px solid #3a5452;
   box-shadow: 0 0 0 3px var(--pp-blanco) inset;
+  color: var(--pp-noche);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.1;
+  padding: 8px;
 }
 
 .pp-cam-side {

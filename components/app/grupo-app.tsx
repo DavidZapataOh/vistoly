@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ExpedienteShell, formatCop } from "@/components/app/expediente-shell";
+import { VkIcon } from "@/components/app/visual-kit";
 import { withViajero } from "@/lib/expediente/viajero";
 import { redirectIfPersonalConsentRequired } from "@/lib/scan/server-consent";
 import "@/app/(app)/expediente/expediente.css";
@@ -179,10 +180,20 @@ export function GrupoApp() {
     <ExpedienteShell badge="Grupo familiar" progress={45}>
       <main className="ex-wrap-wide">
         <h1 className="ex-title">Las personas de tu solicitud</h1>
-        <p className="ex-subtitle">
-          Cada adulto entra con su propia cuenta. Tú ves el porcentaje de avance; sus respuestas y su pasaporte
-          permanecen privados. Los menores a tu cargo sí se preparan desde tu sesión.
-        </p>
+        <ul className="vk-chips">
+          <li className="vk-chip">
+            <VkIcon name="account" size={14} />
+            Cuenta propia
+          </li>
+          <li className="vk-chip">
+            <VkIcon name="lock" size={14} />
+            Solo ves el avance
+          </li>
+          <li className="vk-chip">
+            <VkIcon name="family" size={14} />
+            Menores, desde tu sesión
+          </li>
+        </ul>
 
         <div className="ex-capacity" aria-live="polite">
           <div>
@@ -256,9 +267,7 @@ export function GrupoApp() {
                     <span className="ex-avatar">+</span>
                     <span>
                       <span className="ex-chapter-title">Invitar adulto con enlace privado</span>
-                      <span className="ex-chapter-desc">
-                        El adulto crea su cuenta. Tú solo ves su porcentaje de avance. Quedan {remaining} cupos.
-                      </span>
+                      <span className="ex-chapter-desc">Quedan {remaining} cupos. Solo verás su avance.</span>
                     </span>
                   </button>
                   <button
@@ -273,7 +282,7 @@ export function GrupoApp() {
                     <span className="ex-avatar">+</span>
                     <span>
                       <span className="ex-chapter-title">Agregar menor a mi cargo</span>
-                      <span className="ex-chapter-desc">Requiere tu autorización como padre, madre o representante.</span>
+                      <span className="ex-chapter-desc">Pide tu autorización.</span>
                     </span>
                   </button>
                 </div>
@@ -358,11 +367,6 @@ export function GrupoApp() {
             ) : null}
 
             <p className="ex-minor-note">
-              Para agregar un hijo menor, su padre, madre o representante debe autorizar el tratamiento de sus datos.
-              De los demás adultos solo ves el avance, no sus respuestas.
-            </p>
-            <p className="ex-minor-note">
-              El radar de citas cubre a todo el grupo cuando lo actives.{" "}
               <Link href="/radar">Abrir el radar del grupo</Link>
             </p>
           </div>
@@ -370,37 +374,27 @@ export function GrupoApp() {
           <aside className="ex-side">
             <div className="ex-panel ex-pay-card">
               <h2 className="ex-pay-title">Precio de tu grupo</h2>
-              <p className="ex-pay-text">Se cobra cuando los DS-160 del grupo estén listos.</p>
+              <p className="ex-pay-text">Se cobra cuando los DS-160 estén listos. El radar es opcional.</p>
               <div className="ex-price-box">
                 <div className="ex-price-line">
                   <span>Titular · DS-160 y preparación</span>
                   <span className="amt">COP 199.000</span>
                 </div>
-                <div className="ex-price-line">
-                  <span>Acompañante adicional</span>
-                  <span className="amt">COP 149.000</span>
-                </div>
                 {extra > 0 ? (
                   <div className="ex-price-line">
                     <span>
-                      {extra} acompañante{extra === 1 ? "" : "s"}
+                      {extra} acompañante{extra === 1 ? "" : "s"} · COP 149.000 c/u
                     </span>
                     <span className="amt">{formatCop(extra * 149000)}</span>
                   </div>
                 ) : null}
-                <div className="ex-price-line">
-                  <span>Radar de citas · opcional, todo el grupo</span>
-                  <span className="amt">COP 100.000</span>
-                </div>
                 <div className="ex-price-line total">
                   <span>Total del servicio</span>
                   <span className="amt">{formatCop(pricing.serviceTotalCop)}</span>
                 </div>
-                {pricing.people === 3 ? (
-                  <p className="ex-fee-note">
-                    COP 199.000 + 2 × COP 149.000 = <strong>COP 497.000</strong>
-                  </p>
-                ) : null}
+                <p className="ex-fee-note">
+                  Radar de citas · opcional · COP 100.000. Se cobra después, aparte de este total.
+                </p>
                 <p className="ex-fee-note">
                   Tasa consular aparte · <span className="ex-mono">USD 185 × {pricing.people}</span>. Cada persona la
                   paga directo en el portal oficial.

@@ -59,11 +59,124 @@ test("wizard navigation moves between focused questions", async ({ page }) => {
   await page.goto("/expediente/pasaporte-personal");
   await expect(page.getByRole("heading", { name: "Apellidos" })).toBeVisible();
   await expect(page.getByText("¿Por qué pregunta esto un cónsul?")).toBeVisible();
+  await page.getByLabel("Apellidos").fill("Lopez");
   await page.getByRole("button", { name: "Continuar" }).click();
   await expect(page.getByRole("heading", { name: "Nombres" })).toBeVisible();
   await page.getByRole("button", { name: "Anterior" }).click();
   await expect(page.getByRole("heading", { name: "Apellidos" })).toBeVisible();
   await assertBannedCopyAbsent(page);
+  await assertNoHorizontalOverflow(page);
+});
+
+test("consul helper is a disclosure with a large tap target", async ({ page }) => {
+  await page.goto("/expediente/pasaporte-personal");
+  const summary = page.locator("details.vk-disclosure summary", { hasText: "cónsul" });
+  await expect(summary).toHaveAttribute("aria-expanded", "false");
+  const box = await summary.boundingBox();
+  expect(box?.height ?? 0).toBeGreaterThanOrEqual(48);
+  await summary.click();
+  await expect(summary).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator("details.vk-disclosure[open] .vk-disclosure-panel")).toBeVisible();
+});
+
+test("continuar rejects a future birth date, a bad passport, and a bad email", async ({ page }) => {
+  await page.goto("/expediente/pasaporte-personal?pregunta=birthDate");
+  await expect(page.getByRole("heading", { name: "Fecha de nacimiento" })).toBeVisible();
+  await expect(page.locator("#birthDate")).toBeVisible();
+  await expect
+    .poll(async () => {
+      await page.locator("#birthDate").evaluate((element) => {
+        const input = element as HTMLInputElement;
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+        setter?.call(input, "2099-01-01");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      await page.getByRole("button", { name: "Continuar" }).click();
+      return page.locator("#birthDate-error").innerText().catch(() => "");
+    })
+    .toContain("futura");
+
+  await page.goto("/expediente/pasaporte-personal?pregunta=passportNumber");
+  await expect(page.getByLabel("Número de pasaporte")).toBeVisible();
+  await page.getByLabel("Número de pasaporte").fill("AB-12");
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await expect(page.locator("#passportNumber-error")).toContainText("pasaporte");
+
+  await page.goto("/expediente/direccion-contacto?pregunta=email");
+  await expect(page.getByLabel(/correo/i)).toBeVisible();
+  await expect(page.getByLabel(/correo/i)).toHaveAttribute("type", "email");
+  await page.getByLabel(/correo/i).fill("ana");
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await expect(page.locator("#email-error")).toContainText("correo");
+});
+
+test("continuar stays on an empty required field and does not mark progress complete", async ({ page }) => {
+  await page.goto("/expediente/pasaporte-personal");
+  await expect(page.getByRole("heading", { name: "Apellidos" })).toBeVisible();
+  const before = await page.getByRole("progressbar").getAttribute("aria-valuenow");
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await expect(page.getByRole("heading", { name: "Apellidos" })).toBeVisible();
+  await expect(page.locator("#surnames-error")).toHaveText("Completa este dato.");
+  await expect(page.getByLabel("Apellidos")).toBeFocused();
+  await expect(page.getByRole("progressbar")).toHaveAttribute("aria-valuenow", before ?? "0");
+  await assertNoHorizontalOverflow(page);
+});
+
+test("partial answers do not complete a chapter", async ({ page }) => {
+  await page.goto("/expediente/pasaporte-personal");
+  await page.getByLabel("Apellidos").fill("Lopez");
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await expect(page.getByRole("heading", { name: "Nombres" })).toBeVisible();
+  const now = Number(await page.getByRole("progressbar").getAttribute("aria-valuenow"));
+  expect(now).toBeGreaterThan(0);
+  expect(now).toBeLessThan(100);
+  const segments = page.locator(".ex-q-progress span");
+  const filled = await page.locator(".ex-q-progress span.on").count();
+  expect(filled).toBeLessThan(await segments.count());
+});
+
+test("No aplica is an explicit answer for a field that may not apply", async ({ page }) => {
+  await page.goto("/expediente/pasaporte-personal");
+  await page.getByLabel("Apellidos").fill("Lopez");
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await page.getByLabel("Nombres").fill("Ana");
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await expect(page.getByRole("heading", { name: "Nombre completo en alfabeto nativo" })).toBeVisible();
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await expect(page.locator("#fullNameNative-error")).toContainText("No aplica");
+  await page.getByRole("button", { name: "No aplica" }).click();
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await expect(page.getByRole("heading", { name: "Sexo" })).toBeVisible();
+});
+
+test("birth place asks country first and finds municipalities without accents", async ({ page }) => {
+  await page.goto("/expediente/pasaporte-personal");
+  await page.getByLabel("Apellidos").fill("Lopez");
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await page.getByLabel("Nombres").fill("Ana");
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await page.getByRole("button", { name: "No aplica" }).click();
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await page.getByRole("button", { name: "Femenino" }).click();
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await page.getByRole("button", { name: "Soltero o soltera" }).click();
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await page.getByLabel("Fecha de nacimiento").fill("1990-04-12");
+  await page.getByRole("button", { name: "Continuar" }).click();
+
+  await expect(page.getByRole("heading", { name: "Lugar de nacimiento" })).toBeVisible();
+  await expect(page.getByText("Colombia")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Cambiar" })).toBeVisible();
+  await page.getByRole("combobox", { name: "Ciudad de nacimiento" }).fill("bogota");
+  await page.getByRole("option", { name: "Bogotá, D.C." }).click();
+  await expect(page.getByLabel("Departamento")).toHaveValue("Bogotá, D.C.");
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await expect(page.getByRole("heading", { name: "Nacionalidad" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Anterior" }).click();
+  await page.getByRole("combobox", { name: "Ciudad de nacimiento" }).fill("xyzzy");
+  await expect(page.getByRole("option", { name: "Usar “xyzzy”" })).toBeVisible();
   await assertNoHorizontalOverflow(page);
 });
 
@@ -117,9 +230,11 @@ test("grupo shows the three-person AE1 price with the consular fee apart", async
   await expect(page.locator(".ex-price-line.total .amt")).toHaveText("COP 497.000");
   await expect(page.getByText("USD 185 × 3")).toBeVisible();
   await expect(page.locator(".ex-price-line").filter({ hasText: "Titular" })).toContainText("COP 199.000");
-  await expect(page.getByText("Acompañante adicional")).toBeVisible();
-  await expect(page.locator(".ex-price-line").filter({ hasText: "Acompañante adicional" })).toContainText("COP 149.000");
-  await expect(page.getByText("2 acompañantes")).toBeVisible();
+  await expect(page.getByText("2 acompañantes · COP 149.000 c/u")).toBeVisible();
+  await expect(page.getByText("COP 199.000 + 2 × COP 149.000")).toHaveCount(0);
+  await expect(page.locator(".ex-price-line").filter({ hasText: "2 acompañantes" })).toContainText("COP 298.000");
+  await expect(page.getByText("Radar de citas · opcional")).toBeVisible();
+  await expect(page.locator(".ex-price-line.total")).not.toContainText("100.000");
   await page.getByRole("button", { name: /Agregar menor a mi cargo/ }).click();
   await expect(page.getByRole("checkbox")).not.toBeChecked();
   await expect(page.locator(".ex-member").filter({ hasText: "Hijo menor" }).getByRole("link", { name: "Continuar" })).toHaveAttribute(
@@ -188,10 +303,8 @@ test("minor dossier links keep the selected traveler in the URL", async ({ page 
   );
   await page.goto("/expediente/pasaporte-personal?viajero=minor-1");
   await expect(page.getByRole("heading", { name: "Apellidos" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Guardar y salir" })).toHaveAttribute(
-    "href",
-    "/expediente?viajero=minor-1",
-  );
+  await page.getByRole("button", { name: "Guardar y salir" }).click();
+  await expect(page).toHaveURL(/\/cuenta/);
 });
 
 test("adult companion dossier stays read-only", async ({ page }) => {
@@ -320,16 +433,19 @@ test("revision hides payment when the server says the dossier is not ready", asy
     });
   });
   await page.goto("/expediente/revision");
-  await expect(page.getByRole("heading", { name: "Revisa tu expediente antes de seguir" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Revisa tu expediente" })).toBeVisible();
   await expect(page.getByText("Expediente listo. Ya puedes pasar al pago.")).toHaveCount(0);
   await expect(page.getByRole("link", { name: /Ir a pagar/ })).toHaveCount(0);
 });
 
 test("revision blocks ds160_listo when required fields are missing", async ({ page }) => {
   await page.goto("/expediente/revision");
-  await expect(page.getByRole("heading", { name: "Revisa tu expediente antes de seguir" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Revisa tu expediente" })).toBeVisible();
   await page.getByRole("button", { name: "Validar expediente" }).click();
-  await expect(page.locator(".ex-pay-block")).toContainText(/Faltan \d+ campos obligatorios/);
+  await expect(page.locator(".ex-review-summary")).toContainText(/Faltan \d+ datos en \d+ secciones/);
+  await expect(page.getByRole("link", { name: "Completar" }).first()).toHaveAttribute("href", /pregunta=/);
+  const words = (await page.locator("body").innerText()).split(/\s+/).filter((token) => /[\p{L}\p{N}]/u.test(token));
+  expect(words.length).toBeLessThanOrEqual(150);
   await expect(page.getByText("ds160_listo")).toHaveCount(0);
   await expect(page.getByText("Expediente listo. Ya puedes pasar al pago.")).toHaveCount(0);
   await assertBannedCopyAbsent(page);

@@ -36,10 +36,7 @@ export function SandboxCheckoutPanel() {
   return (
     <section className="rounded-[22px] border border-linea bg-blanco p-5 md:p-7">
       <h1 className="text-[32px] leading-[1.05] tracking-[-0.03em]">Pago sandbox</h1>
-      <p className="mt-3 text-[16px] leading-relaxed text-tinta-2">
-        Este entorno no tiene llaves reales de pago. Puedes simular un pago aprobado para continuar
-        con el DS-160. El monto siempre lo calcula el servidor.
-      </p>
+      <p className="mt-3 text-[16px] leading-relaxed text-tinta-2">Simula un pago aprobado. El monto lo calcula el servidor.</p>
       {status ? (
         <p role="status" className="mt-4 text-[15px] text-tinta-2">
           {status}

@@ -181,7 +181,7 @@ export function Termometro() {
                 <motion.div role="status" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }} className="mt-6 rounded-[14px] border border-alerta/30 bg-mango-100 p-4">
                   <p className="text-[15px] font-semibold text-tinta">Esto no cuadra</p>
                   <p className="mt-1 text-[14px] leading-snug text-tinta">Dices que viajas {dias} días y tu jefe te dio 15. Ajustemos una de las dos.</p>
-                  <button type="button" onClick={() => setDias(15)} className="mt-3 text-[14px] font-semibold text-petroleo underline underline-offset-4">Ajustar a 15 días</button>
+                  <button type="button" onClick={() => setDias(15)} className="mt-3 inline-flex min-h-[44px] items-center text-[14px] font-semibold text-petroleo underline underline-offset-4">Ajustar a 15 días</button>
                 </motion.div>
               )}
             </AnimatePresence>

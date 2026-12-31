@@ -2,10 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AccountForm } from "@/components/app/account-form";
+import { SignOutButton } from "@/components/app/sign-out-button";
+import { StepRail } from "@/components/app/visual-kit";
 import { OutcomePanel } from "@/components/app/outcome-panel";
 import { VaultPrivacyPanel } from "@/components/app/vault-privacy-panel";
 import { Logo } from "@/components/marketing/shared";
-import { isAnonymousSession, isPermanentAccount, sessionUserId } from "@/lib/auth/account-session";
+import { isAnonymousSession, isPermanentAccount, maskEmail, sessionEmail, sessionUserId } from "@/lib/auth/account-session";
 import { readE2eSession } from "@/lib/auth/e2e-session";
 import { canEnterPaidJourney, continuesPaidJourney } from "@/lib/auth/journey";
 import { sanitizeNextPath } from "@/lib/auth/next-path";
@@ -71,6 +73,7 @@ export default async function CuentaPage({
   const nextPath = sanitizeNextPath(params.next);
   const claims = await loadAccountClaims();
   const permanent = isPermanentAccount(claims);
+  const email = sessionEmail(claims);
   const userId = sessionUserId(claims);
   const consented = userId ? await loadPersonalConsent(userId) : false;
   const journey = continuesPaidJourney(nextPath);
@@ -90,8 +93,11 @@ export default async function CuentaPage({
       <header className="border-b border-linea bg-papel">
         <div className="mx-auto flex h-16 w-full max-w-[440px] items-center justify-between px-5">
           <Logo />
-          <Link href="/escaner" className="inline-flex min-h-[48px] items-center text-[14px] font-medium text-petroleo">
-            Volver al diagnóstico
+          <Link
+            href={permanent ? "/expediente" : "/escaner"}
+            className="inline-flex min-h-[48px] items-center text-[14px] font-medium text-petroleo underline underline-offset-4"
+          >
+            {permanent ? "Volver al expediente" : "Volver al diagnóstico"}
           </Link>
         </div>
       </header>
@@ -101,6 +107,16 @@ export default async function CuentaPage({
             <h1 className="text-[32px] leading-[1.05] tracking-[-0.03em] md:text-[40px]">
               {journey ? "Empieza tu trámite" : "Guarda tu progreso"}
             </h1>
+            {journey ? (
+              <StepRail
+                current="cuenta"
+                steps={[
+                  { id: "cuenta", label: "Cuenta", icon: "account" },
+                  { id: "expediente", label: "Expediente", icon: "folder" },
+                  { id: "revision", label: "Revisión", icon: "review" },
+                ]}
+              />
+            ) : null}
             <p className="mt-3 max-w-[42ch] text-[17px] leading-relaxed text-tinta-2">
               {consented
                 ? journey
@@ -130,8 +146,10 @@ export default async function CuentaPage({
             <p className="mt-3 max-w-[42ch] text-[17px] leading-relaxed text-tinta-2">
               Revisa tu bóveda, descarga tus datos o elimina la cuenta cuando lo decidas.
             </p>
+            {email ? <p className="mt-3 text-[16px] text-tinta-2">{maskEmail(email)}</p> : null}
             <OutcomePanel />
             <VaultPrivacyPanel />
+            <SignOutButton />
           </>
         )}
       </div>

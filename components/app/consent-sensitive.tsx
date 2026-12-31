@@ -1,6 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useId, useState } from "react";
+import { IconRow, VkIcon } from "@/components/app/visual-kit";
 
 export type ConsentSensitiveProps = {
   onAuthorize: () => void | Promise<void>;
@@ -31,84 +33,28 @@ export function ConsentSensitive({
   return (
     <div className="pp-wrap-wide">
       <div className="page-head">
+        <span className="vk-state-mark">
+          <VkIcon name="shield" size={28} />
+        </span>
         <h1 className="pp-title">Antes de leer tu pasaporte</h1>
-        <p className="pp-subtitle">
-          Tu pasaporte tiene datos sensibles. Por eso te pedimos una autorización aparte antes de
-          escanearlo.
-        </p>
       </div>
 
       <div className="pp-consent-grid">
         <div>
-          <ul className="pp-reason-list">
-            <li>
-              <span className="pp-reason-icon" aria-hidden="true">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" />
-                  <path d="M14 2v6h6" />
-                  <path d="M8 13h8" />
-                  <path d="M8 17h5" />
-                </svg>
-              </span>
-              <div>
-                <p className="pp-reason-title">Para llenar tu DS-160 sin errores de digitación</p>
-                <p className="pp-reason-text">
-                  Leemos tu nombre, número, nacionalidad, fechas y sexo tal como aparecen en el
-                  pasaporte, y los pasamos a tu expediente.
-                </p>
-              </div>
-            </li>
-            <li>
-              <span className="pp-reason-icon" aria-hidden="true">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                  <rect width="14" height="20" x="5" y="2" rx="2" />
-                  <path d="M12 18h.01" />
-                </svg>
-              </span>
-              <div>
-                <p className="pp-reason-title">La foto se lee en tu teléfono</p>
-                <p className="pp-reason-text">
-                  El escaneo ocurre en tu dispositivo. La foto no se envía a ningún servidor para
-                  leerla y no la guardamos, salvo que tú lo pidas.
-                </p>
-              </div>
-            </li>
-            <li>
-              <span className="pp-reason-icon" aria-hidden="true">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                  <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
-                  <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                </svg>
-              </span>
-              <div>
-                <p className="pp-reason-title">Tus datos quedan cifrados</p>
-                <p className="pp-reason-text">
-                  Guardamos solo los datos leídos, cifrados con una llave propia de tu expediente y
-                  por un tiempo limitado.
-                </p>
-              </div>
-            </li>
-            <li>
-              <span className="pp-reason-icon" aria-hidden="true">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />
-                  <path d="m9 12 2 2 4-4" />
-                </svg>
-              </span>
-              <div>
-                <p className="pp-reason-title">Tú decides sobre tus datos</p>
-                <p className="pp-reason-text">
-                  Puedes consultarlos, corregirlos, descargarlos o borrarlos cuando quieras desde tu
-                  cuenta, como indica la Ley 1581 de 2012.
-                </p>
-              </div>
-            </li>
+          <ul className="vk-icon-list">
+            <IconRow icon="passport" title="Nombre, número y fechas" detail="Pasan al DS-160 tal como están en el pasaporte." />
+            <IconRow icon="phone" title="La foto se lee aquí" detail="No se envía para leerla, salvo que tú lo pidas." />
+            <IconRow icon="lock" title="Datos cifrados" detail="Solo los datos leídos, por un tiempo limitado." />
+            <IconRow icon="shield" title="Tú decides" detail="Consultar, corregir o borrar. Ley 1581 de 2012." />
           </ul>
+          <p className="pp-legal">
+            <Link href="/privacidad">Política de privacidad</Link>
+          </p>
         </div>
 
         <aside className="pp-panel pp-consent-box" aria-labelledby="consent-box-title">
           <h2 id="consent-box-title">Tu autorización</h2>
-          <p>Es voluntaria. Si prefieres no escanear, puedes escribir los datos a mano y seguir con tu solicitud.</p>
+          <p>Es voluntaria. También puedes escribir los datos a mano.</p>
 
           <label className="pp-check-row" htmlFor={checkboxId}>
             <input

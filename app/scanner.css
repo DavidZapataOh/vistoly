@@ -710,10 +710,10 @@
 .scan-qa-tip {
   font-size: 14px;
   color: var(--scan-tinta);
-  background: var(--scan-blanco);
-  border-left: 3px solid var(--scan-petroleo);
+  background: var(--scan-petroleo-100, #e1eceb);
+  border: 1px solid var(--scan-linea);
   padding: 10px 14px;
-  border-radius: 0 var(--scan-r-sm) var(--scan-r-sm) 0;
+  border-radius: var(--scan-r-sm);
   margin: 0;
 }
 

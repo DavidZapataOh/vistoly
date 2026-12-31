@@ -63,7 +63,7 @@ export function Encaje({ state = "idle", size = 40, cup = "#0B5351" }: { state?:
 export function Logo({ tone = "papel" }: { tone?: "papel" | "field" }) {
   const onField = tone === "field";
   return (
-    <Link href="/" className="flex items-center gap-2.5" aria-label="Vistoly, inicio">
+    <Link href="/" className="flex min-h-[44px] items-center gap-2.5" aria-label="Vistoly, inicio">
       <Encaje size={28} cup={onField ? "#F3F6F5" : "#0B5351"} />
       <span className={"display text-[23px] tracking-[-0.02em] " + (onField ? "text-niebla" : "text-tinta")} style={{ fontWeight: 650 }}>Vistoly</span>
     </Link>
@@ -86,14 +86,14 @@ export function Nav() {
       <div className="wrap flex h-16 items-center justify-between gap-6">
         <Logo tone="field" />
         <nav className="hidden items-center gap-8 text-[15px] text-niebla-p lg:flex" aria-label="Principal">
-          <Link href="/#termometro" className="hover:text-niebla">Termómetro</Link>
-          <Link href="/#pasaporte" className="hover:text-niebla">Pasaporte</Link>
-          <Link href="/#entrevista" className="hover:text-niebla">Entrevista</Link>
-          <Link href="/#radar" className="hover:text-niebla">Citas</Link>
-          <Link href="/#precios" className="hover:text-niebla">Precios</Link>
-          <Link href="/agencias" className="hover:text-niebla">Agencias</Link>
+          <Link href="/#termometro" className="inline-flex min-h-[44px] items-center hover:text-niebla">Termómetro</Link>
+          <Link href="/#pasaporte" className="inline-flex min-h-[44px] items-center hover:text-niebla">Pasaporte</Link>
+          <Link href="/#entrevista" className="inline-flex min-h-[44px] items-center hover:text-niebla">Entrevista</Link>
+          <Link href="/#radar" className="inline-flex min-h-[44px] items-center hover:text-niebla">Citas</Link>
+          <Link href="/#precios" className="inline-flex min-h-[44px] items-center hover:text-niebla">Precios</Link>
+          <Link href="/agencias" className="inline-flex min-h-[44px] items-center hover:text-niebla">Agencias</Link>
         </nav>
-        <Link href="/escaner" className="inline-flex h-10 items-center rounded-sm bg-mango px-4 text-[14px] font-semibold text-tinta hover:bg-[#FFC266]">
+        <Link href="/escaner" className="inline-flex min-h-[44px] items-center rounded-sm bg-mango px-4 text-[14px] font-semibold text-tinta hover:bg-[#FFC266]">
           Diagnóstico gratis
         </Link>
       </div>
@@ -112,20 +112,20 @@ export function Footer() {
         <nav aria-label="Producto" className="text-[15px]">
           <p className="text-[13px] font-semibold text-petroleo-claro">Producto</p>
           <ul className="mt-4 space-y-3">
-            <li><Link href="/escaner" className="hover:text-niebla">Diagnóstico gratis</Link></li>
-            <li><Link href="/#entrevista" className="hover:text-niebla">Práctica de entrevista</Link></li>
-            <li><Link href="/#radar" className="hover:text-niebla">Radar de citas</Link></li>
-            <li><Link href="/#precios" className="hover:text-niebla">Precios</Link></li>
-            <li><Link href="/agencias" className="hover:text-niebla">Para agencias</Link></li>
+            <li><Link href="/escaner" className="inline-flex min-h-[44px] items-center hover:text-niebla">Diagnóstico gratis</Link></li>
+            <li><Link href="/#entrevista" className="inline-flex min-h-[44px] items-center hover:text-niebla">Práctica de entrevista</Link></li>
+            <li><Link href="/#radar" className="inline-flex min-h-[44px] items-center hover:text-niebla">Radar de citas</Link></li>
+            <li><Link href="/#precios" className="inline-flex min-h-[44px] items-center hover:text-niebla">Precios</Link></li>
+            <li><Link href="/agencias" className="inline-flex min-h-[44px] items-center hover:text-niebla">Para agencias</Link></li>
           </ul>
         </nav>
         <nav aria-label="Legal" className="text-[15px]">
           <p className="text-[13px] font-semibold text-petroleo-claro">Legal</p>
           <ul className="mt-4 space-y-3">
-            <li><Link href="/privacidad" className="hover:text-niebla">Política de datos (Ley 1581 de 2012)</Link></li>
-            <li><Link href="/terminos" className="hover:text-niebla">Términos y retracto</Link></li>
-            <li><Link href="/privacidad#borrar" className="hover:text-niebla">Borrar mis datos</Link></li>
-            <li><a href="mailto:hola@vistoly.com" className="hover:text-niebla">hola@vistoly.com</a></li>
+            <li><Link href="/privacidad" className="inline-flex min-h-[44px] items-center hover:text-niebla">Política de datos (Ley 1581 de 2012)</Link></li>
+            <li><Link href="/terminos" className="inline-flex min-h-[44px] items-center hover:text-niebla">Términos y retracto</Link></li>
+            <li><Link href="/privacidad#borrar" className="inline-flex min-h-[44px] items-center hover:text-niebla">Borrar mis datos</Link></li>
+            <li><a href="mailto:hola@vistoly.com" className="inline-flex min-h-[44px] items-center hover:text-niebla">hola@vistoly.com</a></li>
           </ul>
         </nav>
       </div>

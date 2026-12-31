@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
+import { Disclosure } from "@/components/app/disclosure";
 import { ExpedienteShell } from "@/components/app/expediente-shell";
+import { InterviewerMark, StateBlock } from "@/components/app/visual-kit";
 import { withViajero } from "@/lib/expediente/viajero";
 import { redirectIfPersonalConsentRequired } from "@/lib/scan/server-consent";
 import "@/app/(app)/practica/practica.css";
@@ -133,11 +135,7 @@ export function PracticaApp() {
   return (
     <ExpedienteShell badge="Práctica" progress={progress} exitHref={withViajero("/expediente", viajero)}>
       <main className="ex-wrap-wide">
-        <p className="ex-eyebrow">Entrevista consular</p>
         <h1 className="ex-title">Practica con tus propias respuestas</h1>
-        <p className="ex-subtitle">
-          Cada tarjeta sale de tu DS-160. La revisión solo dice si la respuesta es clara o genera dudas. No hay puntajes.
-        </p>
 
         {sessionNote ? <p className="ex-subtitle">{sessionNote}</p> : null}
 
@@ -167,17 +165,16 @@ export function PracticaApp() {
         </div>
 
         {empty ? (
-          <section className="pr-empty">
-            <h2 className="ex-title" style={{ fontSize: 24 }}>
-              Primero completa tu expediente
-            </h2>
-            <p className="ex-subtitle">
-              Cuando haya respuestas del DS-160, aquí aparecen las preguntas de práctica.
-            </p>
-            <Link href={withViajero("/expediente", viajero)} className="ex-btn-primary">
-              Ir al expediente
-            </Link>
-          </section>
+          <StateBlock
+            icon="chat"
+            title="Primero completa tu expediente"
+            line="Las preguntas salen de tu DS-160."
+            action={
+              <Link href={withViajero("/expediente", viajero)} className="ex-btn-primary">
+                Ir al expediente
+              </Link>
+            }
+          />
         ) : completed ? (
           <section className="pr-card">
             <h2>Sesión terminada</h2>
@@ -188,11 +185,14 @@ export function PracticaApp() {
           </section>
         ) : card ? (
           <section className="pr-card">
-            <p className="ex-eyebrow">
-              Tarjeta {index + 1} de {cards.length}
+            <p className="ex-wizard-mobile-progress">
+              {index + 1} de {cards.length}
             </p>
-            <h2>{card.promptEs}</h2>
-            <p className="pr-why">{card.whyEs}</p>
+            <div className="vk-interview">
+              <InterviewerMark />
+              <h2 className="vk-bubble">{card.promptEs}</h2>
+            </div>
+            <Disclosure summary="Por qué lo preguntan">{card.whyEs}</Disclosure>
 
             {mode === "typed" ? (
               <>
