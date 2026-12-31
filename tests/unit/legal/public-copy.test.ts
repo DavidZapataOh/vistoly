@@ -49,4 +49,14 @@ describe("public legal and checkout copy", () => {
     expect(terms).toContain("Art. 476 num. 21");
     expect(terms).toContain("Bold");
   });
+
+  it("names payment methods on the landing without Bold and keeps Bold on the legal pages", () => {
+    const landing = read("components/marketing/s3.tsx");
+    const privacy = read("app/(marketing)/privacidad/page.tsx");
+    const terms = read("app/(marketing)/terminos/page.tsx");
+    expect(landing).toContain("Pagas con PSE, Nequi, Botón Bancolombia o tarjeta.");
+    expect(landing).not.toMatch(/\bBold\b/);
+    expect(terms).toContain("Bold");
+    expect(privacy.includes("Bold") || terms.includes("Bold")).toBe(true);
+  });
 });

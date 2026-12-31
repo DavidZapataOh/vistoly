@@ -30,6 +30,7 @@ import {
   loadTravelerRecord,
   newTravelerId,
   resolveWorkspaceForUser,
+  reopenUnpaidDs160,
   transitionStatus,
   unwrapOwnedDek,
   type ApplicationRecord,
@@ -368,19 +369,31 @@ export async function saveTravelerAnswers(
   if (error) return { ok: false as const, status: 500, error: "No se pudo guardar" };
 
   const scanner = decryptScannerAnswers(access.application.answers_enc, dek);
+  const sensitive = await hasCurrentSensitiveConsent(admin, userId);
+  const passport = sensitive ? await loadPassportFields(admin, access.traveler) : null;
+  const answers = mergeAnswers(prefillFromMrz(passport), prefillFromScanner(scanner), merged);
   const flags = evaluateDs160Coherence({
-    ds160: merged,
+    ds160: answers,
     scanner,
     group: { memberCount: access.members.length, companionNames: [] },
   });
   await persistRuleFlags(admin, access.application.id, flags);
 
+  const missing = getMissingRequiredFields(US_B1B2_DS160_SCHEMA, answers);
+  const openFlags = await loadOpenFlags(admin, access.application.id);
+  const openRed = openFlags.filter((flag) => flag.severity === "roja");
+  let status = access.application.status;
+  if (status === "ds160_listo" && (missing.length > 0 || openRed.length > 0)) {
+    const reopened = await reopenUnpaidDs160(admin, access.application.id);
+    if (reopened) status = reopened.status;
+  }
+
   return {
     ok: true as const,
     progress,
-    flags: await loadOpenFlags(admin, access.application.id),
-    missing: getMissingRequiredFields(US_B1B2_DS160_SCHEMA, merged),
-    status: access.application.status,
+    flags: openFlags,
+    missing,
+    status,
   };
 }
 
@@ -423,6 +436,9 @@ export async function reviewTravelerExpediente(
     }
   } else if (status === "ds160_listo" && missing.length === 0 && openRed.length === 0) {
     unlocked = true;
+  } else if (status === "ds160_listo") {
+    const reopened = await reopenUnpaidDs160(admin, access.application.id);
+    if (reopened) status = reopened.status;
   }
 
   return {

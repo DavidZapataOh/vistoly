@@ -956,6 +956,26 @@ export interface Database {
         Args: { p_worker: string };
         Returns: undefined;
       };
+      reopen_unpaid_ds160: {
+        Args: { p_application_id: string };
+        Returns: {
+          id: string;
+          traveler_id: string;
+          group_id: string;
+          schema_id: string;
+          schema_version: string;
+          answers_enc: string | null;
+          axis_words: Json | null;
+          status: ApplicationStatus;
+          ceac_app_id_enc: string | null;
+          previous_application_id: string | null;
+          is_second_attempt: boolean;
+          ds160_enc: string | null;
+          ds160_progress: Json;
+          last_activity_at: string;
+          interview_reported_at: string | null;
+        };
+      };
       transition_application_status: {
         Args: { p_application_id: string; p_from: string; p_to: string };
         Returns: {
