@@ -580,6 +580,12 @@ export function createMemoryAdmin(seed?: {
     if (fn === "create_or_get_ds160_order") {
       return { data: null, error: { message: "rpc_unavailable_in_memory" } };
     }
+    if (fn === "consume_rate_limit") {
+      return { data: true, error: null };
+    }
+    if (fn === "list_stale_anonymous_user_ids") {
+      return { data: [], error: null };
+    }
     if (fn === "reopen_unpaid_ds160") {
       const application = (tables.applications ?? []).find((row) => row.id === args.p_application_id);
       if (!application) return { data: null, error: { message: "application not found" } };

@@ -8,6 +8,7 @@ export type JobKind =
   | "reconcile_payments"
   | "radar_tick_batch"
   | "vault_retention"
+  | "anonymous_cleanup"
   | "notify_retry"
   | "fulfill_payment"
   | "sequences";

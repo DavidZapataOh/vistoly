@@ -1,6 +1,7 @@
 import { fetchWithTimeout } from "@/lib/http/timeout";
 
 export const TURNSTILE_CHECKOUT_ACTION = "checkout";
+export const TURNSTILE_ACCOUNT_ACTION = "account";
 export const TURNSTILE_TOKEN_MAX_LENGTH = 2048;
 
 const SITEVERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify";

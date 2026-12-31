@@ -2,7 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { sanitizeNextPath } from "@/lib/auth/next-path";
+import { readOptionalNextPath } from "@/lib/auth/next-path";
 import { markDiagnosisRestorePending } from "@/lib/auth/google-sign-in";
 import { restoreDiagnosisAfterSignIn } from "@/lib/auth/restore-diagnosis";
 import { createClient } from "@/lib/supabase/browser";
@@ -14,7 +14,8 @@ export function AuthContinue() {
 
   useEffect(() => {
     let cancelled = false;
-    const nextPath = sanitizeNextPath(searchParams.get("next"), window.location.origin);
+    const requestedNext = readOptionalNextPath(searchParams.get("next"), window.location.origin);
+    const nextPath = requestedNext ?? "/escaner";
     const retryGoogle = searchParams.get("retry") === "google";
 
     async function finish() {
@@ -48,7 +49,19 @@ export function AuthContinue() {
         router.replace(`/cuenta?next=${encodeURIComponent(nextPath)}`);
         return;
       }
-      router.replace(nextPath);
+      if (requestedNext) {
+        router.replace(requestedNext);
+        return;
+      }
+      try {
+        const response = await fetch("/api/auth/destination");
+        const payload = (await response.json()) as { path?: string };
+        const destination =
+          typeof payload.path === "string" && payload.path.startsWith("/") ? payload.path : "/escaner";
+        router.replace(destination);
+      } catch {
+        router.replace("/escaner");
+      }
     }
 
     void finish();

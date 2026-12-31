@@ -11,6 +11,32 @@ import type { Json } from "@/lib/db/types";
 import { attributeGroupFromRequest } from "@/lib/agencies/attribution";
 import { captureHandledServerError } from "@/lib/observability/route-error";
 import { hasPersonalDataConsent } from "@/lib/vault/personal-consent";
+import { loadSavedScanAnswers } from "@/lib/scan/load-saved";
+
+export async function GET() {
+  try {
+    const supabase = await createClient();
+    const { data: claimsData, error: claimsError } = await supabase.auth.getClaims();
+    const userId = claimsData?.claims?.sub;
+    if (claimsError || !userId) {
+      return NextResponse.json({ error: "Sesión requerida" }, { status: 401 });
+    }
+    const answers = await loadSavedScanAnswers(createAdminClient(), userId);
+    return NextResponse.json({ answers: answers ?? {} });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    if (
+      message.includes("Faltan NEXT_PUBLIC_SUPABASE") ||
+      message.includes("SERVICE_ROLE") ||
+      message.includes("VAULT_MASTER_KEY") ||
+      message.includes("KMS_KEY_ID")
+    ) {
+      return NextResponse.json({ answers: {} });
+    }
+    await captureHandledServerError(error, { route: "scan-answers-get" });
+    return NextResponse.json({ error: "No se pudo leer el diagnóstico" }, { status: 500 });
+  }
+}
 
 export async function POST(request: Request) {
   let body: { answers?: unknown };

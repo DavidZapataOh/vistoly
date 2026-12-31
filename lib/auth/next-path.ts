@@ -17,3 +17,13 @@ export function sanitizeNextPath(next: string | null | undefined, origin?: strin
     return FALLBACK_PATH;
   }
 }
+
+export function readOptionalNextPath(next: string | null | undefined, origin?: string): string | null {
+  if (!next || !next.trim()) return null;
+  const trimmed = next.trim();
+  const sanitized = sanitizeNextPath(trimmed, origin);
+  if (sanitized === FALLBACK_PATH && trimmed !== FALLBACK_PATH && !trimmed.startsWith(`${FALLBACK_PATH}?`)) {
+    return null;
+  }
+  return sanitized;
+}
