@@ -185,5 +185,35 @@ describe("agency onboarding rules", () => {
       ok: false,
       status: 404,
     });
+
+    const agencyId = memory.tables.agencies[0]?.id as string;
+    memory.tables.travel_groups.push({
+      id: "group-client",
+      owner_id: USER_B,
+      agency_id: agencyId,
+      attributed_at: "2026-12-01T00:00:00.000Z",
+      radar_paid_at: null,
+      created_at: "2026-12-01T00:00:00.000Z",
+    });
+    memory.tables.group_members.push({
+      group_id: "group-client",
+      traveler_id: "traveler-client",
+      role: "titular",
+    });
+    memory.tables.applications.push({
+      id: "app-client",
+      group_id: "group-client",
+      traveler_id: "traveler-client",
+      status: "expediente",
+      ds160_progress: { chapters_done: 5, chapters_total: 10 },
+      last_activity_at: "2026-12-10T00:00:00.000Z",
+    });
+    const portal = await loadAgencyPortal(admin, USER_A, "https://vistoly.test");
+    expect(portal.ok).toBe(true);
+    if (portal.ok && !portal.needsOnboarding) {
+      expect(portal.clients).toHaveLength(1);
+      expect(portal.clients[0]?.completionPercent).toBe(50);
+      expect(portal.kpis.attributedClients).toBe(1);
+    }
   });
 });

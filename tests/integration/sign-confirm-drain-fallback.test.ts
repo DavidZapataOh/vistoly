@@ -68,6 +68,12 @@ describe("sign, radar confirm, and drain fallback", () => {
     const expired = await confirmRadarSlot(asAdminClient(memory) as never, USER, "keep_current");
     expect(expired).toMatchObject({ ok: false, status: 410 });
     expect(memory.tables.radar_subscriptions[0]?.status).toBe("active");
+
+    memory.tables.radar_subscriptions[0]!.status = "awaiting_confirmation";
+    memory.tables.radar_subscriptions[0]!.pending_expires_at = "2099-01-01T00:00:00.000Z";
+    const kept = await confirmRadarSlot(asAdminClient(memory) as never, USER, "keep_current");
+    expect(kept).toMatchObject({ ok: true, result: { status: "kept" } });
+    expect(memory.tables.radar_subscriptions[0]?.status).toBe("active");
   });
 
   it("falls back to the message table when the claim RPC is missing", async () => {
