@@ -5,7 +5,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { VkIcon } from "@/components/app/visual-kit";
 import {
   codeBand,
-  createReadConsensus,
   frameToSource,
   looksLikeCodes,
   measureQuality,
@@ -13,10 +12,10 @@ import {
   SCAN_HINTS,
   type ScanHint,
 } from "@/lib/mrz/capture";
+import { createCollector, type CollectedFields, type Collector } from "@/lib/mrz/collect";
 import {
   canvasFromFile,
   canvasFromVideo,
-  createMrzReader,
   cropCanvas,
   readPhoto,
   type MrzOcrResult,
@@ -32,16 +31,22 @@ const SUCCESS_HOLD_MS = 900;
 /** A hand shakes, so one tap keeps a few frames and the best one counts. */
 const PHOTO_FRAMES = 3;
 
+/** The photo may be perfect here, so nobody is told to take a better one. */
+const NOT_LOADED = { title: "El lector no cargó", text: "Revisa tu conexión e inténtalo de nuevo." };
+
 function wait(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 export function PassportScanner({
+  getReader,
   onRead,
   onManual,
   onVision,
 }: {
-  onRead: (result: MrzOcrResult, page: HTMLCanvasElement) => void;
+  /** Shared with the step before, where the reader starts to load. Fails when it cannot load. */
+  getReader: () => Promise<MrzReader>;
+  onRead: (fields: CollectedFields, page: HTMLCanvasElement) => void;
   onManual: () => void;
   /** Present only when the external reader is configured. Resolves to an error message, or null when it worked. */
   onVision?: (page: HTMLCanvasElement) => Promise<string | null>;
@@ -51,7 +56,8 @@ export function PassportScanner({
   const videoRef = useRef<HTMLVideoElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const readerRef = useRef<Promise<MrzReader> | null>(null);
+  /** What every frame and photo of this try has shown so far. */
+  const collectorRef = useRef<Collector>(createCollector());
   const pageRef = useRef<HTMLCanvasElement | null>(null);
   const aliveRef = useRef(true);
 
@@ -60,30 +66,19 @@ export function PassportScanner({
   const [attempt, setAttempt] = useState(0);
   const [torch, setTorch] = useState<boolean | null>(null);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
-  const [failure, setFailure] = useState<string | null>(null);
+  const [failure, setFailure] = useState<{ title: string; text: string } | null>(null);
+  const [ready, setReady] = useState(false);
   const [hasPage, setHasPage] = useState(false);
-
-  const getReader = useCallback(() => {
-    readerRef.current ??= createMrzReader().catch((error: unknown) => {
-      readerRef.current = null;
-      throw error;
-    });
-    return readerRef.current;
-  }, []);
 
   useEffect(() => {
     aliveRef.current = true;
-    void getReader().catch(() => undefined);
     const { overflow } = document.body.style;
     document.body.style.overflow = "hidden";
     return () => {
       aliveRef.current = false;
       document.body.style.overflow = overflow;
-      const reader = readerRef.current;
-      readerRef.current = null;
-      void reader?.then((ready) => ready.close()).catch(() => undefined);
     };
-  }, [getReader]);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -153,12 +148,12 @@ export function PassportScanner({
   }, []);
 
   const finish = useCallback(
-    async (result: MrzOcrResult, page: HTMLCanvasElement) => {
+    async (fields: CollectedFields, page: HTMLCanvasElement) => {
       videoRef.current?.pause();
       setPhase("success");
       navigator.vibrate?.(60);
       await wait(SUCCESS_HOLD_MS);
-      if (aliveRef.current) onRead(result, page);
+      if (aliveRef.current) onRead(fields, page);
     },
     [onRead],
   );
@@ -167,7 +162,7 @@ export function PassportScanner({
     if (phase !== "live") return;
     let stopped = false;
     async function watch() {
-      const agree = createReadConsensus();
+      const collector = collectorRef.current;
       let failed = 0;
       let frames = 0;
       let sawCodes = false;
@@ -175,8 +170,13 @@ export function PassportScanner({
       try {
         reader = await getReader();
       } catch {
+        if (!stopped) {
+          setFailure(NOT_LOADED);
+          setPhase("failed");
+        }
         return;
       }
+      setReady(true);
       while (!stopped) {
         const shot = grab();
         if (!shot) {
@@ -191,12 +191,17 @@ export function PassportScanner({
           result = await reader.read(shot.source, shot.band, frames % 3 === 2 ? "plain" : "flat");
           frames += 1;
         } catch {
+          if (!stopped) {
+            setFailure(NOT_LOADED);
+            setPhase("failed");
+          }
           return;
         }
         if (stopped) return;
-        const unchecked = result.ok && result.lines ? `${result.lines[0]}${result.fields?.sex}${result.fields?.nationality}` : null;
-        if (unchecked && agree(unchecked) === unchecked) {
-          await finish(result, cropCanvas(shot.source, shot.page));
+        collector.add(result);
+        const fields = collector.read();
+        if (fields) {
+          await finish(fields, cropCanvas(shot.source, shot.page));
           return;
         }
         const seen = result.ok || looksLikeCodes(result.rawText);
@@ -218,16 +223,19 @@ export function PassportScanner({
     setFailure(null);
     setPhase("reading");
     try {
-      const result = await readPhoto(await getReader(), photos, band);
+      const reader = await getReader();
       if (!aliveRef.current) return;
-      if (result.ok) {
-        await finish(result, page);
+      setReady(true);
+      const fields = await readPhoto(reader, photos, band, collectorRef.current);
+      if (!aliveRef.current) return;
+      if (fields) {
+        await finish(fields, page);
         return;
       }
-      setFailure("Deben verse completas las dos líneas de letras y números de abajo, sin reflejos.");
+      setFailure({ title: "No pudimos leerlo", text: "Deben verse completas las dos líneas de letras y números de abajo, sin reflejos." });
     } catch {
       if (!aliveRef.current) return;
-      setFailure("No pudimos abrir el lector. Revisa tu conexión e inténtalo de nuevo.");
+      setFailure(NOT_LOADED);
     }
     setPhase("failed");
   }
@@ -254,15 +262,17 @@ export function PassportScanner({
       if (!file.type.startsWith("image/")) throw new Error("not an image");
       const photo = await canvasFromFile(file);
       setPhotoUrl(photo.toDataURL("image/jpeg", 0.8));
+      collectorRef.current = createCollector();
       await readStill([photo], photo);
     } catch {
       setHasPage(false);
-      setFailure("Ese archivo no se puede abrir. Usa una foto JPG o PNG del pasaporte.");
+      setFailure({ title: "No pudimos abrirla", text: "Usa una foto JPG o PNG del pasaporte." });
       setPhase("failed");
     }
   }
 
   function retry() {
+    collectorRef.current = createCollector();
     setPhotoUrl(null);
     setFailure(null);
     setHint("place");
@@ -282,7 +292,7 @@ export function PassportScanner({
     setPhase("reading");
     const message = await onVision(page);
     if (!aliveRef.current || !message) return;
-    setFailure(message);
+    setFailure({ title: "No pudimos leerlo", text: message });
     setPhase("failed");
   }
 
@@ -302,7 +312,9 @@ export function PassportScanner({
     phase === "success"
       ? "Listo, lo leímos"
       : phase === "reading"
-        ? "Leyendo tu pasaporte"
+        ? ready
+          ? "Leyendo tu pasaporte"
+          : "Preparando el lector"
         : phase === "starting"
           ? "Abriendo la cámara"
           : phase === "live"
@@ -425,8 +437,8 @@ export function PassportScanner({
 
       {phase === "failed" ? (
         <div className="ps-sheet" role="alert">
-          <h2>No pudimos leerlo</h2>
-          <p>{failure}</p>
+          <h2>{failure?.title}</h2>
+          <p>{failure?.text}</p>
           <button type="button" className="pp-btn-primary" onClick={retry}>
             Intentar de nuevo
           </button>

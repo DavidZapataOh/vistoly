@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   codeBand,
-  createReadConsensus,
   frameToSource,
   looksLikeCodes,
   measureQuality,
@@ -76,13 +75,6 @@ describe("passport capture", () => {
     expect(nextHint(GOOD, false, 6)).toBe("closer");
     expect(looksLikeCodes("P<COLRESTREPO<<LAURA<<<<<<<<<<<<<<<<")).toBe(true);
     expect(looksLikeCodes("REPUBLICA DE COLOMBIA")).toBe(false);
-  });
-
-  it("accepts a name only when frames agree", () => {
-    const agree = createReadConsensus();
-    expect(agree("RESTREPO<<LAURA")).toBeNull();
-    expect(agree("RESTREP0<<LAURA")).toBeNull();
-    expect(agree("RESTREPO<<LAURA")).toBe("RESTREPO<<LAURA");
   });
 
   it("restores a letter O that was read as zero in the passport number", () => {

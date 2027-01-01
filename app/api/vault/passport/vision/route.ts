@@ -95,7 +95,8 @@ export async function POST(request: Request) {
     const parsed = parseTd3(text);
     return NextResponse.json({
       available: true,
-      ok: parsed.ok,
+      // A model can invent a letter, so here every check digit must match.
+      ok: parsed.complete,
       fields: parsed.fields,
       checks: parsed.checks,
       errors: parsed.errors,
