@@ -31,6 +31,8 @@ type ReviewState = {
   blockers?: { missing: Array<{ id: string; chapter: string; labelEs: string }>; flags: Flag[] };
 };
 
+const LOAD_FAILED = "No pudimos abrir tu expediente. Revisa tu internet y recarga la página.";
+
 export function ExpedienteReview() {
   const searchParams = useSearchParams();
   const requestedViajero = searchParams.get("viajero");
@@ -41,7 +43,8 @@ export function ExpedienteReview() {
   const [flags, setFlags] = useState<Flag[]>([]);
   const [, setMissing] = useState<Array<{ id: string; chapter: string; labelEs: string }>>([]);
   const [unlocked, setUnlocked] = useState(false);
-  const [busy, setBusy] = useState(false);
+  // Until the answers arrive, everything would look missing.
+  const [busy, setBusy] = useState(true);
   const [note, setNote] = useState<string | null>(null);
   const [price, setPrice] = useState(199000);
   const [openChapter, setOpenChapter] = useState<string | null>(null);
@@ -55,7 +58,7 @@ export function ExpedienteReview() {
         const response = await fetch(`/api/expediente${query}`);
         if (await redirectIfPersonalConsentRequired(response, "/expediente/revision")) return;
         if (!response.ok) {
-          if (!cancelled) setNote("Inicia sesión para validar tu expediente.");
+          if (!cancelled) setNote(response.status === 401 ? "Inicia sesión para validar tu expediente." : LOAD_FAILED);
           return;
         }
         const data = (await response.json()) as {
@@ -78,7 +81,9 @@ export function ExpedienteReview() {
         setUnlocked(data.readyForCheckout === true && data.active?.readyForCheckout === true);
         if (data.pricing?.serviceTotalCop) setPrice(data.pricing.serviceTotalCop);
       } catch {
-        if (!cancelled) setNote("Inicia sesión para validar tu expediente.");
+        if (!cancelled) setNote(LOAD_FAILED);
+      } finally {
+        if (!cancelled) setBusy(false);
       }
     }
     void load();
@@ -106,6 +111,7 @@ export function ExpedienteReview() {
   const readyToPay = unlocked && issues.length === 0;
 
   async function validate() {
+    if (note === LOAD_FAILED) return;
     if (!travelerId) {
       setMissing(
         chapters.flatMap((chapter) =>
@@ -135,6 +141,8 @@ export function ExpedienteReview() {
           ? "Tu DS-160 quedó listo. El siguiente paso es el pago del servicio."
           : "Todavía hay campos o puntos abiertos. Corrígelos para dejar el expediente listo.",
       );
+    } catch {
+      setNote("No pudimos validar. Revisa tu internet e inténtalo otra vez.");
     } finally {
       setBusy(false);
     }
@@ -288,7 +296,7 @@ export function ExpedienteReview() {
                   Validar expediente
                 </button>
               )}
-              {note ? <p className="ex-pay-text">{note}</p> : null}
+              <div role="status">{note ? <p className="ex-pay-text">{note}</p> : null}</div>
             </div>
           </aside>
         </div>

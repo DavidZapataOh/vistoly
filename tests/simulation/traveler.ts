@@ -13,7 +13,7 @@ import { LANGUAGES } from "@/lib/geo/languages";
 import { cityValueForPlace } from "@/lib/geo/places";
 import { US_STATES } from "@/lib/geo/us-states";
 import { US_B1B2_DS160_SCHEMA } from "@/lib/visa-engine/ds160/schema";
-import { entryAnswers, repeatGroup, writeEntries, type RepeatEntry } from "@/lib/visa-engine/ds160/repeat";
+import { entryAnswers, readEntries, repeatGroup, writeEntries, type RepeatEntry } from "@/lib/visa-engine/ds160/repeat";
 import type { Ds160Answers, Ds160AnswerValue, Ds160Field } from "@/lib/visa-engine/ds160/types";
 import { DO_NOT_KNOW, DOES_NOT_APPLY } from "@/lib/visa-engine/ds160/validate";
 import { evaluateDs160Coherence } from "@/lib/visa-engine/coherence-ds160";
@@ -351,7 +351,9 @@ class Traveler {
       const hidden = hiddenScreenFields(screenId, this.answers);
       for (const { id } of issues) {
         const value = this.answers[id];
-        if (value !== undefined && value !== null && String(value).trim()) this.rejected.push({ id, value });
+        // A relative who was the spouse of someone now divorced has to be told again, and a repeated date is a mistake.
+        const fair = id === "otherUsVisits" || (repeatGroup(id) && readEntries(repeatGroup(id)!, value).some((entry) => Object.entries(entry).some(([key, said]) => key.endsWith("Relationship") && said === "")));
+        if (value !== undefined && value !== null && String(value).trim() && !fair) this.rejected.push({ id, value });
       }
       for (const issue of issues) {
         const field = step.fields.find((item) => item.id === issue.id)!;

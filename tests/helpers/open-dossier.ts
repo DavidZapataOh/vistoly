@@ -3,8 +3,8 @@ import { grantPermanentE2eSession } from "./e2e-session";
 
 export const TRAVELER = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
 
-/** Opens a dossier with these saved answers and returns everything the page saves afterwards. */
-export async function openDossier(page: Page, path: string, answers: Record<string, string | number>, role = "titular") {
+/** Opens a dossier with these saved answers, after this diagnosis, and returns everything the page saves afterwards. */
+export async function openDossier(page: Page, path: string, answers: Record<string, string | number>, role = "titular", diagnosis: Record<string, string | number> = {}) {
   const saved: Record<string, unknown> = {};
   await grantPermanentE2eSession(page);
   await page.route("**/api/expediente**", async (route) => {
@@ -20,7 +20,7 @@ export async function openDossier(page: Page, path: string, answers: Record<stri
         travelers: [
           { travelerId: TRAVELER, role, roleLabel: "Titular", isMinor: false, canReadAnswers: true, status: "expediente", progress: { chapters_done: 0, chapters_total: 10 }, name: "Ana", short: "Ana", initials: "A" },
         ],
-        active: { canReadAnswers: true, answers: { ...answers, ...saved }, prefills: { mrz: {}, scanner: {} }, flags: [], progress: { chapters_done: 0, chapters_total: 10, chapters: {} } },
+        active: { canReadAnswers: true, answers: { ...diagnosis, ...answers, ...saved }, prefills: { mrz: {}, scanner: diagnosis }, flags: [], progress: { chapters_done: 0, chapters_total: 10, chapters: {} } },
       },
     });
   });

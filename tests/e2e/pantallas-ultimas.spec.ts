@@ -21,8 +21,8 @@ test("someone without any case confirms each list and the photo", async ({ page 
     await next.click();
   }
   await expect(page).toHaveURL(/foto/);
-  await expect(page.getByRole("checkbox")).toHaveCount(4);
-  for (const box of await page.getByRole("checkbox").all()) await box.check();
+  await expect(page.getByRole("checkbox")).toHaveCount(5);
+  for (const box of (await page.getByRole("checkbox").all()).slice(0, 4)) await box.check();
   await next.click();
   await expect(page).toHaveURL(/revision/);
   expect(saved).toMatchObject({ usedOtherName: "no", drugAbuse: "no", torture: "no", publicSchool: "no", photoRecent: true });
@@ -44,7 +44,7 @@ test("a case opens its follow-up and answers the rest", async ({ page }) => {
 
 test("military service asks for the details the form needs", async ({ page }) => {
   await openDossier(page, "antecedentes", {});
-  await page.getByRole("checkbox", { name: "Presté servicio militar" }).check();
+  await page.getByRole("checkbox", { name: "Presté o presto servicio en las fuerzas militares" }).check();
   await page.getByLabel("¿En qué fuerza?").selectOption("army");
   await page.getByLabel("Rango").fill("Soldado");
   await page.getByLabel("¿Qué hacías?").fill("Infantería");
@@ -54,5 +54,15 @@ test("military service asks for the details the form needs", async ({ page }) =>
   await expect(page.locator("#militaryEnd-error")).toContainText("después");
   await page.locator("#militaryEnd").fill("2013-01-01");
   await page.getByRole("button", { name: "Continuar" }).click();
+  await expect(page.getByRole("heading", { name: "Tu servicio militar" })).toBeVisible();
+  await page.getByRole("button", { name: "Continuar" }).click();
   await expect(page.getByRole("heading", { name: "Tu salud" })).toBeVisible();
+});
+
+test("the photo can wait", async ({ page }) => {
+  const saved = await openDossier(page, "foto", {});
+  await page.getByRole("checkbox", { name: /Todavía no la tengo/ }).check();
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await expect(page).toHaveURL(/revision/);
+  expect(saved).toMatchObject({ photoLater: "yes" });
 });

@@ -184,10 +184,11 @@ export function formatCeacValue(
   if (typeof value === "number") return String(Math.round(value));
   const raw = collapseWhitespace(String(value));
   if (!raw) return "";
-  if (options?.type === "date" || /^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+  // Some people write a phone with the same dashes as a date.
+  if (options?.type === "tel") return formatCeacPhone(raw);
+  if (options?.type === "date" || (!options?.type && /^\d{4}-\d{2}-\d{2}$/.test(raw))) {
     return formatCeacDate(raw);
   }
-  if (options?.type === "tel") return formatCeacPhone(raw);
   if (raw === "yes") return "YES";
   if (raw === "no") return "NO";
   if (raw === "does_not_apply" || raw === "DOES_NOT_APPLY") return "DOES NOT APPLY";

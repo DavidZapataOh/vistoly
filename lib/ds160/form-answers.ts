@@ -25,12 +25,12 @@ function withCurrentSchool(answers: Ds160Answers): Ds160Answers {
   if (!isStudent(answers) || answers.attendedSchool !== "no" || (age !== null && age < SECONDARY_AGE)) return answers;
   // A date of today is refused, so someone who started today has nothing to put yet.
   if (String(answers.jobStartDate ?? "") > yesterday()) return answers;
-  const course = String(answers.jobDuties ?? "").split(/[,.;\n]/)[0]!.trim();
+  const course = String(answers.jobDuties ?? "").split(/[,.;\n]/).find((part) => (part.match(/[a-záéíóúñü]/gi) ?? []).length > 2)?.trim() ?? "Estudios";
   return {
     ...answers,
     attendedSchool: "yes",
     ...Object.fromEntries(Object.entries(SCHOOL_FROM_TODAY).map(([id, from]) => [id, answers[from] ?? ""])),
-    schoolCourse: course.length > 40 ? course.slice(0, 40).replace(/\s+\S*$/, "") : course,
+    schoolCourse: course.length > 40 ? course.slice(0, 41).replace(/\s+\S*$/, "").slice(0, 40) : course,
     schoolEnd: yesterday(),
     // "No" also takes back whatever was listed before.
     otherSchools: "",

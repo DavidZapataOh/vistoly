@@ -2,13 +2,16 @@
 const SEPARATORS: Record<string, RegExp> = {
   otherPhones: /[,;\n/]|\s+[yoe]\s+/i,
   otherEmails: /[,;/\s]+/,
-  visitPlaces: /[,;\n/]|\s+[ye]\s+/i,
+  visitPlaces: /[,;\n/&+]|\s+[ye]\s+/i,
   organizationNames: /[,;\n]/,
   languages: /,/,
   countriesVisited: /,/,
   permanentResidenceCountry: /,/,
   socialOther: /[,;\n]/,
 };
+
+/** A loose sign between two places is not a place. */
+const WRITTEN_IN_ENGLISH = new Set(["visitPlaces", "organizationNames"]);
 
 const COMPANY_ENDING = /^(s\.?\s?a\.?(\s?s\.?)?|ltda\.?|inc\.?|llc\.?|e\.?\s?s\.?\s?p\.?)$/i;
 
@@ -20,7 +23,7 @@ export function isListAnswer(fieldId: string): boolean {
 export function splitAnswer(fieldId: string, text: string): string[] {
   const separator = SEPARATORS[fieldId];
   if (!separator) return text.trim() ? [text.trim()] : [];
-  const parts = text.split(separator).map((part) => part.trim()).filter(Boolean);
+  const parts = text.split(separator).map((part) => part.trim()).filter((part) => (WRITTEN_IN_ENGLISH.has(fieldId) ? /[\p{Script=Latin}\d]/u.test(part) : part));
   if (fieldId === "otherEmails") return parts.filter((part) => !/^[yoe]$/i.test(part));
   if (fieldId !== "organizationNames") return parts;
   // "Fundación Sol, S.A." is one organization.

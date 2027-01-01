@@ -220,3 +220,20 @@ describe("passport and review", () => {
     expect(found({ passportExpiryDate: "2027-03-08" })).toContain("passport_expired");
   });
 });
+
+describe("found with random people", () => {
+  it("keeps a phone written with the dashes of a date", () => {
+    expect(rows({ secondaryPhone: "7110-27-43", primaryPhone: "3001-12-12" })).toMatchObject({ secondaryPhone: "71102743", primaryPhone: "30011212" });
+  });
+
+  it("does not open a box for a loose sign", () => {
+    const guide = rows({ specificPlans: "yes", visitPlaces: "Miami, - & Orlando" });
+    expect([guide.visitPlaces, guide["visitPlaces~2"], guide["visitPlaces~3"]]).toEqual(["MIAMI", "ORLANDO", undefined]);
+  });
+
+  it("finds what a student studies after an abbreviation", () => {
+    const student = { birthDate: "2008-01-01", workStatus: "student", employerName: "UdeA", jobStartDate: "2025-01-15", attendedSchool: "no" };
+    expect(pendingTexts(US_B1B2_DS160_SCHEMA, { ...student, jobDuties: "1.er semestre de derecho" }).schoolCourse).toBe("er semestre de derecho");
+    expect(pendingTexts(US_B1B2_DS160_SCHEMA, { ...student, jobDuties: "...!" }).schoolCourse).toBe("Estudios");
+  });
+});

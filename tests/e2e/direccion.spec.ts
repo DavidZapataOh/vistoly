@@ -1,9 +1,8 @@
 import { expect, test } from "@playwright/test";
-import { grantPermanentE2eSession } from "../helpers/e2e-session";
+import { openDossier } from "../helpers/open-dossier";
 
 test("the postal code can stay blank", async ({ page }) => {
-  await grantPermanentE2eSession(page);
-  await page.goto("/expediente/direccion-contacto?pregunta=homePostal");
+  await openDossier(page, "direccion-contacto?pregunta=homePostal", {});
   await expect(page.getByLabel("Código postal")).toBeVisible();
   await expect(page.getByText("Si no lo sabes, déjalo en blanco.")).toBeVisible();
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-${test.info().project.name}.png` });
@@ -13,8 +12,7 @@ test("the postal code can stay blank", async ({ page }) => {
 });
 
 test("the mailing address opens only when it is different from home", async ({ page }) => {
-  await grantPermanentE2eSession(page);
-  await page.goto("/expediente/direccion-contacto");
+  await openDossier(page, "direccion-contacto", {});
   const same = page.getByRole("checkbox", { name: "Esta es también mi dirección de correspondencia" });
   await expect(same).toBeChecked();
   await expect(page.locator("#mailingStreet")).toHaveCount(0);

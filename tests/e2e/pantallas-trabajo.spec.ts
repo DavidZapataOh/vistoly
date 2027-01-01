@@ -4,7 +4,7 @@ import { openDossier } from "../helpers/open-dossier";
 const HOME = { homeCountry: "COL", homeStreet: "Calle 1", homeCity: "Cali", homeState: "Valle del Cauca", primaryPhone: "3001234567" };
 
 test("someone who works from home answers the whole section", async ({ page }) => {
-  const saved = await openDossier(page, "trabajo-estudios", { ...HOME, workStatus: "freelance", occupation: "freelance" });
+  const saved = await openDossier(page, "trabajo-estudios", HOME, "titular", { workStatus: "freelance", occupation: "freelance" });
   const next = page.getByRole("button", { name: "Continuar" });
   await expect(page.getByRole("button", { name: "Trabajo por mi cuenta" })).toHaveAttribute("aria-pressed", "true");
   await next.click();

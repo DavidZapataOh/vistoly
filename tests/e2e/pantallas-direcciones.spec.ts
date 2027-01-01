@@ -24,7 +24,7 @@ test("a company that pays is not asked as a person", async ({ page }) => {
   await expect(page.getByLabel("Nombre de la empresa")).toBeVisible();
   await expect(page.getByLabel("Apellidos")).toHaveCount(0);
   await expect(page.getByText("¿Vive en tu misma dirección?")).toHaveCount(0);
-  await expect(page.getByLabel("¿Por qué te paga el viaje?")).toBeVisible();
+  await expect(page.getByLabel("¿Qué relación tienes con esa empresa?")).toBeVisible();
 });
 
 test("the address of a partner who lives apart can be unknown", async ({ page }) => {

@@ -253,7 +253,8 @@ function wrong(box: Box, value: string): string | null {
     // "Cannot be equal to or later than today."
     case "before today": { const date = dateOf(value); return date === null ? "not a date" : date >= Math.floor(today / 86_400_000) * 86_400_000 ? "not before today" : null; }
     case "past": { const date = dateOf(value); return date === null ? "not a date" : date > today ? "in the future" : null; }
-    case "future": { const date = dateOf(value); return date === null ? "not a date" : date < today - 86_400_000 ? "in the past" : null; }
+    // People answer with the day in Bogotá.
+    case "future": { const date = dateOf(value); return date === null ? "not a date" : date < today - 2 * 86_400_000 ? "in the past" : null; }
     case "number": return /^\d{1,15}$/.test(value) ? null : "format";
     case "year": return /^(19|20)\d{2}$/.test(value) ? null : "format";
     case "text": return /^[A-Z0-9 .,'-]+$/.test(value) ? null : "characters";
@@ -262,15 +263,15 @@ function wrong(box: Box, value: string): string | null {
   }
 }
 
-const letters = (value: string) => value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/\bINSTITUCION EDUCATIVA\b/g, "IE").replace(/\bUNIVERSIDAD\b/g, "UNIV").replace(/\bAND\b|\bPERCENT\b/g, " ").replace(/[^A-Z0-9]/g, "").replace(/S+/g, "S");
+const letters = (value: string) => value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/\bINSTITUCION EDUCATIVA\b/g, "IE").replace(/\bUNIVERSIDAD\b/g, "UNIV").replace(/(?<![A-Z0-9])(AND|PERCENT)(?![A-Z0-9])/g, " ").replace(/[^A-Z0-9]/g, "").replace(/S+/g, "S");
 const PLAIN: Record<string, string> = { ß: "ss", ø: "o", Ø: "O", ł: "l", Ł: "L" };
 
 /** How many things a person wrote in one box of the page. Written from how people write, and not from the page. */
 const PARTS: Record<string, (text: string) => string[]> = Object.fromEntries(
   ([
-    ["otherPhones", /[,;/\n]| [yoe] /i], ["otherEmails", /[,;/\s]+(?:[yoe]\s+)?/i], ["visitPlaces", /[,;/\n]| [ye] /i], ["organizationNames", /[,;\n](?!\s*(?:s\.?\s?a|ltda)\b)/i],
+    ["otherPhones", /[,;/\n]|\s+[yoe]\s+/i], ["otherEmails", /[,;/\s]+(?:[yoe]\s+)?/i], ["visitPlaces", /[,;/\n&+]|\s+[ye]\s+/i], ["organizationNames", /[,;\n](?!\s*(?:s\.?\s?a|ltda)\b)/i],
     ["languages", /,/], ["countriesVisited", /,/], ["permanentResidenceCountry", /,/],
-  ] as const).map(([id, sign]) => [id, (text: string) => text.split(sign).filter((part) => part.trim())]),
+  ] as const).map(([id, sign]) => [id, (text: string) => text.split(sign).filter((part) => (id === "visitPlaces" || id === "organizationNames" ? /[\p{Script=Latin}0-9]/u.test(part) : part.trim()))]),
 );
 
 const secondLine = (id: string) => id.replace(/(~\d+)?$/, "2$1");
