@@ -16,7 +16,17 @@ test("someone who works from home answers the whole section", async ({ page }) =
   await page.locator("#jobStartDate").fill("2020-01-01");
   await next.click();
   await expect(page.locator("#monthlyIncome-error")).toHaveText("Completa este dato.");
-  await page.locator("#monthlyIncome").fill("4000000");
+  const income = page.getByLabel("¿Cuánto ganas al mes, en pesos?");
+  await income.pressSequentially("4000000");
+  await expect(income).toHaveValue("4.000.000");
+  // A digit added at the start keeps the cursor beside it, and deleting works across a dot.
+  await income.press("Home");
+  await income.pressSequentially("12");
+  await expect(income).toHaveValue("124.000.000");
+  await income.press("Backspace");
+  await income.press("Backspace");
+  await expect(income).toHaveValue("4.000.000");
+  await expect.poll(() => saved.monthlyIncome).toBe(4000000);
   await next.click();
 
   await expect(page.getByRole("heading", { name: "¿Dónde trabajas?" })).toBeVisible();
