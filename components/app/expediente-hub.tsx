@@ -46,7 +46,7 @@ const NEXT_STEP_LABEL: Record<string, string> = {
   "contacto-eeuu": "Contacto en EE. UU.",
   familia: "Familia",
   "trabajo-estudios": "Trabajo y estudios",
-  antecedentes: "Antecedentes",
+  antecedentes: "Últimas preguntas",
   foto: "Foto",
 };
 

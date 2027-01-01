@@ -234,3 +234,50 @@ test("checkout shows the withdrawal notice and the dossier gate", async ({ page 
   await assertBannedCopyAbsent(page);
   await assertNoHorizontalOverflow(page);
 });
+
+test("texts in Spanish are turned into English before they can be copied", async ({ page }) => {
+  let translated = false;
+  const field = (id: string, label: string, valueEn: string, sourceEs: string) => ({
+    id, ceacPageId: "present-work", ceacLabelEn: label, helperEs: "", valueEn, copiedHintEs: "", sourceEs,
+  });
+  await page.route("**/api/ds160**", async (route) => {
+    if (new URL(route.request().url()).pathname.endsWith("/translate")) {
+      translated = true;
+      await route.fulfill({ json: { pending: 0 } });
+      return;
+    }
+    await route.fulfill({
+      json: {
+        unlocked: true,
+        status: "pagado",
+        activeTravelerId: "titular-1",
+        travelers: [],
+        pages: [
+          {
+            id: "present-work",
+            titleEn: "Present Work/Education/Training Information",
+            titleEs: "Trabajo, estudio o formación actual",
+            fields: [
+              field("jobDuties", "Briefly Describe Your Duties", translated ? "I SERVE CUSTOMERS AND HANDLE THE CASH REGISTER" : "", "Atiendo clientes y manejo la caja"),
+            ],
+          },
+        ],
+        openRedFlags: 0,
+        missingRequired: 0,
+        signed: false,
+        canSign: true,
+        pdfGenerated: false,
+        ceacMeta: null,
+      },
+    });
+  });
+  await page.goto("/ds160");
+  await expect(page.getByText("Escribiste: «Atiendo clientes y manejo la caja»")).toBeVisible();
+  await expect(page.getByText("Falta pasarlo a inglés")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Copiar" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Pasar a inglés" }).click();
+  await expect(page.locator(".ds-value")).toHaveText("I SERVE CUSTOMERS AND HANDLE THE CASH REGISTER");
+  await expect(page.getByRole("button", { name: "Copiar" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Pasa tus textos a inglés" })).toHaveCount(0);
+  await assertNoHorizontalOverflow(page);
+});

@@ -1,3 +1,4 @@
+import { reversedDates } from "@/lib/expediente/work";
 import type { Axis, FlagSeverity } from "@/lib/db/types";
 import type { ScanAnswers } from "@/lib/visa-engine/types";
 import type { Ds160Answers } from "@/lib/visa-engine/ds160/types";
@@ -17,6 +18,24 @@ export interface GroupCompanionContext {
   memberCount: number;
   companionNames: string[];
 }
+
+const REVERSED_DATE_COPY: Record<string, { ruleId: string; titleEs: string; chapter: string }> = {
+  previousJobEnd: {
+    ruleId: "employment_end_before_start",
+    titleEs: "El trabajo anterior termina antes de empezar",
+    chapter: "trabajo-estudios",
+  },
+  schoolEnd: {
+    ruleId: "school_end_before_start",
+    titleEs: "Los estudios terminan antes de empezar",
+    chapter: "trabajo-estudios",
+  },
+  militaryEnd: {
+    ruleId: "military_end_before_start",
+    titleEs: "El servicio militar termina antes de empezar",
+    chapter: "antecedentes",
+  },
+};
 
 function asString(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
@@ -173,23 +192,25 @@ export function evaluateDs160Coherence(input: {
     );
   }
 
-  const jobStart = parseIso(answers.jobStartDate);
-  const jobEnd = parseIso(answers.jobEndDate);
-  if (jobStart && jobEnd && jobStart.getTime() > jobEnd.getTime()) {
+  for (const id of reversedDates(answers)) {
+    const copy = REVERSED_DATE_COPY[id];
+    if (!copy) continue;
     flags.push(
       flag({
-        ruleId: "employment_end_before_start",
+        ruleId: copy.ruleId,
         severity: "roja",
         axis: "arraigo",
         citation: null,
-        titleEs: "El empleo termina antes de empezar",
-        detailEs: "La fecha de fin del cargo debe ser igual o posterior a la fecha de inicio.",
-        chapter: "trabajo-estudios",
+        titleEs: copy.titleEs,
+        detailEs: "La fecha en que terminaste debe ser posterior a la fecha en que empezaste.",
+        chapter: copy.chapter,
       }),
     );
   }
 
-  const dsPayer = asString(answers.payer);
+  const rawPayer = asString(answers.payer);
+  // The diagnosis has one answer for the employer and for a company that invites.
+  const dsPayer = rawPayer === "company" ? "employer" : rawPayer;
   if (scanner.funding && dsPayer && scanner.funding !== dsPayer && dsPayer !== "other") {
     flags.push(
       flag({
@@ -262,8 +283,6 @@ export function evaluateDs160Coherence(input: {
   const scannerRefused = scanner.visaHistory === "refused";
   const dsRefused = yes(answers.visaRefused);
   const dsRefusedNo = no(answers.visaRefused);
-  const antecedentesRefused = yes(answers.priorRefusalConfirm);
-  const antecedentesNo = no(answers.priorRefusalConfirm);
 
   if (scannerRefused && dsRefusedNo) {
     flags.push(
@@ -291,33 +310,6 @@ export function evaluateDs160Coherence(input: {
       }),
     );
   }
-  if (dsRefused && antecedentesNo) {
-    flags.push(
-      flag({
-        ruleId: "prior_denial_chapters_mismatch",
-        severity: "roja",
-        axis: "coherencia",
-        citation: null,
-        titleEs: "Antecedentes no confirma la negativa",
-        detailEs: "Viajes anteriores declara una negativa y Antecedentes dice que no. Deben coincidir.",
-        chapter: "antecedentes",
-      }),
-    );
-  }
-  if (dsRefusedNo && antecedentesRefused) {
-    flags.push(
-      flag({
-        ruleId: "prior_denial_antecedentes_only",
-        severity: "roja",
-        axis: "coherencia",
-        citation: null,
-        titleEs: "Antecedentes declara una negativa que Viajes anteriores no tiene",
-        detailEs: "Las dos secciones del DS-160 deben declarar el mismo historial de negativas.",
-        chapter: "antecedentes",
-      }),
-    );
-  }
-
   const scannerDays = scanner.durationDays;
   const dsDays = asNumber(answers.stayLengthDays);
   if (typeof scannerDays === "number" && dsDays !== null && Math.abs(scannerDays - dsDays) >= 7) {

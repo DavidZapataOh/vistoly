@@ -15,13 +15,25 @@ const IDENTIFIER_FIELDS = new Set([
   "givenNames",
   "fullNameNative",
   "nationalId",
+  "translationsEn",
+  "otherPassportNumber",
+  "usSsn",
+  "usTaxId",
   "passportNumber",
   "email",
   "primaryPhone",
+  "otherPhones",
+  "otherEmails",
+  "socialInstagram",
+  "socialFacebook",
+  "socialTikTok",
+  "socialX",
+  "socialOther",
   "homeStreet",
   "mailingStreet",
   "usStreet",
   "usContactName",
+  "usContactSurnames",
   "usContactStreet",
   "usContactPhone",
   "usContactEmail",
@@ -31,15 +43,43 @@ const IDENTIFIER_FIELDS = new Set([
   "motherGivenNames",
   "spouseSurnames",
   "spouseGivenNames",
+  "spouseAddress",
+  "formerSpouseSurnames",
+  "formerSpouseGivenNames",
+  "otherFormerSpouses",
   "relativeName",
+  "relativeSurnames",
+  "otherImmediateRelatives",
   "companionName",
+  "companionSurnames",
   "payerName",
+  "payerSurnames",
+  "payerCompanyRelationship",
+  "payerPhone",
+  "payerEmail",
+  "payerAddress",
+  "stayName",
+  "staySurnames",
+  "otherCompanions",
+  "groupName",
+  "usDriverLicenseNumber",
   "employerName",
   "employerStreet",
   "employerPhone",
   "previousEmployer",
+  "previousEmployerStreet",
+  "previousEmployerPhone",
+  "previousSupervisor",
+  "previousSupervisorSurnames",
+  "otherPreviousJobs",
   "schoolName",
+  "schoolStreet",
+  "otherSchools",
   "visaNumber",
+  "otherNames",
+  "lostPassportNumber",
+  "organizationNames",
+  "clanName",
 ]);
 
 const DEFAULT_MODEL = "anthropic/claude-sonnet-4.5";
@@ -49,7 +89,8 @@ export function minimizeDs160ForAi(answers: Ds160Answers): Record<string, string
   const minimized: Record<string, string | number | boolean> = {};
   for (const [key, value] of Object.entries(answers)) {
     if (value === null || value === undefined) continue;
-    if (IDENTIFIER_FIELDS.has(key)) {
+    // Explanations tell private stories in free text: health, arrests, immigration.
+    if (IDENTIFIER_FIELDS.has(key) || key.endsWith("Explain")) {
       minimized[key] = typeof value === "string" && value.trim() ? "[redacted]" : "";
       continue;
     }
@@ -62,7 +103,7 @@ function gatewayConfigured(): boolean {
   return Boolean(process.env.AI_GATEWAY_API_KEY?.trim());
 }
 
-function reviewModel(): string {
+export function reviewModel(): string {
   return process.env.AI_REVIEW_MODEL?.trim() || DEFAULT_MODEL;
 }
 

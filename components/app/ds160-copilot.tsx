@@ -76,6 +76,8 @@ export function Ds160Copilot() {
   const [metaNote, setMetaNote] = useState<string | null>(null);
   const [actionNote, setActionNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [translating, setTranslating] = useState(false);
+  const [translateNote, setTranslateNote] = useState<string | null>(null);
 
   useEffect(() => {
     const startedAt = Date.now();
@@ -109,6 +111,7 @@ export function Ds160Copilot() {
           setSecurityAnswer(data.unlocked ? (data.ceacMeta?.securityAnswer ?? "") : "");
           setMetaNote(null);
           setActionNote(null);
+          setTranslateNote(null);
         }
       } catch {
         if (!cancelled) setSessionNote("Cuando el expediente esté pagado, aquí copiarás el DS-160 campo por campo.");
@@ -121,6 +124,7 @@ export function Ds160Copilot() {
   }, [requestedViajero]);
 
   const pages = payload?.unlocked ? payload.pages : [];
+  const untranslated = pages.flatMap((page) => page.fields).filter((field) => field.sourceEs && !field.valueEn).length;
   const currentPage = pages[pageIndex] ?? null;
   const progress = pages.length > 0 ? Math.round(((pageIndex + 1) / pages.length) * 100) : 0;
   const travelers = payload?.travelers.filter((traveler) => traveler.canReadAnswers) ?? [];
@@ -161,6 +165,23 @@ export function Ds160Copilot() {
       window.setTimeout(() => setCopiedId((current) => (current === id ? null : current)), 1600);
     } catch {
       setActionNote("No se pudo copiar. Selecciona el valor y cópialo a mano.");
+    }
+  }
+
+  async function translate() {
+    if (!activeId) return;
+    setTranslating(true);
+    setTranslateNote(null);
+    try {
+      const response = await fetch(`/api/ds160/${activeId}/translate`, { method: "POST" });
+      const result = response.ok ? ((await response.json()) as { pending: number }) : { pending: 1 };
+      const reloaded = await fetch(`/api/ds160?travelerId=${encodeURIComponent(activeId)}`);
+      if (reloaded.ok) setPayload((await reloaded.json()) as CopilotPayload);
+      if (result.pending > 0) setTranslateNote("No pudimos pasar todo a inglés. Inténtalo de nuevo en un momento.");
+    } catch {
+      setTranslateNote("No pudimos pasar todo a inglés. Inténtalo de nuevo en un momento.");
+    } finally {
+      setTranslating(false);
     }
   }
 
@@ -335,6 +356,20 @@ export function Ds160Copilot() {
               </form>
             </section>
 
+            {untranslated > 0 ? (
+              <section className="ds-card">
+                <h2>Pasa tus textos a inglés</h2>
+                <p className="ds-muted">
+                  {untranslated === 1 ? "Un texto que escribiste está" : `${untranslated} textos que escribiste están`} en español.
+                  La traducción la hace una inteligencia artificial, que solo recibe lo que escribiste ahí.
+                </p>
+                <button type="button" className="ex-btn-primary" onClick={() => void translate()} disabled={translating}>
+                  {translating ? "Traduciendo…" : "Pasar a inglés"}
+                </button>
+                {translateNote ? <p className="ds-note" role="alert" style={{ marginTop: 14 }}>{translateNote}</p> : null}
+              </section>
+            ) : null}
+
             <div className="ds-stepper" aria-label="Páginas de CEAC">
               {pages.map((page, index) => (
                 <button
@@ -362,9 +397,9 @@ export function Ds160Copilot() {
                 {currentPage.fields.map((field) => (
                   <div key={field.id} className="ds-field">
                     <p className="ds-label">{field.ceacLabelEn}</p>
-                    {field.helperEs ? <p className="ds-helper">{field.helperEs}</p> : null}
+                    {field.sourceEs ? <p className="ds-helper">Escribiste: «{field.sourceEs}»</p> : field.helperEs ? <p className="ds-helper">{field.helperEs}</p> : null}
                     <div className="ds-value-row">
-                      {CHECKBOX_VALUES[field.valueEn] ? (
+                      {CHECKBOX_VALUES[field.valueEn] && field.id !== "spouseSameAddress" ? (
                         <span className="ds-value">{CHECKBOX_VALUES[field.valueEn]}</span>
                       ) : field.valueEn ? (
                         <>
@@ -379,7 +414,9 @@ export function Ds160Copilot() {
                           </button>
                         </>
                       ) : (
-                        <span className="ds-value-empty">Sin respuesta en tu expediente</span>
+                        <span className="ds-value-empty">
+                          {field.sourceEs ? "Falta pasarlo a inglés" : "Sin respuesta en tu expediente"}
+                        </span>
                       )}
                     </div>
                   </div>

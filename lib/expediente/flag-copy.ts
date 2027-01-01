@@ -75,16 +75,6 @@ export const RULE_FLAG_COPY: Record<string, { titleEs: string; detailEs: string;
     detailEs: "Revisa el historial consular para que el diagnóstico y el expediente digan lo mismo.",
     chapter: "viajes-anteriores",
   },
-  prior_denial_chapters_mismatch: {
-    titleEs: "Antecedentes no confirma la negativa",
-    detailEs: "Viajes anteriores declara una negativa y Antecedentes dice que no. Deben coincidir.",
-    chapter: "antecedentes",
-  },
-  prior_denial_antecedentes_only: {
-    titleEs: "Antecedentes declara una negativa que Viajes anteriores no tiene",
-    detailEs: "Las dos secciones del DS-160 deben declarar el mismo historial de negativas.",
-    chapter: "antecedentes",
-  },
   stay_length_mismatch_scanner: {
     titleEs: "La duración del viaje no coincide con el diagnóstico",
     detailEs: "El diagnóstico y el expediente indican duraciones distintas. El cónsul compara las fechas con lo que cuentas.",

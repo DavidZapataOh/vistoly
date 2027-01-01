@@ -304,4 +304,41 @@ describe("checkout readiness and withdrawal", () => {
     expect(blocked.status).toBe(409);
     expect(((await blocked.json()) as { reason: string }).reason).toBe("pdf_generated");
   });
+
+  it("translates the free texts only after paying and keeps the other answers", async () => {
+    authed();
+    const travelerId = await readyTraveler();
+    const { PUT } = await import("@/app/api/expediente/[travelerId]/answers/route");
+    const params = { params: Promise.resolve({ travelerId }) };
+    await PUT(
+      new Request("http://localhost/answers", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ answers: { workStatus: "unemployed", unemployedReason: "Cuido a mi mamá" } }),
+      }),
+      params,
+    );
+    const { POST } = await import("@/app/api/ds160/[travelerId]/translate/route");
+    const translate = () => POST(new Request("http://localhost/translate", { method: "POST" }), params);
+    expect((await translate()).status).toBe(409);
+
+    await markPaid(travelerId);
+    process.env.AI_GATEWAY_API_KEY = "test-key";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ choices: [{ message: { content: '{"unemployedReason":"I take care of my mother"}' } }] }))),
+    );
+    try {
+      expect(await (await translate()).json()).toEqual({ pending: 0 });
+    } finally {
+      vi.unstubAllGlobals();
+      delete process.env.AI_GATEWAY_API_KEY;
+    }
+    const { GET } = await import("@/app/api/ds160/route");
+    const guide = JSON.stringify(await (await GET(new Request(`http://localhost/api/ds160?travelerId=${travelerId}`))).json());
+    expect(guide).toContain("I TAKE CARE OF MY MOTHER");
+    const { GET: openDossier } = await import("@/app/api/expediente/route");
+    expect(JSON.stringify(await (await openDossier(new Request("http://localhost/api/expediente"))).json())).not.toContain("translationsEn");
+    expect(guide).toContain("ERIKSSON");
+  });
 });

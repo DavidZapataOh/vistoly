@@ -12,6 +12,11 @@ export const COUNTRY_FIELD_IDS = new Set([
   "homeCountry",
   "employerCountry",
   "spouseNationality",
+  "formerSpouseNationality",
+  "marriageEndCountry",
+  "permanentResidenceCountry",
+  "lostPassportCountry",
+  "militaryCountry",
 ]);
 
 export function CountryField({

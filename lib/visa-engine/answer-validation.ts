@@ -31,7 +31,7 @@ export function isValidAnswer(field: Ds160Field, value: Ds160AnswerValue | undef
 export function fieldIssue(field: Ds160Field, value: Ds160AnswerValue | undefined): string | null {
   if (isValidAnswer(field, value)) return null;
   if ((field.doesNotApply || field.doesNotKnow) && isBlank(value)) {
-    return field.doesNotKnow ? "Completa este dato o elige No lo sé." : "Completa este dato o elige No aplica.";
+    return field.doesNotKnow ? "Completa este dato o elige No lo sé." : `Completa este dato o elige ${field.doesNotApplyEs ?? "No aplica"}.`;
   }
   if (field.type === "email" && typeof value === "string" && value.trim()) return "Revisa el correo.";
   if (field.type === "date" && typeof value === "string" && value.trim()) {

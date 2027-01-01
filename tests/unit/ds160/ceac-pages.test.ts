@@ -33,7 +33,7 @@ describe("CEAC page mapping", () => {
 
     const nationality = pages[1]?.fields.find((field) => field.id === "nationality");
     expect(nationality?.ceacPageId).toBe("personal-2");
-    expect(nationality?.valueEn).toBe("COL");
+    expect(nationality?.valueEn).toBe("COLOMBIA");
   });
 
   it("always declares the preparer question as YES with Vistoly", () => {
@@ -74,7 +74,9 @@ describe("CEAC page mapping", () => {
   });
 
   it("maps every select option to an explicit CEAC English value", () => {
-    const selectFields = US_B1B2_DS160_SCHEMA.fields.filter((field) => field.type === "select");
+    const selectFields = US_B1B2_DS160_SCHEMA.fields.filter(
+      (field) => field.type === "select" && field.mapsTo.ceacPage !== "none",
+    );
     expect(selectFields.length).toBeGreaterThan(0);
 
     for (const field of selectFields) {
@@ -98,10 +100,41 @@ describe("CEAC page mapping", () => {
       "OTHER PERSON",
     );
     expect(ceacValueForField(selectFields.find((field) => field.id === "tripPurpose")!, { tripPurpose: "family" })).toBe(
-      "TEMP. BUSINESS PLEASURE VISITOR (B) - TOURISM/MEDICAL TREATMENT (B2)",
+      "TEMP. BUSINESS OR PLEASURE VISITOR (B)",
     );
     expect(
       ceacValueForField(selectFields.find((field) => field.id === "tripPurpose")!, { tripPurpose: "shopping_med" }),
-    ).toBe("TEMP. BUSINESS PLEASURE VISITOR (B) - TOURISM/MEDICAL TREATMENT (B2)");
+    ).toBe("TEMP. BUSINESS OR PLEASURE VISITOR (B)");
+  });
+
+  const row = (answers: Record<string, string | number>, id: string) =>
+    buildCeacPages(answers)
+      .flatMap((page) => page.fields)
+      .find((field) => field.id === id);
+
+  it("gives the boxes that have a fixed answer", () => {
+    const answers = { nationalId: "1020304050", primaryPhone: "3001234567", passportNumber: "AO123456", tripPurpose: "tourism", stayLengthDays: 12 };
+    expect(row(answers, "tripPurposeVisa")?.valueEn).toContain("(B1/B2)");
+    expect(row(answers, "stayLengthPeriod")?.valueEn).toBe("DAY(S)");
+    expect(row(answers, "passportType")?.valueEn).toBe("REGULAR");
+    for (const id of ["passportBookNumber", "secondaryPhone", "workPhone", "usSsn", "usTaxId"]) {
+      expect(row(answers, id)?.valueEn, id).toBe("DOES NOT APPLY");
+    }
+    expect(row({ ...answers, workStatus: "employed", employerPhone: "6014445566" }, "workPhone")?.valueEn).toBe("6014445566");
+    expect(row({ ...answers, hasUsNumbers: "yes", usSsn: "123-45-6789" }, "usSsn")?.valueEn).toBe("123456789");
+  });
+
+  it("writes missing emails, states and unknown addresses the way CEAC lists them", () => {
+    expect(row({ usContactEmail: "DOES_NOT_APPLY" }, "usContactEmail")?.valueEn).toBe("DOES NOT APPLY");
+    expect(row({ usState: "FL" }, "usState")?.valueEn).toBe("FLORIDA");
+    const apart = { maritalStatus: "married", spouseSameAddress: "no" };
+    expect(row({ ...apart, spouseAddressUnknown: "yes" }, "spouseSameAddress")?.valueEn).toBe("DO NOT KNOW");
+    expect(row({ ...apart, spouseAddressUnknown: "yes" }, "spouseAddressCity")).toBeUndefined();
+    expect(row({ ...apart, spouseAddressUnknown: "no", spouseAddressCountry: "ESP" }, "spouseAddressCountry")?.valueEn).toBe("SPAIN");
+  });
+
+  it("gives the link to a social profile only when the user name is clean", () => {
+    expect(row({ socialInstagram: "@ana_gomez" }, "socialInstagram")?.helperEs).toContain("https://www.instagram.com/ana_gomez");
+    expect(row({ socialInstagram: "Ana Gomez" }, "socialInstagram")?.helperEs).not.toContain("http");
   });
 });

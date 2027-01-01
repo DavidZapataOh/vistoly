@@ -13,7 +13,13 @@ const PLACE_GROUPS: PlaceGroupIds[] = [
   { countryId: "passportIssueCountry", cityId: "passportIssueCity" },
   { countryId: "homeCountry", streetId: "homeStreet", cityId: "homeCity", stateId: "homeState" },
   { countryId: "mailingCountry", streetId: "mailingStreet", cityId: "mailingCity", stateId: "mailingState" },
+  { countryId: "payerCountry", streetId: "payerAddress", cityId: "payerCity", stateId: "payerState" },
+  { countryId: "spouseAddressCountry", streetId: "spouseAddress", cityId: "spouseAddressCity", stateId: "spouseAddressState" },
+  { countryId: "spouseBirthCountry", cityId: "spouseBirthCity" },
+  { countryId: "formerSpouseBirthCountry", cityId: "formerSpouseBirthCity" },
   { countryId: "employerCountry", streetId: "employerStreet", cityId: "employerCity", stateId: "employerState" },
+  { countryId: "previousEmployerCountry", streetId: "previousEmployerStreet", cityId: "previousEmployerCity", stateId: "previousEmployerState" },
+  { countryId: "schoolCountry", streetId: "schoolStreet", cityId: "schoolCity", stateId: "schoolState" },
 ];
 
 function groupForField(fieldId: string): PlaceGroupIds | undefined {

@@ -118,10 +118,10 @@ export async function buildDs160VerificationPdf(input: {
     }
 
     for (const field of ceacPage.fields) {
-      const value = field.valueEn || "—";
+      const value = field.valueEn || (field.sourceEs ? "Falta pasarlo a inglés en Vistoly" : "—");
       const labelLines = wrapText(field.ceacLabelEn, bold, 9, contentWidth);
       const valueLines = wrapText(value, regular, 11, contentWidth);
-      const helperLines = wrapText(field.helperEs, regular, 8, contentWidth);
+      const helperLines = wrapText(field.sourceEs ? `Escribiste: ${field.sourceEs}` : field.helperEs, regular, 8, contentWidth);
       const blockHeight = labelLines.length * 12 + valueLines.length * 14 + helperLines.length * 11 + 16;
       ensureSpace(blockHeight);
 

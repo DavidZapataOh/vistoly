@@ -71,7 +71,7 @@ export function isAnswerValid(field: Ds160Field, value: Ds160AnswerValue | undef
 
   if (field.type === "date") {
     if (!isRealIsoDate(text)) return false;
-    if (field.id === "birthDate" || field.id === "passportIssueDate" || field.id === "visaIssueDate") {
+    if (field.id === "birthDate" || field.id === "passportIssueDate" || field.id === "visaIssueDate" || field.id === "jobStartDate" || field.id === "previousJobEnd") {
       return text <= new Date().toISOString().slice(0, 10);
     }
     return true;

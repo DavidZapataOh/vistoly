@@ -20,6 +20,7 @@ const PAYER_ES: Record<string, string> = {
   self: "tú mismo pagas el viaje",
   family_co: "un familiar en Colombia paga el viaje",
   employer: "tu empleador paga el viaje",
+  company: "otra empresa paga el viaje",
   host_us: "un anfitrión en Estados Unidos paga el viaje",
 };
 

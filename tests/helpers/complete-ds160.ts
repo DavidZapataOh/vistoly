@@ -15,7 +15,10 @@ const DATE_DEFAULTS: Record<string, string> = {
   motherBirthDate: "1962-03-03",
   spouseBirthDate: "1991-05-05",
   jobStartDate: "2018-01-15",
-  jobEndDate: "2024-01-15",
+  previousJobStart: "2015-01-15",
+  previousJobEnd: "2017-12-15",
+  schoolStart: "2008-01-15",
+  schoolEnd: "2012-12-15",
 };
 
 const SELECT_DEFAULTS: Record<string, string> = {
@@ -23,7 +26,7 @@ const SELECT_DEFAULTS: Record<string, string> = {
   maritalStatus: "single",
   tripPurpose: "tourism",
   payer: "self",
-  occupation: "student_other",
+  workStatus: "retired",
 };
 
 function defaultValue(field: Ds160Field): Ds160AnswerValue {

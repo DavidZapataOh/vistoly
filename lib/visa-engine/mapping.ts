@@ -1,6 +1,6 @@
 import type { PassportFields } from "@/lib/vault/passport-payload";
 import type { ScanAnswers } from "@/lib/visa-engine/types";
-import { US_B1B2_DS160_SCHEMA } from "@/lib/visa-engine/ds160/schema";
+import { ds160FieldById, US_B1B2_DS160_SCHEMA } from "@/lib/visa-engine/ds160/schema";
 import type {
   Ds160Answers,
   Ds160AnswerValue,
@@ -22,7 +22,10 @@ function isFilled(value: Ds160AnswerValue | undefined): boolean {
 
 export function isFieldVisible(field: Ds160Field, answers: Ds160Answers): boolean {
   if (!field.showIf) return true;
-  return matchesShowIf(field.showIf, answers);
+  if (!matchesShowIf(field.showIf, answers)) return false;
+  // A follow-up disappears together with the question it follows, even if that one keeps an old answer.
+  const parent = ds160FieldById(field.showIf.field);
+  return !parent || isFieldVisible(parent, answers);
 }
 
 export function matchesShowIf(showIf: Ds160ShowIf, answers: Ds160Answers): boolean {
@@ -66,18 +69,20 @@ export function prefillFromScanner(scannerAnswers: ScanAnswers | null | undefine
   if (scannerAnswers.companion) {
     next.travelingWithOthers = scannerAnswers.companion === "solo" ? "no" : "yes";
   }
-  if (scannerAnswers.occupation) next.occupation = scannerAnswers.occupation;
+  if (scannerAnswers.occupation) {
+    next.occupation = scannerAnswers.occupation;
+    // The diagnosis joins students, pensioners, and others; the dossier asks which one.
+    if (scannerAnswers.occupation !== "student_other") next.workStatus = scannerAnswers.occupation;
+  }
   if (scannerAnswers.funding) next.payer = scannerAnswers.funding;
   if (scannerAnswers.visaHistory === "renewal") next.hadUsVisa = "yes";
   if (scannerAnswers.visaHistory === "first") next.hadUsVisa = "no";
   if (scannerAnswers.visaHistory === "refused") {
     next.visaRefused = "yes";
-    next.priorRefusalConfirm = "yes";
     next.hadUsVisa = "no";
   }
   if (scannerAnswers.visaHistory === "renewal" || scannerAnswers.visaHistory === "first") {
     next.visaRefused = "no";
-    next.priorRefusalConfirm = "no";
   }
   return next;
 }

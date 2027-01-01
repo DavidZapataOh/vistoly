@@ -21,6 +21,7 @@ import { reviewDs160WithAi } from "@/lib/visa-engine/ai-review/review";
 import type { ValidatedAiFlag } from "@/lib/visa-engine/ai-review/validate";
 import { canReadTravelerAnswers, displayNameForMember, roleLabel } from "./access";
 import { isCheckoutReadyStatus } from "./viajero";
+import { TRANSLATIONS_KEY } from "@/lib/ds160/translate";
 import { decryptDs160Answers, decryptScannerAnswers, encryptJson } from "./crypto-answers";
 import { copyForRule } from "./flag-copy";
 import {
@@ -197,6 +198,8 @@ async function answersForTraveler(
   const mrz = prefillFromMrz(passport);
   const scannerPrefill = prefillFromScanner(scanner);
   const answers = readable ? mergeAnswers(mrz, scannerPrefill, stored) : null;
+  // Only the copy guide uses the English versions; the editor would send them back with every save.
+  if (answers) delete answers[TRANSLATIONS_KEY];
   return {
     answers,
     scanner: readable ? scanner : null,
@@ -296,6 +299,7 @@ export async function loadExpedienteHub(
       initials: person.initials,
     })),
     activeTravelerId: active?.travelerId ?? null,
+    accountEmail: active?.role === "titular" ? email : null,
     active: active
       ? {
           travelerId: active.travelerId,
@@ -357,6 +361,9 @@ export async function saveTravelerAnswers(
   const { dek, traveler } = await unwrapOwnedDek(admin, access.traveler);
   const current = decryptDs160Answers(access.application.ds160_enc, dek);
   const merged = mergeAnswers(current, incoming);
+  // The English versions are written by the translation alone.
+  if (current[TRANSLATIONS_KEY] === undefined) delete merged[TRANSLATIONS_KEY];
+  else merged[TRANSLATIONS_KEY] = current[TRANSLATIONS_KEY];
   const progress = computeChapterProgress(US_B1B2_DS160_SCHEMA, merged);
   const cipher = encryptJson(merged, dek, traveler.dek_version);
 

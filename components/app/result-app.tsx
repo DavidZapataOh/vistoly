@@ -142,7 +142,7 @@ export function ResultApp() {
             <ul className="scan-cta-list">
               <li>
                 <ScanIcon name="check" size={17} />
-                Copiloto DS-160 en español con traducción oficial al inglés
+                Respondes en español y tu DS-160 queda en inglés
               </li>
               <li>
                 <ScanIcon name="check" size={17} />

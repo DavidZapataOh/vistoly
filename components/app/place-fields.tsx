@@ -57,12 +57,56 @@ export const PLACE_GROUPS: PlaceGroup[] = [
     titleEs: "Dirección de correspondencia",
   },
   {
+    id: "payer",
+    countryId: "payerCountry",
+    streetId: "payerAddress",
+    cityId: "payerCity",
+    stateId: "payerState",
+    titleEs: "Dirección de quien paga",
+  },
+  {
+    id: "spouse-address",
+    countryId: "spouseAddressCountry",
+    streetId: "spouseAddress",
+    cityId: "spouseAddressCity",
+    stateId: "spouseAddressState",
+    titleEs: "Dirección de tu pareja",
+  },
+  {
+    id: "spouse-birth",
+    countryId: "spouseBirthCountry",
+    cityId: "spouseBirthCity",
+    titleEs: "Lugar de nacimiento de tu pareja",
+  },
+  {
+    id: "former-spouse-birth",
+    countryId: "formerSpouseBirthCountry",
+    cityId: "formerSpouseBirthCity",
+    titleEs: "Lugar de nacimiento de tu ex",
+  },
+  {
     id: "employer",
     countryId: "employerCountry",
     streetId: "employerStreet",
     cityId: "employerCity",
     stateId: "employerState",
     titleEs: "Dirección del empleador",
+  },
+  {
+    id: "previous-employer",
+    countryId: "previousEmployerCountry",
+    streetId: "previousEmployerStreet",
+    cityId: "previousEmployerCity",
+    stateId: "previousEmployerState",
+    titleEs: "Dirección del trabajo anterior",
+  },
+  {
+    id: "school",
+    countryId: "schoolCountry",
+    streetId: "schoolStreet",
+    cityId: "schoolCity",
+    stateId: "schoolState",
+    titleEs: "Dirección de donde estudiaste",
   },
 ];
 
@@ -82,8 +126,10 @@ export function PlaceFields({
   answers,
   errors,
   onPatch,
+  hints,
 }: {
   group: PlaceGroup;
+  hints?: Record<string, string>;
   fields: Ds160Field[];
   answers: Ds160Answers;
   errors: Record<string, string>;
@@ -122,9 +168,9 @@ export function PlaceFields({
 
   useEffect(() => {
     if (!storedCountry) onPatch({ [group.countryId]: "COL" });
-    // Prefill Colombia once when the place step opens.
+    // Prefill Colombia when the step opens, and again when saved answers arrive without a country.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [group.countryId, storedCountry]);
+  }, [group.countryId, storedCountry, answers]);
 
   const countryMatches = useMemo(() => searchCountries(countries, countryQuery), [countries, countryQuery]);
   const placeMatches = useMemo(() => searchPlaces(places, cityQuery), [places, cityQuery]);
@@ -186,6 +232,7 @@ export function PlaceFields({
           <input
             id={streetField.id}
             value={street}
+            placeholder={hints?.[streetField.id]}
             aria-invalid={errors[streetField.id] ? true : undefined}
             aria-describedby={errors[streetField.id] ? `${streetField.id}-error` : undefined}
             onChange={(event) => onPatch({ [streetField.id]: event.target.value })}
@@ -243,7 +290,7 @@ export function PlaceFields({
         )
       ) : null}
 
-      {cityField?.doesNotApply ? (
+      {cityField?.doesNotApply && (!colombia || city === DOES_NOT_APPLY) ? (
         <button
           type="button"
           className="ex-dna"
@@ -269,7 +316,7 @@ export function PlaceFields({
         </div>
       ) : null}
 
-      {stateField?.doesNotApply ? (
+      {stateField?.doesNotApply && (!colombia || state === DOES_NOT_APPLY) ? (
         <button
           type="button"
           className="ex-dna"

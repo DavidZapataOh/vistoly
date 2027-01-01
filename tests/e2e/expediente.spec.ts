@@ -60,33 +60,21 @@ test("expediente hub renders D1 tokens and chapter rows", async ({ page }) => {
   await assertNoHorizontalOverflow(page);
 });
 
-test("wizard navigation moves between focused questions", async ({ page }) => {
-  await page.goto("/expediente/pasaporte-personal");
-  await expect(page.getByRole("heading", { name: "Apellidos" })).toBeVisible();
-  await expect(page.getByText("¿Por qué pregunta esto un cónsul?")).toBeVisible();
-  await page.getByLabel("Apellidos").fill("Lopez");
+test("wizard navigation moves between screens", async ({ page }) => {
+  await page.goto("/expediente/pasaporte-personal?pregunta=nationalId");
+  await expect(page.getByRole("heading", { name: "Tu cédula" })).toBeVisible();
+  await page.getByLabel("Número de cédula").fill("1020304050");
   await page.getByRole("button", { name: "Continuar" }).click();
-  await expect(page.getByRole("heading", { name: "Nombres" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "¿Cuál es tu estado civil?" })).toBeVisible();
   await page.getByRole("button", { name: "Anterior" }).click();
-  await expect(page.getByRole("heading", { name: "Apellidos" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Tu cédula" })).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "Tengo otra nacionalidad" })).not.toBeChecked();
   await assertBannedCopyAbsent(page);
   await assertNoHorizontalOverflow(page);
 });
 
-test("consul helper is a disclosure with a large tap target", async ({ page }) => {
-  await page.goto("/expediente/pasaporte-personal");
-  const summary = page.locator("details.vk-disclosure summary", { hasText: "cónsul" });
-  await expect(summary).toHaveAttribute("aria-expanded", "false");
-  const box = await summary.boundingBox();
-  expect(box?.height ?? 0).toBeGreaterThanOrEqual(48);
-  await summary.click();
-  await expect(summary).toHaveAttribute("aria-expanded", "true");
-  await expect(page.locator("details.vk-disclosure[open] .vk-disclosure-panel")).toBeVisible();
-});
-
 test("continuar rejects a future birth date, a bad passport, and a bad email", async ({ page }) => {
   await page.goto("/expediente/pasaporte-personal?pregunta=birthDate");
-  await expect(page.getByRole("heading", { name: "Fecha de nacimiento" })).toBeVisible();
   await expect(page.locator("#birthDate")).toBeVisible();
   await expect
     .poll(async () => {
@@ -109,20 +97,19 @@ test("continuar rejects a future birth date, a bad passport, and a bad email", a
   await expect(page.locator("#passportNumber-error")).toContainText("pasaporte");
 
   await page.goto("/expediente/direccion-contacto?pregunta=email");
-  await expect(page.getByLabel(/correo/i)).toBeVisible();
-  await expect(page.getByLabel(/correo/i)).toHaveAttribute("type", "email");
-  await page.getByLabel(/correo/i).fill("ana");
+  await expect(page.locator("#email")).toHaveAttribute("type", "email");
+  await page.locator("#email").fill("ana");
   await page.getByRole("button", { name: "Continuar" }).click();
   await expect(page.locator("#email-error")).toContainText("correo");
 });
 
 test("continuar stays on an empty required field and does not mark progress complete", async ({ page }) => {
   await page.goto("/expediente/pasaporte-personal");
-  await expect(page.getByRole("heading", { name: "Apellidos" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Datos de tu pasaporte" })).toBeVisible();
   const before = await page.getByRole("progressbar").getAttribute("aria-valuenow");
   await page.getByRole("button", { name: "Continuar" }).click();
-  await expect(page.getByRole("heading", { name: "Apellidos" })).toBeVisible();
   await expect(page.locator("#surnames-error")).toHaveText("Completa este dato.");
+  await expect(page.getByRole("heading", { name: "Datos de tu pasaporte" })).toBeVisible();
   await expect(page.getByLabel("Apellidos")).toBeFocused();
   await expect(page.getByRole("progressbar")).toHaveAttribute("aria-valuenow", before ?? "0");
   await assertNoHorizontalOverflow(page);
@@ -131,51 +118,36 @@ test("continuar stays on an empty required field and does not mark progress comp
 test("partial answers do not complete a chapter", async ({ page }) => {
   await page.goto("/expediente/pasaporte-personal");
   await page.getByLabel("Apellidos").fill("Lopez");
-  await page.getByRole("button", { name: "Continuar" }).click();
-  await expect(page.getByRole("heading", { name: "Nombres" })).toBeVisible();
-  const now = Number(await page.getByRole("progressbar").getAttribute("aria-valuenow"));
-  expect(now).toBeGreaterThan(0);
-  expect(now).toBeLessThan(100);
-  const segments = page.locator(".ex-q-progress span");
-  const filled = await page.locator(".ex-q-progress span.on").count();
-  expect(filled).toBeLessThan(await segments.count());
+  await expect
+    .poll(async () => Number(await page.getByRole("progressbar").getAttribute("aria-valuenow")))
+    .toBeGreaterThan(0);
+  expect(Number(await page.getByRole("progressbar").getAttribute("aria-valuenow"))).toBeLessThan(100);
+  await expect(page.locator(".ex-q-progress span.on")).toHaveCount(0);
 });
 
-test("No aplica is an explicit answer for a field that may not apply", async ({ page }) => {
+test("not having a national ID is an explicit answer", async ({ page }) => {
   await page.goto("/expediente/pasaporte-personal?pregunta=nationalId");
-  await expect(page.getByRole("heading", { name: "Número de cédula" })).toBeVisible();
   await page.getByRole("button", { name: "Continuar" }).click();
-  await expect(page.locator("#nationalId-error")).toContainText("No aplica");
-  await page.getByRole("button", { name: "No aplica" }).click();
+  await expect(page.locator("#nationalId-error")).toContainText("No tengo cédula");
+  await page.getByRole("button", { name: "No tengo cédula" }).click();
   await page.getByRole("button", { name: "Continuar" }).click();
-  await expect(page.getByRole("heading", { name: "¿Tienes otra nacionalidad?" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "¿Cuál es tu estado civil?" })).toBeVisible();
 });
 
 test("birth place asks country first and finds municipalities without accents", async ({ page }) => {
-  await page.goto("/expediente/pasaporte-personal");
-  await page.getByLabel("Apellidos").fill("Lopez");
-  await page.getByRole("button", { name: "Continuar" }).click();
-  await page.getByLabel("Nombres").fill("Ana");
-  await page.getByRole("button", { name: "Continuar" }).click();
-  await page.getByRole("button", { name: "Femenino" }).click();
-  await page.getByRole("button", { name: "Continuar" }).click();
-  await page.getByRole("button", { name: "Soltero o soltera" }).click();
-  await page.getByRole("button", { name: "Continuar" }).click();
-  await page.getByLabel("Fecha de nacimiento").fill("1990-04-12");
-  await page.getByRole("button", { name: "Continuar" }).click();
-
-  await expect(page.getByRole("heading", { name: "Lugar de nacimiento" })).toBeVisible();
+  await page.goto("/expediente/pasaporte-personal?pregunta=birthCountry");
+  await expect(page.getByRole("heading", { name: "¿Dónde naciste?" })).toBeVisible();
   await expect(page.getByText("Colombia")).toBeVisible();
-  await expect(page.locator(".ex-q-progress span.on")).toHaveCount(5);
+  await expect(page.locator(".ex-q-progress span.on")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Cambiar" })).toBeVisible();
-  await page.getByRole("combobox", { name: "Ciudad de nacimiento" }).fill("bogota");
+  await page.getByRole("combobox", { name: "Ciudad" }).fill("bogota");
   await page.getByRole("option", { name: "Bogotá, D.C." }).click();
   await expect(page.getByLabel("Departamento")).toHaveValue("Bogotá, D.C.");
   await page.getByRole("button", { name: "Continuar" }).click();
-  await expect(page.getByRole("heading", { name: "Nacionalidad" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Tu cédula" })).toBeVisible();
 
   await page.getByRole("button", { name: "Anterior" }).click();
-  await page.getByRole("combobox", { name: "Ciudad de nacimiento" }).fill("xyzzy");
+  await page.getByRole("combobox", { name: "Ciudad" }).fill("xyzzy");
   await expect(page.getByRole("option", { name: "Usar “xyzzy”" })).toBeVisible();
   await assertNoHorizontalOverflow(page);
 });
@@ -204,6 +176,10 @@ test("birth place save status settles and default country does not fill progress
             sex: "F",
             maritalStatus: "single",
             birthDate: "1990-04-12",
+            nationality: "COL",
+            passportNumber: "AX123456",
+            passportIssueDate: "2022-08-20",
+            passportExpiryDate: "2032-08-20",
           },
           prefills: { mrz: {}, scanner: {} },
         },
@@ -212,9 +188,9 @@ test("birth place save status settles and default country does not fill progress
   });
 
   await page.goto("/expediente/pasaporte-personal?pregunta=birthCountry");
-  await expect(page.getByRole("heading", { name: "Lugar de nacimiento" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "¿Dónde naciste?" })).toBeVisible();
   await expect(page.locator(".ex-autosave")).toHaveText("Guardado automático", { timeout: 5000 });
-  await expect(page.locator(".ex-q-progress span.on")).toHaveCount(5);
+  await expect(page.locator(".ex-q-progress span.on")).toHaveCount(2);
   await expect(page.locator(".ex-progress-rail")).toHaveAttribute("aria-valuenow", /\d+/);
 });
 
@@ -340,7 +316,7 @@ test("minor dossier links keep the selected traveler in the URL", async ({ page 
     "/expediente/pasaporte-personal?viajero=minor-1",
   );
   await page.goto("/expediente/pasaporte-personal?viajero=minor-1");
-  await expect(page.getByRole("heading", { name: "Apellidos" })).toBeVisible();
+  await expect(page.getByLabel("Apellidos")).toBeVisible();
   await page.getByRole("button", { name: "Guardar y salir" }).click();
   await expect(page).toHaveURL(/\/cuenta/);
 });
