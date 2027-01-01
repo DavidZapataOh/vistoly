@@ -48,6 +48,7 @@ import { withViajero } from "@/lib/expediente/viajero";
 import { redirectIfPersonalConsentRequired } from "@/lib/scan/server-consent";
 import { US_STATES } from "@/lib/geo/us-states";
 import { DOES_NOT_APPLY, DO_NOT_KNOW, stepIssues } from "@/lib/visa-engine/answer-validation";
+import { boxRule } from "@/lib/ds160/limits";
 import { MAX_ANSWER_LENGTH } from "@/lib/visa-engine/ds160/validate";
 import type { Ds160Answers, Ds160AnswerValue, Ds160Field } from "@/lib/visa-engine/ds160/types";
 import "@/app/(app)/expediente/expediente.css";
@@ -887,13 +888,18 @@ function FieldControl({
         <textarea
           id={field.id}
           rows={field.id.endsWith("Duties") ? 2 : 4}
-          maxLength={MAX_ANSWER_LENGTH}
+          maxLength={boxRule(field.id)?.max ?? MAX_ANSWER_LENGTH}
           placeholder={hint}
           value={typeof value === "string" ? value : ""}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? `${field.id}-error` : undefined}
           onChange={(event) => onChange(event.target.value)}
         />
+        {boxRule(field.id) ? (
+          <p className="ex-field-note">
+            {typeof value === "string" ? value.length : 0} de {boxRule(field.id)!.max} letras
+          </p>
+        ) : null}
         {dna}
         {error ? (
           <p id={`${field.id}-error`} className="ex-field-error" role="alert">

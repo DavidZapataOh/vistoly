@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { buildCeacPages } from "@/lib/ds160/ceac-pages";
 import { buildDs160VerificationPdf } from "@/lib/ds160/pdf";
-import { formatCeacPhone, formatCeacStreet, formatCeacText, shortenCeacPlace } from "@/lib/ds160/format";
+import { formatCeacPhone, formatCeacPlace, formatCeacStreet, formatCeacText } from "@/lib/ds160/format";
+import { boxText, withoutDots } from "@/lib/ds160/limits";
 import { pendingTexts, TRANSLATIONS_KEY, withTranslations } from "@/lib/ds160/translate";
 import { screenIssues } from "@/lib/expediente/wizard";
 import { fieldIssue } from "@/lib/visa-engine/answer-validation";
+import divipola from "@/lib/geo/divipola-places.json";
+import { cityValueForPlace } from "@/lib/geo/places";
 import { US_B1B2_DS160_SCHEMA } from "@/lib/visa-engine/ds160/schema";
 import { fillForm } from "../simulation/form";
 import { simulateTraveler } from "../simulation/traveler";
@@ -47,7 +50,16 @@ describe("answers that the DS-160 would refuse", () => {
     ["otherPhones", "no me acuerdo"],
     ["otherEmails", "juan"],
     ["usSsn", "hola"],
-    ["jobDuties", "x".repeat(2001)],
+    ["jobDuties", "x".repeat(251)],
+    ["visaRefusedExplain", "x".repeat(251)],
+    ["employerName", "x".repeat(76)],
+    ["previousJobTitle", "x".repeat(41)],
+    ["email", `${"x".repeat(45)}@correo.co`],
+    ["homeStreet", "Conjunto Residencial Los Almendros ".repeat(5)],
+    ["birthCity", "Villa de San Diego de Ubaté y Alrededores"],
+    ["visitPlaces", `Miami, ${"x".repeat(41)}`],
+    ["surnames", "Ruiz 2"],
+    ["lastStayDays", 1000],
   ])("%s does not accept %s", (id, value) => {
     expect(fieldIssue(field(id), value)).toBeTruthy();
   });
@@ -61,6 +73,20 @@ describe("answers that the DS-160 would refuse", () => {
 });
 
 describe("values of the guide", () => {
+  it("fits every Colombian town and department without losing letters", () => {
+    const names = divipola.places.flatMap((place) => [cityValueForPlace(place), place.department]);
+    const cut = names.filter((name) => formatCeacPlace(withoutDots(formatCeacText(name))).cut);
+    expect(Array.from(new Set(cut))).toEqual([]);
+  });
+
+  it("cuts a long official name where the box ends and says so", () => {
+    const answers = { givenNames: "María Fernanda de los Ángeles Guadalupe", surnames: "Ruiz" };
+    const row = buildCeacPages(answers).flatMap((page) => page.fields).find((item) => item.id === "givenNames")!;
+    expect(fieldIssue(field("givenNames"), answers.givenNames)).toBeNull();
+    expect(row.valueEn).toBe("MARIA FERNANDA DE LOS ANGELES GUA");
+    expect(row.helperEs).toContain("no cabe completo");
+  });
+
   it("splits a long address into the two lines of the form", () => {
     expect(formatCeacStreet("Calle 10 # 20-30")).toEqual({ lines: ["CALLE 10 # 20-30"], cut: false });
     expect(formatCeacStreet("Cra. 43A #1 Sur-50 Torre 3 Apto 1204 Conjunto Residencial Los Almendros")).toEqual({
@@ -74,8 +100,7 @@ describe("values of the guide", () => {
     expect(formatCeacText("O’Brien Strauß Sørensen")).toBe("O'BRIEN STRAUSS SORENSEN");
     expect(formatCeacText("H&M / Éxito")).toBe("H AND M - EXITO");
     expect(formatCeacPhone("+57 (604) 444-5566 ext. 12")).toBe("576044445566");
-    expect(shortenCeacPlace("SAN SEBASTIAN DE BUENAVISTA").length).toBeLessThanOrEqual(20);
-    expect(shortenCeacPlace("BOGOTA")).toBe("BOGOTA");
+    expect(boxText("employerName", "Carvajal Tecnología S.A.S., Cali")).toBe("CARVAJAL TECNOLOGIA SAS CALI");
   });
 
   it("makes the PDF with emojis, other alphabets and very long answers", async () => {

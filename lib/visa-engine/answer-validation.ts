@@ -1,3 +1,4 @@
+import { boxRule } from "@/lib/ds160/limits";
 import type { Ds160AnswerValue, Ds160Answers, Ds160Field } from "@/lib/visa-engine/ds160/types";
 import {
   DOES_NOT_APPLY,
@@ -7,6 +8,7 @@ import {
   isDoesNotApplyValue,
   MAX_ANSWER_LENGTH,
   mustAnswerField,
+  tooLongFor,
 } from "@/lib/visa-engine/ds160/validate";
 
 export { DOES_NOT_APPLY, DO_NOT_KNOW };
@@ -36,6 +38,10 @@ export function fieldIssue(field: Ds160Field, value: Ds160AnswerValue | undefine
   }
   const typed = typeof value === "string" ? value.trim() : "";
   if (typed.length > Math.min(field.maxLength || MAX_ANSWER_LENGTH, MAX_ANSWER_LENGTH)) return "Está muy largo. Cuéntalo más corto.";
+  if (tooLongFor(field.id, typed)) {
+    const rule = boxRule(field.id);
+    return rule ? `En el DS-160 caben ${rule.max} letras. Escríbelo más corto.` : "No cabe en el DS-160. Escríbelo más corto.";
+  }
   if ((field.type === "email" || field.id === "otherEmails") && typed) return "Revisa el correo.";
   if (field.type === "date" && typeof value === "string" && value.trim()) {
     if (field.id === "birthDate" && value.trim() > new Date().toISOString().slice(0, 10)) {

@@ -1,7 +1,8 @@
 import { SOCIAL_FIELD_IDS } from "@/lib/expediente/screens";
 import { isWorking } from "@/lib/expediente/work";
 import { usStateName } from "@/lib/geo/us-states";
-import { formatCeacPhone, formatCeacStreet, formatCeacText, formatCeacValue, shortenCeacPlace } from "@/lib/ds160/format";
+import { formatCeacPhone, formatCeacStreet, formatCeacText, formatCeacPlace, formatCeacValue } from "@/lib/ds160/format";
+import { boxFor, boxRule, boxText, withoutDots } from "@/lib/ds160/limits";
 import { englishText, spanishText } from "@/lib/ds160/translate";
 import countryNamesEn from "@/lib/geo/country-names-en.json";
 import { LANGUAGES } from "@/lib/geo/languages";
@@ -320,9 +321,9 @@ export function ceacValueForField(field: Ds160Field, answers: Ds160Answers): str
   }
   if (PLACE_VALUE_FIELD.test(field.id) && typeof raw === "string" && !isDoesNotApplyValue(raw)) {
     const text = PLACE_NAMES_EN.reduce((current, [spanish, english]) => current.replace(spanish, english), formatCeacText(raw));
-    return field.id === "visitPlaces" ? text : shortenCeacPlace(text);
+    return field.id === "visitPlaces" ? text : formatCeacPlace(withoutDots(text)).text;
   }
-  if (PLACE_FIELD.test(field.id) && typeof raw === "string" && !isDoesNotApplyValue(raw)) return shortenCeacPlace(formatCeacText(raw));
+  if (PLACE_FIELD.test(field.id) && typeof raw === "string" && !isDoesNotApplyValue(raw)) return formatCeacPlace(withoutDots(formatCeacText(raw))).text;
   if (STREET_FIELD.test(field.id) && typeof raw === "string") return formatCeacStreet(raw).lines[0] ?? "";
   if (field.id === "otherPhones" && typeof raw === "string") return raw.split(",").map(formatCeacPhone).filter(Boolean).join(", ");
   if (PLAIN_NUMBER_FIELDS.has(field.id) && typeof raw === "string" && !isDoesNotApplyValue(raw) && !isDoNotKnowValue(raw)) {
@@ -342,6 +343,10 @@ export function ceacValueForField(field: Ds160Field, answers: Ds160Answers): str
       return field.doesNotKnow ? "DO NOT KNOW" : "DOES NOT APPLY";
     }
   }
+  const box = boxFor(field.id, answers);
+  const rule = typeof raw === "string" ? boxRule(box) : null;
+  // Names are official, so a long one goes in up to where it fits instead of being rewritten.
+  if (rule) return boxText(box, String(raw)).slice(0, rule.max).trim();
   return formatCeacValue(raw, { type: field.type, maxLength: field.maxLength });
 }
 
@@ -359,14 +364,22 @@ function socialLinkHelp(fieldId: string, answers: Ds160Answers): string | null {
   return base && /^[\w.-]+$/.test(user) ? `Si te pide el enlace: https://www.${base}${user}` : null;
 }
 
+function longNameHelp(field: Ds160Field, answers: Ds160Answers): string | null {
+  const box = boxFor(field.id, answers);
+  const rule = boxRule(box);
+  const raw = answers[field.id];
+  if ((rule?.signs !== "name" && box === field.id) || !rule || typeof raw !== "string" || boxText(box, raw).length <= rule.max) return null;
+  return "El nombre no cabe completo en el formulario. Escríbelo hasta donde alcance.";
+}
+
 function rowForField(field: Ds160Field, pageId: CeacPageId, answers: Ds160Answers): CeacFieldRow {
   const sourceEs = spanishText(field, answers);
   return {
     id: field.id,
     ceacPageId: pageId,
     ceacLabelEn: field.mapsTo.ds160,
-    helperEs: socialLinkHelp(field.id, answers) ?? field.helpEs,
-    valueEn: sourceEs ? formatCeacText(englishText(field, answers) ?? "", field.maxLength) : ceacValueForField(field, answers),
+    helperEs: longNameHelp(field, answers) ?? socialLinkHelp(field.id, answers) ?? field.helpEs,
+    valueEn: sourceEs ? boxText(field.id, englishText(field, answers) ?? "") : ceacValueForField(field, answers),
     copiedHintEs: COPIED_HINT_ES,
     ...(sourceEs ? { sourceEs } : {}),
   };

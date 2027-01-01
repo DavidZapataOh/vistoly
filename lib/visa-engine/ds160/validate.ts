@@ -1,4 +1,5 @@
-import { formatCeacPhone, formatCeacText } from "@/lib/ds160/format";
+import { formatCeacPhone, formatCeacPlace, formatCeacStreet, formatCeacText } from "@/lib/ds160/format";
+import { boxRule, boxText, EMAIL_LENGTH, LISTED_PLACE_LENGTH, withoutDots } from "@/lib/ds160/limits";
 import type { Ds160AnswerValue, Ds160Field } from "./types";
 
 export const DOES_NOT_APPLY = "DOES_NOT_APPLY";
@@ -10,6 +11,18 @@ const PASSPORT_RE = /^[A-Z0-9]{5,15}$/i;
 const NATIONAL_ID_RE = /^[0-9A-Z.-]{5,20}$/i;
 /** Longest answer the server saves. */
 export const MAX_ANSWER_LENGTH = 2000;
+/** These boxes can also hold a company, which may have numbers. */
+const ORGANIZATION_IN_NAME = new Set(["payerName", "usContactName"]);
+
+/** True when the DS-160 has no room for the text. A person's long name is official, so it is cut in the guide instead. */
+export function tooLongFor(fieldId: string, text: string): boolean {
+  if (/Street$|^(payer|spouse)Address$/.test(fieldId)) return formatCeacStreet(text).cut;
+  if (/(City|State)$/.test(fieldId)) return formatCeacPlace(withoutDots(formatCeacText(text))).cut;
+  if (fieldId === "visitPlaces") return text.split(",").some((place) => formatCeacText(place).length > LISTED_PLACE_LENGTH);
+  const rule = boxRule(fieldId);
+  return rule !== null && rule.signs !== "name" && boxText(fieldId, text).length > rule.max;
+}
+
 /** Dates of things that already happened. */
 const PAST_DATE_FIELDS = new Set([
   "birthDate",
@@ -82,7 +95,7 @@ export function isAnswerValid(field: Ds160Field, value: Ds160AnswerValue | undef
     const numeric = typeof value === "number" ? value : typeof value === "string" ? Number(value) : NaN;
     if (!Number.isFinite(numeric)) return false;
     if (field.id === "stayLengthDays" || field.id === "lastStayDays") {
-      return Number.isInteger(numeric) && numeric >= 1 && numeric <= 3650;
+      return Number.isInteger(numeric) && numeric >= 1 && numeric <= 999;
     }
     if (field.id === "monthlyIncome") return numeric >= 0 && numeric <= 1_000_000_000;
     return true;
@@ -90,7 +103,7 @@ export function isAnswerValid(field: Ds160Field, value: Ds160AnswerValue | undef
 
   if (typeof value !== "string" && typeof value !== "number") return false;
   const text = String(value).trim();
-  if (text.length > MAX_ANSWER_LENGTH) return false;
+  if (text.length > MAX_ANSWER_LENGTH || tooLongFor(field.id, text)) return false;
   if (typeof field.maxLength === "number" && field.maxLength > 0 && text.length > field.maxLength) {
     return false;
   }
@@ -100,7 +113,7 @@ export function isAnswerValid(field: Ds160Field, value: Ds160AnswerValue | undef
     return !PAST_DATE_FIELDS.has(field.id) || text <= new Date().toISOString().slice(0, 10);
   }
 
-  const isEmail = (value: string) => EMAIL_RE.test(value) && value.length <= 120;
+  const isEmail = (value: string) => EMAIL_RE.test(value) && value.length <= EMAIL_LENGTH;
   const isPhone = (value: string) => PHONE_RE.test(value) && formatCeacPhone(value).length >= 7 && formatCeacPhone(value).length <= 15;
   const everyPart = (check: (value: string) => boolean) => text.split(",").map((part) => part.trim()).filter(Boolean).every(check);
   if (field.type === "email") return isEmail(text);
@@ -114,6 +127,7 @@ export function isAnswerValid(field: Ds160Field, value: Ds160AnswerValue | undef
   if (field.id === "nationalId") return NATIONAL_ID_RE.test(text.replace(/\s/g, ""));
 
   if (field.verbatim) return text.length > 0;
+  if (boxRule(field.id)?.signs === "name" && !ORGANIZATION_IN_NAME.has(field.id) && /\d/.test(text)) return false;
   // What the DS-160 would take out entirely is not an answer: signs, emojis, other alphabets.
   const isPerson = PERSON_NAME_FIELD.test(field.id) && !NOT_A_PERSON.test(field.id);
   return (isPerson ? /[A-Z]/ : /[A-Z0-9]/).test(formatCeacText(text));

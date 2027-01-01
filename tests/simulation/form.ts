@@ -181,10 +181,10 @@ function wrong(box: Box, value: string): string | null {
   if (Array.isArray(box.kind)) return box.kind.includes(value) ? null : "not in the list";
   switch (box.kind as string) {
     case "yesno": return value === "YES" || value === "NO" ? null : "not yes or no";
-    case "name": return /^[A-Z][A-Z .'-]*$/.test(value) ? null : "characters";
-    case "organization": return /^[A-Z0-9 .,'&-]+$/.test(value) ? null : "characters";
+    case "name": return value.length > 33 && box.id !== "otherNames" ? "over 33" : /^[A-Z][A-Z '-]*$/.test(value) ? null : "characters";
+    case "organization": return value.length > 75 ? "over 75" : /^[A-Z0-9 '&-]+$/.test(value) ? null : "characters";
     case "street": return value.length > 40 ? "over 40" : /^[A-Z0-9#$*%&;!@^?><().',\- ]+$/.test(value) ? null : "characters";
-    case "city": case "state": return value.length > 20 ? "over 20" : /^[A-Z0-9 .,'-]+$/.test(value) ? null : "characters";
+    case "city": case "state": return value.length > 20 ? "over 20" : /^[A-Z0-9 '-]+$/.test(value) ? null : "characters";
     case "postal": return value.length <= 10 && /^[A-Z0-9 -]+$/.test(value) ? null : "format";
     case "usState": return STATES.has(value) ? null : "not in the list";
     case "country": return COUNTRIES.has(value) ? null : "not in the list";
@@ -197,12 +197,12 @@ function wrong(box: Box, value: string): string | null {
     case "number": return /^\d{1,15}$/.test(value) ? null : "format";
     case "year": return /^(19|20)\d{2}$/.test(value) ? null : "format";
     case "text": return /^[A-Z0-9 .,'-]+$/.test(value) ? null : "characters";
-    case "explain": return value.length > 4000 ? "over 4000" : /^[A-Z0-9$?.',\- ]+$/.test(value) ? null : "characters";
+    case "explain": return value.length > (box.optional ? 4000 : 250) ? "over 250" : /^[A-Z0-9$?.',\- ]+$/.test(value) ? null : "characters";
     default: return null;
   }
 }
 
-const letters = (value: string) => value.normalize("NFKD").toUpperCase().replace(/SS/g, "S").replace(/&| AND /g, " ").replace(/[^A-Z0-9]/g, "");
+const letters = (value: string) => value.normalize("NFKD").toUpperCase().replace(/\bINSTITUCIO\u0301?N EDUCATIVA\b/g, "IE").replace(/\bUNIVERSIDAD\b/g, "UNIV").replace(/SS/g, "S").replace(/&| AND /g, " ").replace(/[^A-Z0-9]/g, "");
 const PLAIN: Record<string, string> = { ß: "ss", ø: "o", Ø: "O", ł: "l", Ł: "L" };
 
 /** Fills the stand-in with the copy guide and returns everything it would refuse, miss, or not know where to put. */
@@ -218,6 +218,7 @@ export function fillForm(pages: CeacPagePayload[], answers: Ds160Answers): FormP
   for (const [id, value] of rows) if (!known.has(id)) problems.push({ code: "no such box", box: id, value });
   for (const box of boxes) {
     const value = rows.get(box.id);
+    const source = box.id === "usContactOrganization" ? "usContactName" : box.id;
     if (value === undefined || value === "") {
       if (!box.optional) problems.push({ code: value === undefined ? "missing" : "empty", box: box.id, value: String(answers[box.id] ?? "") });
       continue;
@@ -228,9 +229,12 @@ export function fillForm(pages: CeacPagePayload[], answers: Ds160Answers): FormP
       const reason = wrong(box, part);
       if (reason) problems.push({ code: reason, box: box.id, value: part });
     }
-    if (["name", "street", "organization"].includes(String(box.kind)) && typeof answers[box.id] === "string") {
-      const typed = String(answers[box.id]).replace(/°/g, "o").replace(/[ßøØłŁ]/g, (char) => PLAIN[char]!);
-      if (letters(typed) !== letters(value + (second ?? ""))) problems.push({ code: "letters lost", box: box.id, value: `${answers[box.id]} -> ${value}` });
+    if (["name", "street", "organization"].includes(String(box.kind)) && typeof answers[source] === "string") {
+      const whole = String(answers[source]).replace(/°/g, "o").replace(/[ßøØłŁ]/g, (char) => PLAIN[char]!);
+      const typed = letters(whole);
+      const given = letters(value + (second ?? ""));
+      // A name over 33 letters goes in up to where it fits.
+      if (box.kind === "name" && value.length > 30 ? !typed.startsWith(given) : typed !== given) problems.push({ code: "letters lost", box: box.id, value: `${answers[box.id]} -> ${value}` });
     }
   }
   return problems;

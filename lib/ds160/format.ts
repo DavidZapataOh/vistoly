@@ -144,11 +144,24 @@ export function formatCeacStreet(value: string): { lines: string[]; cut: boolean
   return { lines: lines.slice(0, 2), cut: lines.length > 2 };
 }
 
-/** Cities and states have room for 20 letters. */
-export function shortenCeacPlace(value: string): string {
+/** Cities and states have room for 20 letters. `cut` says that even the short version lost some. */
+export function formatCeacPlace(value: string): { text: string; cut: boolean } {
+  const text = shortPlace(value);
+  return { text: text.slice(0, PLACE_LENGTH).trim(), cut: text.length > PLACE_LENGTH };
+}
+
+/** Towns whose name does not fit even without its connectors. */
+const SHORT_TOWNS: Record<string, string> = {
+  "SAN ANTONIO DEL TEQUENDAMA": "S ANTONIO TEQUENDAMA",
+  "SAN SEBASTIAN DE MARIQUITA": "MARIQUITA",
+  "SAN SEBASTIAN DE BUENAVISTA": "S SEBAST BUENAVISTA",
+  "VILLA DE SAN DIEGO DE UBATE": "UBATE",
+};
+
+function shortPlace(value: string): string {
   if (value.length <= PLACE_LENGTH) return value;
-  const shorter = value.replace(/ (DE LOS|DE LAS|DE LA|DEL|DE|Y|OF THE|OF) /g, " ").replace(/\bSANTA\b/g, "STA");
-  return shorter.slice(0, PLACE_LENGTH).trim();
+  if (SHORT_TOWNS[value]) return SHORT_TOWNS[value];
+  return value.replace(/ (DE LOS|DE LAS|DE LA|DEL|DE|Y|OF THE|OF) /g, " ").replace(/\bSANTA\b/g, "STA");
 }
 
 export function formatCeacDate(isoDate: string): string {

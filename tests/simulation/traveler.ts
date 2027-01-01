@@ -35,7 +35,7 @@ const DAY = 86_400_000;
 const iso = (time: number) => new Date(time).toISOString().slice(0, 10);
 const daysFromNow = (days: number) => iso(Date.now() + days * DAY);
 
-const GIVEN = ["Ana María", "José Ángel", "Íñigo", "Yurledys", "Jean-Pierre", "D’Angelo", "Juan  Carlos ", "María del Pilar", "Zoë", "Brayan Estiven", "Luz", "Łukasz"];
+const GIVEN = ["Ana María", "José Ángel", "Íñigo", "Yurledys", "Jean-Pierre", "D’Angelo", "Juan  Carlos ", "María del Pilar", "Zoë", "Brayan Estiven", "Luz", "Łukasz", "María Fernanda de los Ángeles Guadalupe"];
 const SURNAMES = ["Rodríguez Gómez", "Muñoz Ñáñez", "De la Hoz", "O’Brien", "D'Achiardi", "García-Peña", "Ruiz", "Güechá Ibáñez", "Fernández de Castro Villavicencio", "Strauß", "Sørensen"];
 const STREETS = [
   "Calle 10 # 20-30",
@@ -48,13 +48,13 @@ const STREETS = [
 ];
 const US_STREETS = ["1500 Collins Ave", "8001 International Drive, Building 12, Apartment 4406", "350 5th Ave #2100", "9 W 53rd St"];
 const PHONES = ["3001234567", "300 123 4567", "+57 300 123 4567", "(604) 444 5566", "604-444-5566", "+1 (305) 555-0123", "57 3001234567", "604 444 5566 ext. 102"];
-const ORGANIZATIONS = ["Éxito S.A.", "H&M Colombia", "Ferretería “El Tornillo”", "Panadería Doña Ñoña", "Johnson & Johnson de Colombia S.A.S.", "I.E. San José / Sede B", "Universidad Pontificia Bolivariana seccional Bucaramanga"];
+const ORGANIZATIONS = ["Éxito S.A.", "H&M Colombia", "Ferretería “El Tornillo”", "Panadería Doña Ñoña", "Johnson & Johnson de Colombia S.A.S.", "I.E. San José / Sede B", "Universidad Pontificia Bolivariana seccional Bucaramanga", "Institución Educativa Técnica Agropecuaria Nuestra Señora de la Presentación"];
 const TEXTS = [
   "Atiendo clientes y manejo la caja",
   "Vendo ropa; también hago domicilios (50% del tiempo) & cobro cartera",
   "Coordino 12/15 personas…\nReviso facturas: $2.000.000 al mes",
   "Fue en 2019. Me dijeron “no califica” 🙁",
-  "Trabajo con niños ".repeat(70).trim(),
+  "Trabajo con niños ".repeat(13).trim(),
 ];
 const FOREIGN_CITIES = ["Madrid", "Caracas", "Ciudad de México", "São Paulo", "Santiago de los Caballeros", "Zürich"];
 
@@ -144,14 +144,16 @@ class Traveler {
     if (id === "visitPlaces") return r.pick(["Miami, Orlando", "Nueva York / Washington"]);
     if (/^(us|usContact)Street$/.test(id)) return r.pick(US_STREETS);
     if (/^(us|usContact|arrival|departure)City$/.test(id)) return r.pick(["Miami", "Nueva York", "Orlando", "Rancho Santa Margarita"]);
+    if (id === "payerCompanyRelationship") return r.pick(["Es la empresa de mi papá", "Me invitan a una feria / congreso"]);
     if (field.type === "textarea" || /(Reason|CompanyRelationship)$/.test(id)) {
       // A one-line box turns a line break into a space.
       return field.type === "textarea" ? r.pick(TEXTS) : r.pick(TEXTS).replace(/\n/g, " ");
     }
     if (/Surnames$|^surnames$/.test(id) || id === "otherNames") return r.pick(SURNAMES);
+    if (id === "clanName") return "Nasa de Tierradentro";
     const company = id === "payerName" && this.answers.payer === "company";
     const hotel = id === "stayName" && this.answers.stayType === "hotel";
-    if (company || hotel || /^(employerName|previousEmployer|schoolName|groupName|organizationNames|clanName)$/.test(id)) return r.pick(ORGANIZATIONS);
+    if (company || hotel || /^(employerName|previousEmployer|schoolName|groupName|organizationNames)$/.test(id)) return r.pick(ORGANIZATIONS);
     if (/(Name|GivenNames|givenNames|previousSupervisor)$/.test(id)) return r.pick(GIVEN);
     return r.pick(["Auxiliar contable", "Médica / cirujana", "Bachillerato"]);
   }
