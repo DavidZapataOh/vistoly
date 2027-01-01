@@ -103,5 +103,6 @@ test("what was written in the old box becomes an entry to complete", async ({ pa
   await button(page, "Guardar").click();
   await expect(old).toContainText("Juan Ruiz");
   await expect(old).not.toContainText("Escribiste");
+  await expect(button(page, "Quitar Ana Ruiz")).toBeVisible();
   await shot(page, "3-personas");
 });

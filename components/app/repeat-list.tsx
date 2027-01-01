@@ -64,7 +64,7 @@ export function RepeatList({
                       {complete ? "Editar" : "Completar"}
                     </button>
                     {/* With only one, leaving it out is the answer to the previous question. */}
-                    {entries.length > 0 && (position > 0 || !entries[0]![OLD_TEXT]) ? (
+                    {entries.length > 0 && (position > 0 || !entries[0]![OLD_TEXT] || isEntryComplete(listId, entries[0]!)) ? (
                       <button type="button" className="quiet" aria-label={`Quitar ${name}`} onClick={() => setRemoving(position)}>
                         Quitar
                       </button>
