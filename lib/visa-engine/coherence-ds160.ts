@@ -1,4 +1,7 @@
-import { ds160FieldById } from "@/lib/visa-engine/ds160/schema";
+import { copyForRule } from "@/lib/expediente/flag-copy";
+import { contradictions } from "@/lib/expediente/wizard";
+import { entryAnswers, readEntries, repeatGroup } from "@/lib/visa-engine/ds160/repeat";
+import { ds160FieldById, US_B1B2_DS160_SCHEMA } from "@/lib/visa-engine/ds160/schema";
 import { ageInBogota, bogotaIsoDate } from "@/lib/expediente/adult-age";
 import { datesAgainstBirth, isWorking, reversedDates } from "@/lib/expediente/work";
 import { isFieldVisible } from "@/lib/visa-engine/mapping";
@@ -292,19 +295,21 @@ export function evaluateDs160Coherence(input: {
     );
   }
 
-  const impossible = datesAgainstBirth(answers).find(isAsked);
-  if (impossible) {
-    flags.push(
-      flag({
-        ruleId: "date_against_birth",
-        severity: "roja",
-        axis: "coherencia",
-        citation: null,
-        titleEs: "Hay una fecha que no cuadra con tu nacimiento",
-        detailEs: "Revisa tu fecha de nacimiento y las demás fechas que pusiste.",
-        chapter: ds160FieldById(impossible)?.chapter ?? "pasaporte-personal",
-      }),
-    );
+  /** The first question with the problem. Other jobs, trips and marriages have answers of their own, so they count too. */
+  const firstWith = (problemsIn: (given: Ds160Answers) => string[]) =>
+    problemsIn(answers).find(isAsked) ??
+    US_B1B2_DS160_SCHEMA.fields.find((field) => {
+      const group = field.type === "repeat" && isAsked(field.id) ? repeatGroup(field.id) : undefined;
+      return group && readEntries(group, answers[field.id]).some((entry) => problemsIn(entryAnswers(group, answers, entry)).some((id) => group.fields.includes(id)));
+    })?.id;
+  const impossible = firstWith(datesAgainstBirth);
+  // Each of these is stopped on its own screen too, but the other answer can change later.
+  const contradicted = firstWith((given) => contradictions(given).map((issue) => issue.id));
+  for (const [rule, fieldId] of [["date_against_birth", impossible], ["answers_contradict", contradicted]] as const) {
+    if (!fieldId) continue;
+    const ruleId = `${rule}:${fieldId}`;
+    const { titleEs, detailEs, chapter } = copyForRule(ruleId);
+    flags.push(flag({ ruleId, severity: "roja", axis: "coherencia", citation: null, titleEs, detailEs, chapter }));
   }
 
   const rawPayer = asString(answers.payer);

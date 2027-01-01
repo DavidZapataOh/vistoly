@@ -20,6 +20,7 @@ type Flag = {
   detailEs: string;
   citation: string | null;
   chapter: string;
+  fieldId?: string;
   severity: string;
 };
 
@@ -268,8 +269,8 @@ export function ExpedienteReview() {
                       <strong>Fuente oficial:</strong> {flag.citation}
                     </p>
                   ) : null}
-                  <Link href={withViajero(`/expediente/${flag.chapter}`, viajeroId)} className="ex-edit-link">
-                    Corregir en la sección
+                  <Link href={withViajero(`/expediente/${flag.chapter}${flag.fieldId ? `?pregunta=${encodeURIComponent(flag.fieldId)}` : ""}`, viajeroId)} className="ex-edit-link">
+                    {flag.fieldId ? "Corregir" : "Corregir en la sección"}
                   </Link>
                 </div>
               ))}

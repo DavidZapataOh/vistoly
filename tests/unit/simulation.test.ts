@@ -31,7 +31,7 @@ describe("simulated travelers", () => {
       const stopped = evaluateDs160Coherence({ ds160: answers }).filter((flag) => flag.severity === "roja").map((flag) => flag.ruleId);
       for (const item of fillForm(buildCeacPages(translated), translated)) {
         if (item.box === "passportExpiryDate" && item.code === "in the past" && stopped.includes("passport_expired")) continue;
-        if (item.box === "birthDate" && item.code === "ends before it starts" && stopped.includes("date_against_birth")) continue;
+        if (item.box === "birthDate" && item.code === "ends before it starts" && stopped.some((rule) => rule.startsWith("date_against_birth"))) continue;
         problems.push(`${seed} ${item.code} ${item.box}: ${JSON.stringify(item.value)}`);
       }
     }

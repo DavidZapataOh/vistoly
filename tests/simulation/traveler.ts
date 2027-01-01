@@ -1,8 +1,8 @@
 import { PLACE_GROUPS } from "@/components/app/place-fields";
 import { clientChapters, clientFieldsForChapter } from "@/lib/expediente/client-schema";
-import { parentForScreen, parentUnknownAnswers, RELATIVES_OPTIONS } from "@/lib/expediente/family";
+import { isParentUnknown, parentForScreen, parentUnknownAnswers, RELATIVES_OPTIONS } from "@/lib/expediente/family";
 import { optionsFor } from "@/lib/expediente/options";
-import { checklistItems, checklistPatch, toggleFor, type DossierScreen } from "@/lib/expediente/screens";
+import { checklistItems, checklistPatch, screensForChapter, toggleFor, toggleValue, type DossierScreen } from "@/lib/expediente/screens";
 import { entryFields, repeatUi } from "@/lib/expediente/repeat-screens";
 import { US_HISTORY_OPTIONS } from "@/lib/expediente/trip";
 import { isStudent, supervisorUnknownAnswers } from "@/lib/expediente/work";
@@ -104,6 +104,10 @@ export type Simulation = {
   seen: SeenScreen[];
 };
 
+/** Answers somebody has to give, by question. The ones in capitals are situations and not questions of the page. */
+export type Plan = Record<string, string>;
+const AGES: Record<string, number> = { baby: 2, child: 10, teen: 16, adult: 35, old: 75 };
+
 class Traveler {
   answers: Ds160Answers = {};
   saved: Ds160Answers = {};
@@ -112,9 +116,10 @@ class Traveler {
   screens: string[] = [];
   seen: SeenScreen[] = [];
   private birth: number;
+  private correcting = false;
   /** With wild on, whatever is typed is noise: the page may refuse it, but what it takes has to fit the form. */
-  constructor(private r: Random, private wild = false) {
-    this.birth = Date.now() - r.pick([r.int(300, 6000), r.int(6600, 25_000), r.int(8000, 20_000), r.int(25_000, 33_000)]) * DAY;
+  constructor(private r: Random, private wild = false, public plan: Plan = {}) {
+    this.birth = plan.AGE ? Date.now() - AGES[plan.AGE]! * 365.25 * DAY - 40 * DAY : Date.now() - r.pick([r.int(300, 6000), r.int(6600, 25_000), r.int(8000, 20_000), r.int(25_000, 33_000)]) * DAY;
   }
 
   change(change: Ds160Answers) {
@@ -156,6 +161,8 @@ class Traveler {
       if (id === "birthDate") return iso(this.birth);
       if (id === "passportExpiryDate") return daysFromNow(r.int(200, 3600));
       if (id === "passportIssueDate") return this.past(1, 3000);
+      if (id === "jobStartDate" && this.plan.JOB_START) return this.plan.JOB_START === "recent" ? this.past(30, 1700) : this.past(1900, 9000);
+      if (id === "visaIssueDate" && this.plan.VISA_ISSUED) return this.plan.VISA_ISSUED === "before 2008" ? this.past(7200, 9000) : this.past(1, 6000);
       if (id === "arrivalDate") return daysFromNow(r.int(20, 700));
       if (id === "tripEndDate") return iso((Date.parse(String(this.answers.arrivalDate)) || Date.now()) + r.int(1, 180) * DAY);
       if (id === "fatherBirthDate" || id === "motherBirthDate") return iso(this.birth - r.int(5800, 18_000) * DAY);
@@ -174,6 +181,9 @@ class Traveler {
     if (id === "otherPhones" && !safe && r.chance(0.4)) return `${r.pick(PHONES)}${r.pick([", ", " y ", " / ", "; "])}${r.pick(PHONES)}`;
     if (field.type === "tel" || id === "otherPhones") return safe ? "3001234567" : r.pick(PHONES);
     if (id === "otherEmails") return r.pick(["viejo.correo@hotmail.com", "viejo@hotmail.com, otro.mas@gmail.com", "uno@yahoo.es y dos@gmail.com"]);
+    const other = this.plan.NATIONALITY === "COL" ? "VEN" : "COL";
+    if (this.plan.NATIONALITY && id === "nationality") return this.plan.NATIONALITY;
+    if (this.plan.NATIONALITY && r.chance(0.5) && ["otherNationality", "permanentResidenceCountry"].includes(id)) return other;
     if (/(Country|ationality)$/.test(id) && !["permanentResidenceCountry", "otherNationality"].includes(id)) return r.chance(0.7) ? "COL" : r.pick(countries as string[][])[0]!;
     if (id === "countriesVisited") return Array.from(new Set([1, 2, 3].map(() => r.pick(countries as string[][])[0]!))).filter((code) => code !== (this.answers.homeCountry || "COL")).join(", ") || "PAN";
     if (id === "languages") return r.chance(0.6) ? "Español" : Array.from(new Set(["Español", r.pick(LANGUAGES)[0], "Wayuunaiki"])).join(", ");
@@ -216,7 +226,8 @@ class Traveler {
     const group = PLACE_GROUPS.find((item) => item.id === groupId)!;
     const has = (id?: string) => id !== undefined && fields.some((field) => field.id === id);
     const { r } = this;
-    if (r.chance(0.75)) {
+    const country = groupId === "home" ? this.plan.LIVES_IN : undefined;
+    if (country ? country === "COL" : r.chance(0.75)) {
       const place = r.pick(divipola.places);
       this.change({
         [group.countryId]: "COL",
@@ -224,7 +235,7 @@ class Traveler {
         ...(group.stateId ? { [group.stateId]: place.department } : {}),
       });
     } else {
-      this.change({ [group.countryId]: r.pick(countries as string[][])[0]!, [group.cityId]: "", ...(group.stateId ? { [group.stateId]: "" } : {}) });
+      this.change({ [group.countryId]: country ?? r.pick(countries as string[][])[0]!, [group.cityId]: "", ...(group.stateId ? { [group.stateId]: "" } : {}) });
       this.change({ [group.cityId]: wild && r.chance(0.5) ? noiseText(r, 30) : r.pick(FOREIGN_CITIES) });
       if (has(group.stateId)) this.change({ [group.stateId!]: r.chance(0.5) ? DOES_NOT_APPLY : "Comunidad de Madrid" });
     }
@@ -236,7 +247,8 @@ class Traveler {
     const { r } = this;
     const group = repeatGroup(listId)!;
     const entries: RepeatEntry[] = [];
-    for (let count = r.chance(0.5) ? r.int(1, Math.min(3, group.max)) : 0; count > 0; count -= 1) {
+    const planned = this.plan[listId] === undefined ? undefined : Math.min(Number(this.plan[listId]), group.max);
+    for (let count = planned ?? (r.chance(0.5) ? r.int(1, Math.min(3, group.max)) : 0); count > 0; count -= 1) {
       const other = new Traveler(r, this.wild);
       other.birth = this.birth;
       other.answers = entryAnswers(group, this.answers, {});
@@ -280,7 +292,12 @@ class Traveler {
     const group = PLACE_GROUPS.find((item) => item.countryId === field.id);
     if (group) return this.place(group.id, fields, safe);
     if (PLACE_GROUPS.some((item) => [item.cityId, item.stateId, item.streetId].includes(field.id))) return;
+    // Having social media is said with an account, and not with a box.
+    if (field.id === "usesSocialMedia" && this.plan.usesSocialMedia === "yes") return this.change({ socialInstagram: "ana.perez" });
     const toggle = toggleFor(screen, field.id, this.answers);
+    const planned = this.plan[field.id];
+    if (toggle && planned !== undefined) return this.change({ [field.id]: toggleValue(toggle, planned === toggle.checked) });
+    if (planned !== undefined && optionsFor(field, screen.id, this.answers).some((option) => option.value === planned)) return this.change({ [field.id]: planned });
     if (toggle) {
       if (r.chance(0.3) || (toggle.explicit && safe)) this.change({ [field.id]: toggle.checked });
       return;
@@ -294,17 +311,29 @@ class Traveler {
   }
 
   private choose(screen: DossierScreen, fields: Ds160Field[]) {
-    const { r } = this;
+    const { r, plan } = this;
+    const does = (key: string, chance: number) => (plan[key] === undefined ? r.chance(chance) : plan[key] === "yes");
     if (screen.id === "us-history") {
-      this.change(r.pick(US_HISTORY_OPTIONS).answers);
-      if (this.answers.beenToUs === "yes" && r.chance(0.1)) this.change({ hadUsVisa: "no" });
+      this.change((US_HISTORY_OPTIONS.find((option) => option.value === plan.US_HISTORY) ?? r.pick(US_HISTORY_OPTIONS)).answers);
+      if (this.answers.beenToUs === "yes" && does("NEVER_HAD_VISA", 0.1)) this.change({ hadUsVisa: "no" });
     }
-    if (screen.id === "relatives") this.change(r.pick(RELATIVES_OPTIONS).answers);
-    if (screen.id === "home" && r.chance(0.2)) this.change({ mailingSame: "no" });
+    if (screen.id === "relatives") this.change((RELATIVES_OPTIONS.find((option) => option.value === plan.RELATIVES) ?? r.pick(RELATIVES_OPTIONS)).answers);
+    if (screen.id === "home") {
+      if (does("OTHER_MAIL", 0.2)) this.change({ mailingSame: "no" });
+      else if (plan.OTHER_MAIL) this.change({ mailingSame: "yes" });
+    }
     const parent = parentForScreen(screen.id);
-    if (parent && r.chance(0.1)) this.change(parentUnknownAnswers(parent, true));
-    if (screen.id === "previous-workplace" && this.answers.previousJobKind === "employed" && r.chance(0.2)) this.change(supervisorUnknownAnswers(true));
-    if (screen.checklistNone) {
+    if (parent) {
+      const key = `UNKNOWN_${parent.toUpperCase()}`;
+      if (does(key, 0.1)) this.change(parentUnknownAnswers(parent, true));
+      else if (plan[key] && isParentUnknown(parent, this.answers)) this.change(parentUnknownAnswers(parent, false));
+    }
+    if (screen.id === "previous-workplace" && this.answers.previousJobKind === "employed" && does("UNKNOWN_BOSS", 0.2)) this.change(supervisorUnknownAnswers(true));
+    if (screen.checklistNone && checklistItems(fields).some((item) => item.id in plan)) {
+      const items = checklistItems(fields);
+      for (const item of items) if ((plan[item.id] === "yes") !== (this.answers[item.id] === "yes")) this.change(checklistPatch(items, this.answers, item.id, plan[item.id] === "yes"));
+      if (items.every((item) => plan[item.id] !== "yes")) this.change(Object.fromEntries(items.map((item) => [item.id, "no"])));
+    } else if (screen.checklistNone) {
       const items = checklistItems(fields);
       if (r.chance(0.8)) this.change(Object.fromEntries(items.map((item) => [item.id, "no"])));
       else for (let i = r.int(1, 3); i > 0; i -= 1) this.change(checklistPatch(items, this.answers, r.pick(items).id, true));
@@ -356,7 +385,9 @@ class Traveler {
         const value = this.answers[id];
         // A relative who was the spouse of someone now divorced has to be told again, and a repeated date is a mistake.
         const fair = id === "otherUsVisits" || (repeatGroup(id) && readEntries(repeatGroup(id)!, value).some((entry) => Object.entries(entry).some(([key, said]) => key.endsWith("Relationship") && said === "")));
-        if (value !== undefined && value !== null && String(value).trim() && !fair) this.rejected.push({ id, value });
+        // What was fine before a change of plans is not a good answer refused.
+        const old = onlyMissing && attempt <= 1 && (this.correcting || Object.keys(this.plan).length > 0);
+        if (value !== undefined && value !== null && String(value).trim() && !fair && !old) this.rejected.push({ id, value });
       }
       for (const issue of issues) {
         const field = step.fields.find((item) => item.id === issue.id)!;
@@ -368,6 +399,51 @@ class Traveler {
         else this.answer(step.screen, field, step.fields, true);
       }
     }
+  }
+
+  /** Goes back to change only this, and then answers what the page asks for. */
+  rethink(chapterId: string, screenId: string, change: Plan) {
+    if (change.AGE) this.birth = Date.now() - AGES[change.AGE]! * 365.25 * DAY - 40 * DAY;
+    const step = this.step(chapterId, screenId);
+    if (!step) return;
+    if ((step.screen.checklistNone && checklistItems(step.fields).some((item) => item.id in change)) || Object.keys(change).some((key) => SITUATIONS[key] === screenId)) this.choose(step.screen, step.fields);
+    for (const field of step.fields) if (field.id in change && !hiddenScreenFields(screenId, this.answers).has(field.id) && !(step.screen.checklistNone && field.type === "yesno")) this.answer(step.screen, field, step.fields, false);
+    if ("LIVES_IN" in change && screenId === "home") this.place("home", step.fields);
+    for (const [key, id] of [["JOB_START", "jobStartDate"], ["VISA_ISSUED", "visaIssueDate"], ["AGE", "birthDate"], ["NATIONALITY", "nationality"]] as const) {
+      if (key in change && step.fields.some((field) => field.id === id)) this.change({ [id]: this.value(US_B1B2_DS160_SCHEMA.fields.find((field) => field.id === id)!, true) });
+    }
+    this.visit(chapterId, screenId, true);
+  }
+
+  /** Opens a screen the review pointed at and fixes what it refuses, other jobs and trips included. */
+  correct(chapterId: string, screenId: string) {
+    for (const field of this.step(chapterId, screenId)?.fields ?? []) {
+      if (field.type === "repeat" && this.doubts().some((doubt) => doubt.id.startsWith(`${field.id} `))) this.repeat(field.id);
+    }
+    this.correcting = true;
+    this.visit(chapterId, screenId, true);
+    this.correcting = false;
+  }
+
+  /** What the page would refuse if the traveler opened every screen again. */
+  doubts(): Array<{ id: string; message: string; chapter: string; screen: string }> {
+    return this.all().flatMap(([chapter, screenId]) => {
+      const step = this.step(chapter, screenId)!;
+      const at = { chapter, screen: screenId };
+      const own = screenIssues(step.fields, screenAnswers(step.screen, step.fields, this.answers)).map((issue) => ({ ...issue, ...at }));
+      const inside = step.fields.filter((field) => field.type === "repeat").flatMap((field) => {
+        const group = repeatGroup(field.id)!;
+        return readEntries(group, this.answers[field.id]).flatMap((entry) => {
+          const answers = entryAnswers(group, this.answers, entry);
+          return repeatUi(field.id).screens.flatMap((screen) => screenIssues(entryFields(field.id, screen, answers), answers).map((issue) => ({ id: `${field.id} ${issue.id}`, message: issue.message, ...at })));
+        });
+      });
+      const hidden = hiddenScreenFields(screenId, this.answers);
+      const gone = step.fields
+        .filter((field) => field.type === "select" && !hidden.has(field.id) && String(this.answers[field.id] ?? "") && !optionsFor(field, screenId, this.answers).some((option) => option.value === this.answers[field.id]))
+        .map((field) => ({ id: field.id, message: `${String(this.answers[field.id])} is not offered any more`, ...at }));
+      return [...own, ...inside, ...gone];
+    });
   }
 
   all() {
@@ -382,6 +458,40 @@ class Traveler {
       done.add(next[1]);
       this.visit(next[0], next[1], false);
     }
+  }
+}
+
+/** What people do with what the review finds, until it lets them finish. */
+function review(traveler: Traveler, prefill: Ds160Answers) {
+  for (let round = 0; round < 60; round += 1) {
+    const answers = mergeAnswers(prefill, traveler.saved);
+    // The review stops answers that contradict each other, and people go and correct one.
+    const stopped = evaluateDs160Coherence({ ds160: answers }).filter((flag) => flag.severity === "roja").map((flag) => flag.ruleId);
+    const missing = getMissingRequiredFields(US_B1B2_DS160_SCHEMA, answers).map((field) => field.id);
+    const doubts = traveler.doubts();
+    if (stopped.length + missing.length + doubts.length === 0) return;
+    if (round === 59) {
+      traveler.stuck.push(`review never settles: ${[...stopped, ...missing, ...doubts.map((doubt) => doubt.id)].join(", ")}`);
+      return;
+    }
+    if (stopped.includes("payer_employer_without_job")) traveler.change({ payer: "self" });
+    // That one is true: they renew it.
+    if (stopped.some((rule) => rule.startsWith("passport_expire"))) traveler.change({ passportExpiryDate: daysFromNow(3600), arrivalDate: daysFromNow(60), ...(traveler.answers.tripEndDate ? { tripEndDate: daysFromNow(70) } : {}) });
+    if (stopped.includes("partner_in_us_missing")) traveler.change(RELATIVES_OPTIONS.find((option) => option.value === "close")!.answers);
+    if (missing.length > 0) {
+      const target = traveler
+        .all()
+        .find(([chapter, screen]) => wizardSteps(chapter, clientFieldsForChapter(chapter, traveler.answers)).find((step) => step.screen.id === screen)!.fields.some((field) => field.id === missing[0]));
+      if (!target) {
+        traveler.stuck.push(`review: ${missing[0]} (no screen)`);
+        return;
+      }
+      traveler.visit(target[0], target[1], true);
+      continue;
+    }
+    // Everything the page would refuse today has to be told here, because nobody goes back to look.
+    if (stopped.length === 0) traveler.stuck.push(...doubts.map((doubt) => `unnoticed ${doubt.id}: ${doubt.message}`));
+    for (const [screen, chapter] of new Map(doubts.map((doubt) => [doubt.screen, doubt.chapter]))) traveler.correct(chapter, screen);
   }
 }
 
@@ -411,24 +521,7 @@ export function simulateTraveler(seed: number, wild = false): Simulation {
     traveler.visit(chapter, screen, false);
   }
 
-  // The review stops answers that contradict each other, and people go and correct one.
-  const stopped = evaluateDs160Coherence({ ds160: mergeAnswers(prefill, traveler.saved) }).map((flag) => flag.ruleId);
-  if (stopped.includes("payer_employer_without_job")) traveler.change({ payer: "self" });
-  if (stopped.includes("partner_in_us_missing")) traveler.change(RELATIVES_OPTIONS.find((option) => option.value === "close")!.answers);
-
-  // The review lists what is missing and links to each question.
-  for (let round = 0; round < 40; round += 1) {
-    const missing = getMissingRequiredFields(US_B1B2_DS160_SCHEMA, mergeAnswers(prefill, traveler.saved));
-    if (missing.length === 0) break;
-    const target = traveler
-      .all()
-      .find(([chapter, screen]) => wizardSteps(chapter, clientFieldsForChapter(chapter, traveler.answers)).find((step) => step.screen.id === screen)!.fields.some((field) => field.id === missing[0]!.id));
-    if (!target || round === 39) {
-      traveler.stuck.push(`review: ${missing[0]!.id} (${target ? "never settles" : "no screen"})`);
-      break;
-    }
-    traveler.visit(target[0], target[1], true);
-  }
+  review(traveler, prefill);
   return {
     seed,
     scanner,
@@ -439,4 +532,49 @@ export function simulateTraveler(seed: number, wild = false): Simulation {
     screens: traveler.screens,
     seen: traveler.seen,
   };
+}
+
+/**
+ * Someone who answers exactly this, when the page offers it. Every later plan is a change of mind:
+ * the traveler goes back only to the screens where the answer is different.
+ */
+export function planTraveler(seed: number, plan: Plan, ...changes: Plan[]) {
+  const r = random(seed);
+  const traveler = new Traveler(r, false, plan);
+  const birthDate = iso(traveler["birth"]);
+  const scanner = plan.DIAGNOSIS === "yes"
+    ? ({
+        purpose: plan.tripPurpose ?? "tourism",
+        durationDays: 12,
+        companion: r.pick(["solo", "partner", "family"] as const),
+        occupation: r.pick(["employed", "freelance", "business", "student_other"] as const),
+        funding: r.pick(["self", "family_co", "employer", "host_us"] as const),
+        visaHistory: r.pick(["first", "renewal", "refused"] as const),
+      } as ScanAnswers)
+    : null;
+  const passport = plan.PASSPORT === "yes"
+    ? { surnames: "RODRIGUEZ GOMEZ", givenNames: "ANA MARIA", passportNumber: "AO123456", nationality: "COL", birthDate, sex: "F" as const, expiryDate: daysFromNow(1500), issuingState: "COL" }
+    : null;
+  const prefill = mergeAnswers(prefillFromMrz(passport), prefillFromScanner(scanner));
+  traveler.answers = { ...prefill };
+  traveler.walk();
+  const moments: Ds160Answers[] = [mergeAnswers(prefill, traveler.saved)];
+  for (const change of changes) {
+    const screens = traveler.all().filter(([chapter, screen]) => screenHas(chapter, screen, Object.keys(change)));
+    traveler.plan = { ...traveler.plan, ...change };
+    for (const [chapter, screen] of screens) traveler.rethink(chapter, screen, change);
+    moments.push(mergeAnswers(prefill, traveler.saved));
+  }
+  review(traveler, prefill);
+  return { answers: mergeAnswers(prefill, traveler.saved), rejected: traveler.rejected, stuck: traveler.stuck, seen: traveler.seen, moments };
+}
+
+const SITUATIONS: Record<string, string> = {
+  US_HISTORY: "us-history", NEVER_HAD_VISA: "us-history", RELATIVES: "relatives", OTHER_MAIL: "home", LIVES_IN: "home",
+  UNKNOWN_FATHER: "father", UNKNOWN_MOTHER: "mother", UNKNOWN_BOSS: "previous-workplace",
+};
+
+function screenHas(chapter: string, screenId: string, keys: string[]): boolean {
+  const fields = screensForChapter(chapter).find((screen) => screen.id === screenId)!.fields;
+  return keys.some((key) => SITUATIONS[key] === screenId || fields.includes(key) || (key === "JOB_START" && fields.includes("jobStartDate")) || (key === "VISA_ISSUED" && fields.includes("visaIssueDate")) || (key === "AGE" && fields.includes("birthDate")) || (key === "NATIONALITY" && fields.includes("nationality")));
 }

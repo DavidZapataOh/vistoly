@@ -1,6 +1,8 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { buildCeacPages, flattenCeacFields } from "@/lib/ds160/ceac-pages";
 import { pendingTexts } from "@/lib/ds160/translate";
+import { copyForRule } from "@/lib/expediente/flag-copy";
 import { optionsFor } from "@/lib/expediente/options";
 import { proposedIssueDate, toggleFor, DOSSIER_SCREENS } from "@/lib/expediente/screens";
 import { tripLabels } from "@/lib/expediente/trip";
@@ -248,5 +250,30 @@ describe("found with random people", () => {
     const student = { birthDate: "2008-01-01", workStatus: "student", employerName: "UdeA", jobStartDate: "2025-01-15", attendedSchool: "no" };
     expect(pendingTexts(US_B1B2_DS160_SCHEMA, { ...student, jobDuties: "1.er semestre de derecho" }).schoolCourse).toBe("er semestre de derecho");
     expect(pendingTexts(US_B1B2_DS160_SCHEMA, { ...student, jobDuties: "...!" }).schoolCourse).toBe("Estudios");
+  });
+});
+
+describe("found with every combination", () => {
+  it("asks again what a corrected birth date makes impossible", () => {
+    const adult: Ds160Answers = { birthDate: "1990-04-12", maritalStatus: "divorced", workStatus: "employed", previousJobKind: "business", previouslyEmployed: "yes" };
+    const child = after(adult, { birthDate: ago(365 * 8) });
+    expect([child.maritalStatus, child.workStatus, child.previousJobKind, child.previouslyEmployed]).toEqual(["", "", "", ""]);
+    const grown = after({ birthDate: ago(365 * 8), workStatus: "student", jobStartDate: ago(200), previousJobKind: "same" }, { birthDate: "2005-01-01" });
+    expect([grown.workStatus, grown.previousJobKind]).toEqual(["student", ""]);
+    const sameLife = after(adult, { birthDate: "1991-04-12" });
+    expect(sameLife).toEqual({ ...adult, birthDate: "1991-04-12" });
+  });
+
+  it("says which date is wrong and opens that question", () => {
+    const answers = completeDs160Answers({ birthDate: "1990-04-12", workStatus: "employed", jobStartDate: "1980-01-01" });
+    const rule = flags(answers).find((id) => id.startsWith("date_against_birth"));
+    expect(rule).toBe("date_against_birth:jobStartDate");
+    expect(copyForRule(rule)).toMatchObject({ chapter: "trabajo-estudios", fieldId: "jobStartDate", detailEs: expect.stringContaining(field("jobStartDate").labelEs) });
+  });
+
+  it("has words for every rule", () => {
+    const rules = readFileSync("lib/visa-engine/coherence-ds160.ts", "utf8").match(/ruleId: "[a-z0-9_]+"/g)!.map((text) => text.split('"')[1]!);
+    expect(rules.length).toBeGreaterThan(20);
+    expect(rules.filter((rule) => copyForRule(rule).titleEs === "Punto por revisar")).toEqual([]);
   });
 });

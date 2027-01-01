@@ -9,6 +9,8 @@ import {
   type DossierScreen,
 } from "@/lib/expediente/screens";
 import { hiddenTripFields, withTripAnswers } from "@/lib/expediente/trip";
+import { optionsFor } from "@/lib/expediente/options";
+import { ds160FieldById } from "@/lib/visa-engine/ds160/schema";
 import { boxFor, boxText } from "@/lib/ds160/limits";
 import { splitAnswer } from "@/lib/ds160/lists";
 import { formatCeacText } from "@/lib/ds160/format";
@@ -39,9 +41,25 @@ function withSocialAnswer(answers: Ds160Answers, change: Ds160Answers): Ds160Ans
   return { ...change, usesSocialMedia: socialMediaAnswer({ ...answers, ...change }) };
 }
 
+/** What a child is not asked, or is asked in another way. */
+const AGE_QUESTIONS = [
+  ["maritalStatus", "marital"],
+  ["workStatus", "occupation"],
+  ["previousJobKind", "previous-job-question"],
+] as const;
+
 /** What a change on screen saves. */
 export function changePatch(answers: Ds160Answers, change: Ds160Answers): Ds160Answers {
-  return withDerivedAnswers(answers, withSocialAnswer(answers, change));
+  let patch = withDerivedAnswers(answers, withSocialAnswer(answers, change));
+  if (!("birthDate" in change) || change.birthDate === answers.birthDate) return patch;
+  // A birth date corrected later can make somebody a child, or stop making them one.
+  for (const [id, screenId] of AGE_QUESTIONS) {
+    const merged = { ...answers, ...patch };
+    if (merged[id] && !optionsFor(ds160FieldById(id)!, screenId, merged).some((option) => option.value === merged[id])) {
+      patch = { ...patch, ...withDerivedAnswers(merged, { [id]: "" }) };
+    }
+  }
+  return patch;
 }
 
 /** Answers as they will be saved: unchecked boxes become "no" and the issue date uses the proposal. */
@@ -72,7 +90,7 @@ function sharedNames(fields: Ds160Field[], answers: Ds160Answers): Array<{ id: s
 const DAYS_IN: Record<string, number> = { days: 1, weeks: 7, months: 28, years: 365 };
 
 /** Answers that are well written and still cannot be true together. */
-function contradictions(answers: Ds160Answers): Array<{ id: string; message: string }> {
+export function contradictions(answers: Ds160Answers): Array<{ id: string; message: string }> {
   const found: Array<{ id: string; message: string }> = [];
   const text = (id: string) => String(answers[id] ?? "").trim();
   if (text("nationality") && text("otherNationality") === text("nationality")) found.push({ id: "otherNationality", message: "Esa es la nacionalidad que ya pusiste. Elige la otra." });

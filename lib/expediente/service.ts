@@ -23,7 +23,7 @@ import { canReadTravelerAnswers, displayNameForMember, roleLabel } from "./acces
 import { isCheckoutReadyStatus } from "./viajero";
 import { TRANSLATIONS_KEY } from "@/lib/ds160/translate";
 import { decryptDs160Answers, decryptScannerAnswers, encryptJson } from "./crypto-answers";
-import { copyForRule } from "./flag-copy";
+import { copyForRule, type FlagCopy } from "./flag-copy";
 import {
   ensureApplication,
   ensureExpedienteStatus,
@@ -52,6 +52,8 @@ export type PublicFlag = {
   titleEs: string;
   detailEs: string;
   chapter: string;
+  /** The question to open, when the flag is about one. */
+  fieldId?: string;
 };
 
 type MemberRow = {
@@ -151,7 +153,7 @@ async function loadOpenFlags(admin: AdminClient, applicationId: string): Promise
   return (data ?? [])
     .filter((row) => !row.resolved_at)
     .map((row) => {
-      const copy =
+      const copy: FlagCopy =
         row.source === "ia"
           ? {
               titleEs: "Punto de coherencia",
@@ -169,6 +171,7 @@ async function loadOpenFlags(admin: AdminClient, applicationId: string): Promise
         titleEs: copy.titleEs,
         detailEs: copy.detailEs,
         chapter: copy.chapter,
+        fieldId: copy.fieldId,
       };
     });
 }
