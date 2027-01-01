@@ -1,5 +1,8 @@
 import { formatCeacPhone, formatCeacPlace, formatCeacStreet, formatCeacText, transliterateToAscii } from "@/lib/ds160/format";
 import { boxRule, boxText, EMAIL_LENGTH, LISTED_PLACE_LENGTH, withoutDots } from "@/lib/ds160/limits";
+import { splitAnswer } from "@/lib/ds160/lists";
+import { readSocialAccounts } from "@/lib/ds160/social";
+import { bogotaIsoDate } from "@/lib/expediente/adult-age";
 import { appliesToEntry, MAX_LIST_LENGTH, readEntries, repeatGroup } from "./repeat";
 import { ds160FieldById } from "./schema";
 import type { Ds160AnswerValue, Ds160Field } from "./types";
@@ -7,10 +10,12 @@ import type { Ds160AnswerValue, Ds160Field } from "./types";
 export const DOES_NOT_APPLY = "DOES_NOT_APPLY";
 export const DO_NOT_KNOW = "DO_NOT_KNOW";
 
-const EMAIL_RE = /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i;
+const EMAIL_RE = /^[A-Z0-9_%+-]+(\.[A-Z0-9_%+-]+)*@([A-Z0-9]([A-Z0-9-]*[A-Z0-9])?\.)+[A-Z]{2,}$/i;
 const PHONE_RE = /^\+?[0-9(][0-9\s().-]{5,20}[0-9](\s*ext\.?\s*\d{1,6})?$/i;
-const PASSPORT_RE = /^[A-Z0-9]{5,15}$/i;
-const NATIONAL_ID_RE = /^[0-9A-Z.-]{5,20}$/i;
+const PASSPORT_RE = /^(?=.*\d)[A-Z0-9]{5,15}$/i;
+const NATIONAL_ID_RE = /^(?=(?:.*\d){4})[0-9A-Z.-]{5,20}$/i;
+/** Eight letters or numbers, or twelve on a border crossing card. */
+const VISA_NUMBER_RE = /^(?=(?:.*\d){6})([A-Z0-9]{8}|[A-Z0-9]{12})$/i;
 /** Longest answer the server saves. */
 export const MAX_ANSWER_LENGTH = 2000;
 /** These boxes can also hold a company, which may have numbers. */
@@ -20,9 +25,9 @@ const ORGANIZATION_IN_NAME = new Set(["payerName", "usContactName"]);
 export function tooLongFor(fieldId: string, text: string): boolean {
   if (/Street$|^(payer|spouse)Address$/.test(fieldId)) return formatCeacStreet(text).cut;
   if (/(City|State)$/.test(fieldId)) return formatCeacPlace(withoutDots(formatCeacText(text))).cut;
-  if (fieldId === "visitPlaces") return text.split(",").some((place) => formatCeacText(place).length > LISTED_PLACE_LENGTH);
+  if (fieldId === "visitPlaces") return splitAnswer(fieldId, text).some((place) => formatCeacText(place).length > LISTED_PLACE_LENGTH);
   const rule = boxRule(fieldId);
-  return rule !== null && rule.signs !== "name" && boxText(fieldId, text).length > rule.max;
+  return rule !== null && rule.signs !== "name" && splitAnswer(fieldId, text).some((part) => boxText(fieldId, part).length > rule.max);
 }
 
 /** Dates of things that already happened. */
@@ -39,12 +44,12 @@ const PAST_DATE_FIELDS = new Set([
   "marriageEndDate",
   "jobStartDate",
   "previousJobStart",
-  "previousJobEnd",
   "schoolStart",
   "militaryStart",
   "militaryEnd",
 ]);
-const PERSON_NAME_FIELD = /(Surnames|GivenNames|Name|previousSupervisor)$|^(surnames|givenNames|otherNames)$/;
+export const BEFORE_TODAY_FIELDS = new Set(["schoolEnd", "previousJobEnd"]);
+const PERSON_NAME_FIELD = /(Surnames|GivenNames|Name|previousSupervisor)$|^(surnames|givenNames|otherNames|otherGivenNames)$/;
 const NOT_A_PERSON = /^(fullNameNative|employerName|schoolName|groupName|clanName|payerName|stayName|usContactName)$/;
 const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
@@ -113,7 +118,7 @@ export function isAnswerValid(field: Ds160Field, value: Ds160AnswerValue | undef
     const numeric = typeof value === "number" ? value : typeof value === "string" ? Number(value) : NaN;
     if (!Number.isFinite(numeric)) return false;
     if (field.id === "stayLengthDays" || field.id === "lastStayDays") {
-      return Number.isInteger(numeric) && numeric >= 1 && numeric <= 999;
+      return Number.isInteger(numeric) && numeric >= 1 && numeric <= (field.id === "lastStayDays" ? 9999 : 999);
     }
     if (field.id === "monthlyIncome") return numeric >= 0 && numeric <= 1_000_000_000;
     return true;
@@ -128,15 +133,18 @@ export function isAnswerValid(field: Ds160Field, value: Ds160AnswerValue | undef
 
   if (field.type === "date") {
     if (!isRealIsoDate(text)) return false;
-    const today = new Date().toISOString().slice(0, 10);
-    // "Date of Attendance To cannot be equal to or later than today", says the form.
-    if (field.id === "schoolEnd") return text < today;
+    const today = bogotaIsoDate();
+    // "Date of Attendance To cannot be equal to or later than today", says the form. It says the same of a job.
+    if (BEFORE_TODAY_FIELDS.has(field.id)) return text < today;
     return !PAST_DATE_FIELDS.has(field.id) || text <= today;
   }
 
   const isEmail = (value: string) => EMAIL_RE.test(value) && value.length <= EMAIL_LENGTH;
-  const isPhone = (value: string) => PHONE_RE.test(value) && formatCeacPhone(value).length >= 7 && formatCeacPhone(value).length <= 15;
-  const everyPart = (check: (value: string) => boolean) => text.split(",").map((part) => part.trim()).filter(Boolean).every(check);
+  const isPhone = (value: string) => PHONE_RE.test(value.replace(/^\+\s+/, "+").replace(/[.\s]+$/, "")) && formatCeacPhone(value).length >= 7 && formatCeacPhone(value).length <= 15;
+  const everyPart = (check: (value: string) => boolean) => {
+    const parts = splitAnswer(field.id, text);
+    return parts.length > 0 && parts.every(check);
+  };
   if (field.type === "email") return isEmail(text);
   if (field.type === "tel") return isPhone(text);
   if (field.id === "otherEmails") return everyPart(isEmail);
@@ -146,6 +154,15 @@ export function isAnswerValid(field: Ds160Field, value: Ds160AnswerValue | undef
 
   if (field.id === "passportNumber") return PASSPORT_RE.test(text.replace(/\s/g, ""));
   if (field.id === "nationalId") return NATIONAL_ID_RE.test(text.replace(/\s/g, ""));
+
+  if (field.id === "visaNumber") return VISA_NUMBER_RE.test(text.replace(/[\s-]/g, ""));
+  if (/^(otherPassportNumber|lostPassportNumber|usDriverLicenseNumber)$/.test(field.id) && !/\d/.test(text)) return false;
+  if (field.id === "socialOther") {
+    const accounts = readSocialAccounts(text);
+    return accounts.length > 0 && accounts.every(Boolean);
+  }
+  // These three ask for the user, which never has spaces. Facebook also shows people by their name.
+  if (/^social(Instagram|TikTok|X)$/.test(field.id)) return /^\S+$/.test(text) && /[A-Z0-9]/i.test(text);
 
   if (/Postal$/.test(field.id)) return /\d/.test(text) && /^[A-Z0-9][A-Z0-9 -]{0,9}$/i.test(text);
   if (field.verbatim) return text.length > 0;

@@ -1,5 +1,7 @@
 import { ds160FieldById } from "@/lib/visa-engine/ds160/schema";
-import { datesAgainstBirth, reversedDates } from "@/lib/expediente/work";
+import { ageInBogota, bogotaIsoDate } from "@/lib/expediente/adult-age";
+import { datesAgainstBirth, isWorking, reversedDates } from "@/lib/expediente/work";
+import { isFieldVisible } from "@/lib/visa-engine/mapping";
 import type { Axis, FlagSeverity } from "@/lib/db/types";
 import type { ScanAnswers } from "@/lib/visa-engine/types";
 import type { Ds160Answers } from "@/lib/visa-engine/ds160/types";
@@ -90,6 +92,10 @@ export function evaluateDs160Coherence(input: {
   const today = input.today ?? new Date();
   const flags: CoherenceRuleFlag[] = [];
 
+  const isAsked = (id: string) => {
+    const field = ds160FieldById(id);
+    return !field || isFieldVisible(field, answers);
+  };
   const expiry = parseIso(answers.passportExpiryDate);
   const arrival = parseIso(answers.arrivalDate);
   const tripEnd =
@@ -98,8 +104,85 @@ export function evaluateDs160Coherence(input: {
       ? addDays(arrival, Math.max(0, (asNumber(answers.stayLengthDays) ?? 1) - 1))
       : null);
 
+  const day = parseIso(bogotaIsoDate(today))!;
+  const married = parseIso(answers.marriageDate);
+  const ended = parseIso(answers.marriageEndDate);
+  const age = ageInBogota(asString(answers.birthDate), today);
+  const livesApart = ["married", "common_law", "separated"].includes(asString(answers.maritalStatus)) && no(answers.spouseSameAddress) && !yes(answers.spouseAddressUnknown);
+  const partnerInUs = answers.usContactRelationship === "spouse" || (livesApart && answers.spouseAddressCountry === "USA");
+  const checks: Array<[boolean, Omit<CoherenceRuleFlag, "source" | "citation">]> = [
+    [
+      Boolean(arrival && arrival.getTime() < day.getTime() - 86_400_000),
+      {
+        ruleId: "arrival_in_past",
+        severity: "roja",
+        axis: "plan_viaje",
+        titleEs: "La fecha de ida ya pasó",
+        detailEs: "Pon la fecha en que piensas viajar ahora.",
+        chapter: "plan-viaje",
+      },
+    ],
+    [
+      Boolean(answers.maritalStatus === "divorced" && married && ended && ended.getTime() < married.getTime()),
+      {
+        ruleId: "marriage_end_before_start",
+        severity: "roja",
+        axis: "coherencia",
+        titleEs: "El matrimonio termina antes de empezar",
+        detailEs: "Revisa la fecha del matrimonio y la fecha en que terminó.",
+        chapter: "familia",
+      },
+    ],
+    [
+      Boolean(answers.payer === "employer" && asString(answers.workStatus) !== "" && !isWorking(answers)),
+      {
+        ruleId: "payer_employer_without_job",
+        severity: "roja",
+        axis: "finanzas",
+        titleEs: "Pusiste que paga tu empresa, pero no tienes empleo",
+        detailEs: "Cambia quién paga el viaje, o revisa a qué te dedicas.",
+        chapter: "plan-viaje",
+      },
+    ],
+    [
+      Boolean(partnerInUs && no(answers.immediateRelativesInUs)),
+      {
+        ruleId: "partner_in_us_missing",
+        severity: "roja",
+        axis: "coherencia",
+        titleEs: "Tu pareja está en Estados Unidos y no la pusiste en tu familia",
+        detailEs: "Agrégala en la pregunta sobre tu familia en Estados Unidos.",
+        chapter: "familia",
+      },
+    ],
+    [
+      Boolean(answers.usContactRelationship === "relative" && no(answers.immediateRelativesInUs) && no(answers.otherRelativesInUs)),
+      {
+        ruleId: "relative_contact_missing",
+        severity: "ambar",
+        axis: "coherencia",
+        titleEs: "Tu contacto es familiar, pero dijiste que no tienes familia allá",
+        detailEs: "Revisa si ese familiar va en la pregunta sobre tu familia en Estados Unidos.",
+        chapter: "familia",
+      },
+    ],
+    [
+      Boolean(answers.payer === "self" && age !== null && age < 14),
+      {
+        ruleId: "child_pays_own_trip",
+        severity: "ambar",
+        axis: "finanzas",
+        titleEs: "Un niño aparece pagando su propio viaje",
+        detailEs: "Lo normal es que lo pague su papá o su mamá. Revisa quién paga.",
+        chapter: "plan-viaje",
+      },
+    ],
+  ];
+  for (const [found, rule] of checks) if (found) flags.push(flag({ ...rule, citation: null }));
+
   if (expiry) {
-    if (expiry.getTime() < today.getTime()) {
+    // A passport that expires today still is valid today.
+    if (expiry.getTime() < day.getTime()) {
       flags.push(
         flag({
           ruleId: "passport_expired",
@@ -193,7 +276,7 @@ export function evaluateDs160Coherence(input: {
     );
   }
 
-  for (const id of reversedDates(answers)) {
+  for (const id of reversedDates(answers).filter(isAsked)) {
     const copy = REVERSED_DATE_COPY[id];
     if (!copy) continue;
     flags.push(
@@ -209,7 +292,7 @@ export function evaluateDs160Coherence(input: {
     );
   }
 
-  const impossible = datesAgainstBirth(answers)[0];
+  const impossible = datesAgainstBirth(answers).find(isAsked);
   if (impossible) {
     flags.push(
       flag({
@@ -231,7 +314,7 @@ export function evaluateDs160Coherence(input: {
     flags.push(
       flag({
         ruleId: "payer_mismatch_scanner",
-        severity: "roja",
+        severity: "ambar",
         axis: "finanzas",
         citation: "The arrangements which the applicant has made for defraying the expenses of their visit and return abroad must be adequate to prevent their obtaining unlawful employment in the United States.",
         titleEs: "Quién paga el viaje no coincide con el diagnóstico",
@@ -273,7 +356,7 @@ export function evaluateDs160Coherence(input: {
     flags.push(
       flag({
         ruleId: "companions_vs_group_members",
-        severity: "roja",
+        severity: "ambar",
         axis: "plan_viaje",
         citation: null,
         titleEs: "El grupo tiene más de una persona",
@@ -304,7 +387,7 @@ export function evaluateDs160Coherence(input: {
     flags.push(
       flag({
         ruleId: "prior_denial_scanner_vs_ds160",
-        severity: "roja",
+        severity: "ambar",
         axis: "coherencia",
         citation: "If an applicant for a B-1/B-2 visa fails to meet one or more of the above criteria, you must refuse the applicant under INA 214(b).",
         titleEs: "La negativa anterior no aparece en el DS-160",

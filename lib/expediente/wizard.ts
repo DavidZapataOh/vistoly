@@ -1,4 +1,5 @@
-import { hiddenFamilyFields } from "@/lib/expediente/family";
+import { ageInBogota } from "@/lib/expediente/adult-age";
+import { hiddenFamilyFields, withFamilyAnswers } from "@/lib/expediente/family";
 import {
   impliedAnswers,
   proposedIssueDate,
@@ -9,9 +10,11 @@ import {
 } from "@/lib/expediente/screens";
 import { hiddenTripFields, withTripAnswers } from "@/lib/expediente/trip";
 import { boxFor, boxText } from "@/lib/ds160/limits";
+import { splitAnswer } from "@/lib/ds160/lists";
 import { formatCeacText } from "@/lib/ds160/format";
-import { datesAgainstBirth, hiddenWorkFields, reversedDates, withOtherPreviousPlaces, withPreviousPlace, withWorkAnswers } from "@/lib/expediente/work";
+import { datesAgainstBirth, hiddenWorkFields, reversedDates, startedRecently, withOtherPreviousPlaces, withPreviousJob, withWorkAnswers } from "@/lib/expediente/work";
 import { isDoesNotApply, stepIssues } from "@/lib/visa-engine/answer-validation";
+import { readEntries, repeatGroup } from "@/lib/visa-engine/ds160/repeat";
 import type { Ds160Answers, Ds160Field } from "@/lib/visa-engine/ds160/types";
 
 export type WizardStep = { screen: DossierScreen; fields: Ds160Field[] };
@@ -25,7 +28,7 @@ export function wizardSteps(chapterId: string, fields: Ds160Field[]): WizardStep
 
 /** Everything that follows from a change in another answer. */
 function withDerivedAnswers(answers: Ds160Answers, change: Ds160Answers): Ds160Answers {
-  return withOtherPreviousPlaces(answers, withPreviousPlace(answers, withWorkAnswers(answers, withTripAnswers(answers, change))));
+  return withOtherPreviousPlaces(answers, withPreviousJob(answers, withWorkAnswers(answers, withTripAnswers(answers, withFamilyAnswers(answers, change)))));
 }
 
 function withSocialAnswer(answers: Ds160Answers, change: Ds160Answers): Ds160Answers {
@@ -58,7 +61,7 @@ const DATES_IN_ORDER = [
 /** These answers hold a person, or a company or hotel: only the second have numbers, and each box has its own room. */
 function sharedNames(fields: Ds160Field[], answers: Ds160Answers): Array<{ id: string; message: string }> {
   return fields.flatMap(({ id }) => {
-    if (!["payerName", "usContactName", "stayName"].includes(id) || isDoesNotApply(answers[id])) return [];
+    if (!["payerName", "usContactName", "stayName"].includes(id) || !String(answers[id] ?? "").trim() || isDoesNotApply(answers[id])) return [];
     const name = String(answers[id] ?? "");
     const organization = id === "stayName" ? answers.stayType === "hotel" : boxFor(id, answers) !== id;
     if (organization) return boxText("employerName", name).length > 75 ? [{ id, message: "En el DS-160 caben 75 letras. Escríbelo más corto." }] : [];
@@ -66,12 +69,39 @@ function sharedNames(fields: Ds160Field[], answers: Ds160Answers): Array<{ id: s
   });
 }
 
+const DAYS_IN: Record<string, number> = { days: 1, weeks: 7, months: 28, years: 365 };
+
+/** Answers that are well written and still cannot be true together. */
+function contradictions(answers: Ds160Answers): Array<{ id: string; message: string }> {
+  const found: Array<{ id: string; message: string }> = [];
+  const text = (id: string) => String(answers[id] ?? "").trim();
+  if (text("nationality") && text("otherNationality") === text("nationality")) found.push({ id: "otherNationality", message: "Esa es la nacionalidad que ya pusiste. Elige la otra." });
+  if (text("nationality") && splitAnswer("permanentResidenceCountry", text("permanentResidenceCountry")).includes(text("nationality"))) {
+    found.push({ id: "permanentResidenceCountry", message: "De ese país ya eres ciudadano. Pon otro o desmarca esta casilla." });
+  }
+  for (const id of ["spouseBirthDate", "formerSpouseBirthDate"]) {
+    const age = ageInBogota(text(id));
+    if (age !== null && age >= 0 && age < 14) found.push({ id, message: "Revisa el año. Sería muy joven para ser tu pareja." });
+  }
+  if (answers.hasUsNumbers === "yes" && !text("usSsn") && !text("usTaxId")) found.push({ id: "usSsn", message: "Escribe al menos uno de los dos números." });
+  const arrived = Date.parse(text("lastArrivalDate"));
+  const stayed = Number(answers.lastStayDays) * (DAYS_IN[text("lastStayPeriod")] ?? 0);
+  if (arrived + stayed * 86_400_000 > Date.now() + 86_400_000) found.push({ id: "lastStayDays", message: "Con esa fecha de llegada, todavía estarías allá. Revisa los dos datos." });
+  const visits = [text("lastArrivalDate"), ...readEntries(repeatGroup("otherUsVisits")!, answers.otherUsVisits).map((entry) => String(entry.lastArrivalDate ?? ""))].filter(Boolean);
+  if (new Set(visits).size < visits.length) found.push({ id: "otherUsVisits", message: "Hay dos viajes con la misma fecha de llegada. Corrige uno o quítalo." });
+  if (answers.previousJobKind === "same" && startedRecently(answers)) found.push({ id: "previousJobKind", message: "Lo de ahora empezó hace menos de 5 años. Elige qué hacías antes." });
+  return found;
+}
+
 /** What keeps the traveler on this screen. */
 export function screenIssues(fields: Ds160Field[], answers: Ds160Answers): Array<{ id: string; message: string }> {
   const issues = stepIssues(fields, answers);
+  for (const issue of contradictions(answers)) {
+    if (fields.some((field) => field.id === issue.id) && !issues.some((item) => item.id === issue.id)) issues.push(issue);
+  }
   const impossible = datesAgainstBirth(answers)
     .filter((id) => fields.some((field) => field.id === id))
-    .map((id) => ({ id, message: /^(father|mother)/.test(id) ? "Esta fecha es después de que naciste." : "Esta fecha es de antes de que nacieras." }));
+    .map((id) => ({ id, message: /^(father|mother)/.test(id) ? "Esta fecha es después de que naciste." : id === "marriageDate" ? "Revisa esta fecha. Uno de los dos sería muy niño." : "Esta fecha es de antes de que nacieras." }));
   for (const issue of [...impossible, ...sharedNames(fields, answers)]) {
     if (!issues.some((item) => item.id === issue.id)) issues.push(issue);
   }

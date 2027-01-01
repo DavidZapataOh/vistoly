@@ -1,10 +1,11 @@
 import { PLACE_GROUPS } from "@/components/app/place-fields";
 import { clientChapters, clientFieldsForChapter } from "@/lib/expediente/client-schema";
 import { parentForScreen, parentUnknownAnswers, RELATIVES_OPTIONS } from "@/lib/expediente/family";
-import { checklistItems, checklistPatch, type DossierScreen } from "@/lib/expediente/screens";
+import { optionsFor } from "@/lib/expediente/options";
+import { checklistItems, checklistPatch, toggleFor, type DossierScreen } from "@/lib/expediente/screens";
 import { entryFields, repeatUi } from "@/lib/expediente/repeat-screens";
-import { contactSourceAllowed, US_HISTORY_OPTIONS } from "@/lib/expediente/trip";
-import { isStudent, previousKindOptions, supervisorUnknownAnswers } from "@/lib/expediente/work";
+import { US_HISTORY_OPTIONS } from "@/lib/expediente/trip";
+import { isStudent, supervisorUnknownAnswers } from "@/lib/expediente/work";
 import { changePatch, hiddenScreenFields, screenAnswers, screenIssues, wizardSteps, type WizardStep } from "@/lib/expediente/wizard";
 import countries from "@/lib/geo/countries.json";
 import divipola from "@/lib/geo/divipola-places.json";
@@ -15,6 +16,7 @@ import { US_B1B2_DS160_SCHEMA } from "@/lib/visa-engine/ds160/schema";
 import { entryAnswers, repeatGroup, writeEntries, type RepeatEntry } from "@/lib/visa-engine/ds160/repeat";
 import type { Ds160Answers, Ds160AnswerValue, Ds160Field } from "@/lib/visa-engine/ds160/types";
 import { DO_NOT_KNOW, DOES_NOT_APPLY } from "@/lib/visa-engine/ds160/validate";
+import { evaluateDs160Coherence } from "@/lib/visa-engine/coherence-ds160";
 import { getMissingRequiredFields, mergeAnswers, prefillFromMrz, prefillFromScanner } from "@/lib/visa-engine/mapping";
 import { readScreen, type SeenScreen } from "./sense";
 import type { ScanAnswers } from "@/lib/visa-engine/types";
@@ -125,7 +127,8 @@ class Traveler {
 
   private past(minDays: number, maxDays: number) {
     const lived = Math.floor((Date.now() - this.birth) / DAY);
-    return daysFromNow(-Math.min(this.r.int(minDays, maxDays), Math.max(lived - 1, 1)));
+    const oldest = Math.max(Math.min(maxDays, lived - 1), 1);
+    return daysFromNow(-this.r.int(Math.min(minDays, oldest), oldest));
   }
 
   private value(field: Ds160Field, safe: boolean, screenId = ""): Ds160AnswerValue {
@@ -137,15 +140,18 @@ class Traveler {
     };
     if (field.type === "checkbox") return true;
     if (field.type === "yesno") return r.chance(0.35) ? "yes" : "no";
-    if (id === "previousJobKind") return r.pick(previousKindOptions(field.options ?? [], screenId)).value;
     if (field.type === "select") {
-      const options = (field.options ?? []).filter((option) =>
-        id === "contactSource" ? contactSourceAllowed(option.value, this.answers) : id === "usContactRelationship" ? option.value !== "hotel" : true,
-      );
-      return r.pick(options).value;
+      return r.pick(optionsFor(field, screenId, this.answers)).value;
     }
     if (id === "monthlyIncome") return r.pick([0, 1_423_500, 3_500_000, 45_000_000]);
-    if (id === "stayLengthDays" || id === "lastStayDays") return r.pick([1, 7, 15, 30, 90, 180, 364]);
+    if (id === "lastStayDays") {
+      // As long as they want, if they were back by yesterday.
+      const since = Math.floor((Date.now() - (Date.parse(String(this.answers.lastArrivalDate)) || 0)) / DAY);
+      const longest = Math.floor(since / ({ days: 1, weeks: 7, months: 31, years: 366 }[String(this.answers.lastStayPeriod)] ?? 1));
+      if (longest < 1) this.change({ lastStayPeriod: "days" });
+      return safe ? 1 : Math.max(1, Math.min(longest, r.pick([1, 2, 7, 15, 30, 90])));
+    }
+    if (id === "stayLengthDays") return r.pick([1, 7, 15, 30, 90, 180, 364]);
     if (field.type === "date") {
       if (id === "birthDate") return iso(this.birth);
       if (id === "passportExpiryDate") return daysFromNow(r.int(200, 3600));
@@ -154,6 +160,10 @@ class Traveler {
       if (id === "tripEndDate") return iso((Date.parse(String(this.answers.arrivalDate)) || Date.now()) + r.int(1, 180) * DAY);
       if (id === "fatherBirthDate" || id === "motherBirthDate") return iso(this.birth - r.int(5800, 18_000) * DAY);
       if (id === "spouseBirthDate" || id === "formerSpouseBirthDate") return daysFromNow(-r.int(6600, 30_000));
+      if (id === "marriageDate") {
+        const first = Math.max(this.birth, Date.parse(String(this.answers.formerSpouseBirthDate)) || 0) + 4500 * DAY;
+        return iso(Math.min(first + r.int(0, 9000) * DAY, Date.now() - DAY));
+      }
       if (id === "marriageEndDate") return after("marriageDate");
       if (id === "previousJobEnd") return after("previousJobStart");
       if (id === "schoolEnd") return after("schoolStart");
@@ -161,23 +171,28 @@ class Traveler {
       return this.past(1, 9000);
     }
     if (field.type === "email") return r.pick(["ana.perez@correo.co", "JUAN_1@gmail.com", "maria+visa@empresa.com.co"]);
+    if (id === "otherPhones" && !safe && r.chance(0.4)) return `${r.pick(PHONES)}${r.pick([", ", " y ", " / ", "; "])}${r.pick(PHONES)}`;
     if (field.type === "tel" || id === "otherPhones") return safe ? "3001234567" : r.pick(PHONES);
-    if (id === "otherEmails") return "viejo.correo@hotmail.com";
-    if (/(Country|ationality)$/.test(id)) return r.chance(0.7) ? "COL" : r.pick(countries as string[][])[0]!;
-    if (id === "countriesVisited") return Array.from(new Set([1, 2, 3].map(() => r.pick(countries as string[][])[0]!))).filter((code) => code !== "COL").join(", ") || "PAN";
+    if (id === "otherEmails") return r.pick(["viejo.correo@hotmail.com", "viejo@hotmail.com, otro.mas@gmail.com", "uno@yahoo.es y dos@gmail.com"]);
+    if (/(Country|ationality)$/.test(id) && !["permanentResidenceCountry", "otherNationality"].includes(id)) return r.chance(0.7) ? "COL" : r.pick(countries as string[][])[0]!;
+    if (id === "countriesVisited") return Array.from(new Set([1, 2, 3].map(() => r.pick(countries as string[][])[0]!))).filter((code) => code !== (this.answers.homeCountry || "COL")).join(", ") || "PAN";
     if (id === "languages") return r.chance(0.6) ? "Español" : Array.from(new Set(["Español", r.pick(LANGUAGES)[0], "Wayuunaiki"])).join(", ");
+    if (id === "socialOther") return safe ? "LinkedIn anaperez" : r.pick(["LinkedIn ana-perez", "pinterest: anap, Threads @ana.p", "Snapchat ana99", "https://www.linkedin.com/in/ana-perez", "ana.p en YouTube; BeReal anap"]);
+    if (/^social(Instagram|TikTok|X)$/.test(id)) return r.pick(safe ? ["ana.perez"] : ["@ana.perez", "ana_perez-1", "https://www.tiktok.com/@ana.perez"]);
     if (id.startsWith("social")) return r.pick(["@ana.perez", "ana_perez-1", "https://www.facebook.com/ana.perez", "Ana Pérez"]);
     if (/State$/.test(id) && !/^(home|mailing|birth|payer|spouse|employer|previous|school)/.test(id)) return r.pick(US_STATES).code;
     if (id === "passportNumber") return r.pick(["AO123456", "BA987654", "ao 123456"].slice(0, safe ? 2 : 3));
-    if (id === "nationalId") return safe ? "1020304050" : r.pick(["1020304050", "1.020.304.050", "1 020 304 050"]);
+    if (id === "nationalId") return safe ? "1020304050" : r.pick(["1020304050", "1.020.304.050", "1 020 304 050", "CC 1020304050", "T.I. 1020304050"]);
     if (id === "visaNumber") return "L1234567";
     if (/Postal$/.test(id)) return "050021";
+    if (id === "permanentResidenceCountry") return Array.from(new Set([1, 2].map(() => r.pick(countries as string[][])[0]!))).filter((code) => code !== this.answers.nationality).join(", ") || "PAN";
+    if (id === "otherNationality") return r.pick((countries as string[][]).filter(([code]) => code !== this.answers.nationality))[0]!;
     if (id === "visaLostYear") return String(new Date().getUTCFullYear() - r.int(0, 8));
     if (/(otherPassportNumber|lostPassportNumber|usDriverLicenseNumber)/.test(id)) return "X1234567";
     if (id === "usSsn") return "123-45-6789";
     if (id === "usTaxId") return "912-34-5678";
     if (/Flight$/.test(id)) return "AV 9";
-    if (id === "visitPlaces") return r.pick(["Miami, Orlando", "Nueva York / Washington"]);
+    if (id === "visitPlaces") return r.pick(["Miami, Orlando", "Nueva York / Washington", "Miami y Orlando", "Chicago"]);
     if (/^(us|usContact)Street$/.test(id)) return r.pick(US_STREETS);
     if (/^(us|usContact|arrival|departure)City$/.test(id)) return r.pick(["Miami", "Nueva York", "Orlando", "Rancho Santa Margarita"]);
     if (id === "payerCompanyRelationship") return r.pick(["Es la empresa de mi papá", "Me invitan a una feria / congreso"]);
@@ -186,10 +201,12 @@ class Traveler {
       return field.type === "textarea" ? r.pick(TEXTS) : r.pick(TEXTS).replace(/\n/g, " ");
     }
     if (/Surnames$|^surnames$/.test(id) || id === "otherNames") return r.pick(SURNAMES);
+    if (id === "otherGivenNames") return r.pick(GIVEN);
     if (id === "clanName") return "Nasa de Tierradentro";
     const company = id === "payerName" && this.answers.payer === "company";
     const hotel = id === "stayName" && this.answers.stayType === "hotel";
-    if (company || hotel || /^(employerName|previousEmployer|schoolName|groupName|organizationNames)$/.test(id)) return r.pick(ORGANIZATIONS);
+    const host = id === "usContactName" && this.answers.contactSource === "company";
+    if (company || hotel || host || /^(employerName|previousEmployer|schoolName|groupName|organizationNames)$/.test(id)) return r.pick(ORGANIZATIONS);
     if (/(Name|GivenNames|givenNames|previousSupervisor)$/.test(id)) return r.pick(GIVEN);
     return r.pick(["Auxiliar contable", "Médica / cirujana", "Bachillerato"]);
   }
@@ -260,11 +277,12 @@ class Traveler {
     const group = PLACE_GROUPS.find((item) => item.countryId === field.id);
     if (group) return this.place(group.id, fields, safe);
     if (PLACE_GROUPS.some((item) => [item.cityId, item.stateId, item.streetId].includes(field.id))) return;
-    const toggle = screen.toggles?.[field.id];
+    const toggle = toggleFor(screen, field.id, this.answers);
     if (toggle) {
       if (r.chance(0.3) || (toggle.explicit && safe)) this.change({ [field.id]: toggle.checked });
       return;
     }
+    if (safe && field.id === "lastStayDays") this.change({ lastStayPeriod: "days" });
     const mayLeaveOut = field.id === "monthlyIncome" ? isStudent(this.answers) : field.doesNotApply;
     if (!safe && field.doesNotKnow && !parentForScreen(screen.id) && screen.id !== "previous-workplace" && r.chance(0.25)) return this.change({ [field.id]: DO_NOT_KNOW });
     if (!safe && mayLeaveOut && !field.blankDoesNotApply && r.chance(0.25)) return this.change({ [field.id]: DOES_NOT_APPLY });
@@ -387,6 +405,11 @@ export function simulateTraveler(seed: number, wild = false): Simulation {
     const [chapter, screen] = r.pick(traveler.all());
     traveler.visit(chapter, screen, false);
   }
+
+  // The review stops answers that contradict each other, and people go and correct one.
+  const stopped = evaluateDs160Coherence({ ds160: mergeAnswers(prefill, traveler.saved) }).map((flag) => flag.ruleId);
+  if (stopped.includes("payer_employer_without_job")) traveler.change({ payer: "self" });
+  if (stopped.includes("partner_in_us_missing")) traveler.change(RELATIVES_OPTIONS.find((option) => option.value === "close")!.answers);
 
   // The review lists what is missing and links to each question.
   for (let round = 0; round < 40; round += 1) {

@@ -128,7 +128,7 @@ export function ExpedienteHub() {
       chapters.find((chapter) => {
         const count = progress.chapters[chapter.id];
         return !count || count.done < count.total;
-      }) ?? chapters[0]
+      }) ?? null
     );
   }, [chapters, progress]);
 
@@ -213,7 +213,9 @@ export function ExpedienteHub() {
                     {done} de {total} secciones
                   </h2>
                   {canEdit ? (
-                    <p className="ex-progress-text">Sigue con {nextStepLabel(nextChapter.id, nextChapter.labelEs)}.</p>
+                    <p className="ex-progress-text">
+                      {nextChapter ? `Sigue con ${nextStepLabel(nextChapter.id, nextChapter.labelEs)}.` : "Ya respondiste todo. Falta revisarlo."}
+                    </p>
                   ) : (
                     <p className="ex-progress-text">
                       De esta persona solo ves el avance. Sus respuestas permanecen privadas.
@@ -224,13 +226,13 @@ export function ExpedienteHub() {
               {canEdit ? (
                 <div className="ex-progress-actions">
                   <Link
-                    href={withViajero(`/expediente/${nextChapter.id}`, viajeroId)}
+                    href={withViajero(nextChapter ? `/expediente/${nextChapter.id}` : "/expediente/revision", viajeroId)}
                     className="ex-btn-primary ex-btn-continue"
-                    aria-label={`Continuar con ${nextChapter.labelEs}`}
+                    aria-label={nextChapter ? `Continuar con ${nextChapter.labelEs}` : undefined}
                   >
-                    Continuar
+                    {nextChapter ? "Continuar" : "Revisar mi expediente"}
                   </Link>
-                  {flags.length > 0 ? (
+                  {nextChapter && flags.length > 0 ? (
                     <Link href={withViajero("/expediente/revision", viajeroId)} className="ex-review-quiet">
                       {flags.length} punto{flags.length === 1 ? "" : "s"} por revisar
                     </Link>
@@ -242,8 +244,8 @@ export function ExpedienteHub() {
             <div className="ex-panel ex-chapters">
               {chapters.map((chapter) => {
                 const count = progress.chapters[chapter.id] ?? { done: 0, total: 0 };
-                const complete = count.total > 0 && count.done === count.total;
-                const current = chapter.id === nextChapter.id;
+                const complete = Boolean(progress.chapters[chapter.id]) && count.done === count.total;
+                const current = chapter.id === nextChapter?.id;
                 const status = complete ? "done" : current ? "current" : "pending";
                 const labels = { done: "Completo", current: "En curso", pending: "Pendiente", review: "Revisar" };
                 const body = (

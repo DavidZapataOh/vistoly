@@ -349,12 +349,25 @@ async function requireWritableTraveler(
   return { ok: true as const, workspace, member, traveler, application, members };
 }
 
+/** Two saves at once read the same dossier, so the second one starts over instead of erasing the first. */
+const SAVE_ATTEMPTS = 4;
+
 export async function saveTravelerAnswers(
   admin: AdminClient,
   userId: string,
   travelerId: string,
   incoming: Ds160Answers,
-) {
+  attempt = 1,
+): Promise<
+  | { ok: false; status: number; error: string }
+  | {
+      ok: true;
+      progress: ReturnType<typeof computeChapterProgress>;
+      flags: Awaited<ReturnType<typeof loadOpenFlags>>;
+      missing: ReturnType<typeof getMissingRequiredFields>;
+      status: ApplicationRecord["status"];
+    }
+> {
   const access = await requireWritableTraveler(admin, userId, travelerId);
   if (!access.ok) return access;
 
@@ -367,15 +380,23 @@ export async function saveTravelerAnswers(
   const progress = computeChapterProgress(US_B1B2_DS160_SCHEMA, merged);
   const cipher = encryptJson(merged, dek, traveler.dek_version);
 
-  const { error } = await admin
+  const readAt = access.application.last_activity_at;
+  // Always later than the one read, or two saves in the same millisecond would look alike.
+  const savedAt = new Date(Math.max(Date.now(), (Date.parse(readAt ?? "") || 0) + 1)).toISOString();
+  const update = admin
     .from("applications")
     .update({
       ds160_enc: cipher,
       ds160_progress: progress as unknown as Json,
-      last_activity_at: new Date().toISOString(),
+      last_activity_at: savedAt,
     })
     .eq("id", access.application.id);
+  const { data: written, error } = await (readAt ? update.eq("last_activity_at", readAt) : update.is("last_activity_at", null)).select("id");
   if (error) return { ok: false as const, status: 500, error: "No se pudo guardar" };
+  if (!written?.length) {
+    if (attempt >= SAVE_ATTEMPTS) return { ok: false as const, status: 409, error: "No se pudo guardar" };
+    return saveTravelerAnswers(admin, userId, travelerId, incoming, attempt + 1);
+  }
 
   const scanner = decryptScannerAnswers(access.application.answers_enc, dek);
   const sensitive = await hasCurrentSensitiveConsent(admin, userId);

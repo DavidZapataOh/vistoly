@@ -169,6 +169,26 @@ describe("expediente and grupo APIs", () => {
     expect(readyBody.status).toBe("ds160_listo");
   });
 
+  it("keeps every answer when several saves arrive at once", async () => {
+    authed();
+    const { GET } = await import("@/app/api/expediente/route");
+    const { PUT } = await import("@/app/api/expediente/[travelerId]/answers/route");
+    const { activeTravelerId } = (await (await GET(new Request("http://localhost/api/expediente"))).json()) as { activeTravelerId: string };
+    const patches = [{ surnames: "RUIZ" }, { givenNames: "ANA" }, { homeStreet: "Calle 1" }];
+    const statuses = await Promise.all(
+      patches.map(async (answers) =>
+        (
+          await PUT(new Request("http://localhost/answers", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ answers }) }), {
+            params: Promise.resolve({ travelerId: activeTravelerId }),
+          })
+        ).status,
+      ),
+    );
+    expect(statuses).toEqual([200, 200, 200]);
+    const hub = (await (await GET(new Request("http://localhost/api/expediente"))).json()) as { active: { answers: Record<string, string> } };
+    expect(hub.active.answers).toMatchObject(Object.assign({}, ...patches));
+  });
+
   it("prices a three-person group at COP 497.000 plus USD 185 × 3", async () => {
     authed();
     const { GET } = await import("@/app/api/expediente/route");

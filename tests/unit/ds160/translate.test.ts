@@ -53,6 +53,9 @@ describe("free texts in English", () => {
   });
 
   it("write well-known places in English", () => {
-    expect(row({ specificPlans: "yes", visitPlaces: "Nueva York, Filadelfia" }, "visitPlaces")?.valueEn).toBe("NEW YORK, PHILADELPHIA");
+    const places = { specificPlans: "yes", visitPlaces: "Nueva York, Filadelfia" };
+    expect([row(places, "visitPlaces")?.valueEn, row(places, "visitPlaces~2")?.valueEn]).toEqual(["NEW YORK", "PHILADELPHIA"]);
+    expect(row({ homeCountry: "COL", homeCity: "Filadelfia" }, "homeCity")?.valueEn).toBe("FILADELFIA");
+    expect(row({ homeCountry: "USA", homeCity: "Filadelfia" }, "homeCity")?.valueEn).toBe("PHILADELPHIA");
   });
 });

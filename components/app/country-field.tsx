@@ -14,7 +14,6 @@ export const COUNTRY_FIELD_IDS = new Set([
   "spouseNationality",
   "formerSpouseNationality",
   "marriageEndCountry",
-  "permanentResidenceCountry",
   "lostPassportCountry",
   "militaryCountry",
 ]);
@@ -64,6 +63,7 @@ export function CountryField({
           id={id}
           label="Buscar país"
           value={query}
+          unfinished={query.trim() !== ""}
           placeholder="Escribe un país"
           options={matches.map((country) => ({ id: country.code, label: country.name }))}
           invalid={Boolean(error)}

@@ -1,3 +1,4 @@
+import { formAnswers } from "@/lib/ds160/form-answers";
 import { boxRule, boxText } from "@/lib/ds160/limits";
 import { appliesToEntry, entryAnswers, entryFieldId, plainFieldId, readEntries, repeatGroup } from "@/lib/visa-engine/ds160/repeat";
 import { reviewModel } from "@/lib/visa-engine/ai-review/review";
@@ -41,13 +42,18 @@ export function spanishText(field: Ds160Field, answers: Ds160Answers): string {
   return value.trim();
 }
 
+/** The form itself says what to call it: "Academic", and not the name of a degree. */
+const HIGH_SCHOOL = /^bachiller(ato)?(\s+acad[eé]mico)?$/i;
+
 /** The saved English version, or null when there is none or the Spanish text changed since. */
 export function englishText(field: Ds160Field, answers: Ds160Answers, key = field.id): string | null {
+  if (field.id === "schoolCourse" && HIGH_SCHOOL.test(spanishText(field, answers))) return "ACADEMIC";
   const saved = readTranslations(answers)[key];
   return saved && saved.es === spanishText(field, answers) && typeof saved.en === "string" ? saved.en : null;
 }
 
-export function pendingTexts(schema: Ds160Schema, answers: Ds160Answers): Record<string, string> {
+export function pendingTexts(schema: Ds160Schema, saved: Ds160Answers): Record<string, string> {
+  const answers = formAnswers(saved);
   return Object.fromEntries(
     schema.fields
       .filter((field) => isFieldVisible(field, answers))

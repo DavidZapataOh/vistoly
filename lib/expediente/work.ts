@@ -1,9 +1,12 @@
+import { ageInBogota, bogotaIsoDate } from "@/lib/expediente/adult-age";
 import { readEntries, repeatGroup, writeEntries } from "@/lib/visa-engine/ds160/repeat";
 import type { Ds160Answers } from "@/lib/visa-engine/ds160/types";
 import { DO_NOT_KNOW } from "@/lib/visa-engine/ds160/validate";
 
 const WORKING = new Set(["employed", "freelance", "business"]);
 const WORKPLACE_FIELD_IDS = ["employerCountry", "employerStreet", "employerCity", "employerState", "employerPhone"];
+/** What describes a job or a school of today. None of it is true for the next one. */
+const CURRENT_JOB_FIELD_IDS = ["occupationArea", "jobTitle", "employerName", "jobStartDate", "jobDuties", "monthlyIncome", "workFromHome", ...WORKPLACE_FIELD_IDS];
 const WORKPLACE_FROM_HOME: Record<string, string> = {
   employerCountry: "homeCountry",
   employerStreet: "homeStreet",
@@ -16,6 +19,23 @@ const text = (value: unknown) => (typeof value === "string" ? value.trim() : "")
 
 export function isWorking(answers: Ds160Answers): boolean {
   return WORKING.has(text(answers.workStatus));
+}
+
+/** Employees work at an address of the company even from home, so only who works for themselves can use their own. */
+export function worksForSelf(answers: Ds160Answers): boolean {
+  return answers.workStatus === "freelance" || answers.workStatus === "business";
+}
+
+const TEEN_AGE = 14;
+
+/** What the traveler does today began less than five years ago, so there was something before. */
+export function startedRecently(answers: Ds160Answers): boolean {
+  const start = text(answers.jobStartDate);
+  if (!/^\d{4}-/.test(start) || (!isWorking(answers) && !isStudent(answers))) return false;
+  const age = ageInBogota(text(answers.birthDate));
+  if (age !== null && age < TEEN_AGE) return false;
+  const today = bogotaIsoDate();
+  return start > `${Number(today.slice(0, 4)) - 5}${today.slice(4)}`;
 }
 
 function isWorkKind(kind: unknown): boolean {
@@ -33,33 +53,38 @@ export function isStudent(answers: Ds160Answers): boolean {
 
 /** Working from home copies the home address, so it is offered only once there is one. */
 export function canWorkFromHome(answers: Ds160Answers): boolean {
-  return ["homeStreet", "homeCity", "primaryPhone"].every((id) => text(answers[id]) !== "");
+  return ["homeStreet", "homeCity", "homeState", "primaryPhone"].every((id) => text(answers[id]) !== "");
 }
 
 /** Answers that follow from another one about work. */
 export function withWorkAnswers(answers: Ds160Answers, change: Ds160Answers): Ds160Answers {
   const patch: Ds160Answers = { ...change };
   const clear = (ids: string[]) => {
-    for (const id of ids) patch[id] = "";
+    for (const id of ids) if (!(id in change)) patch[id] = "";
   };
 
   if ("workStatus" in change) {
     const status = { workStatus: change.workStatus ?? "" };
     // The diagnosis and the interview practice use four broad groups.
     patch.occupation = isWorking(status) ? status.workStatus : "student_other";
-    // A school is not an employer, so its details do not carry over.
-    if (text(answers.workStatus) && isStudent(answers) !== isStudent(status)) {
-      clear(["employerName", "jobStartDate", "jobDuties", "workFromHome", ...WORKPLACE_FIELD_IDS]);
-      patch.monthlyIncome = "";
-    }
+    if (text(answers.workStatus) && answers.workStatus !== status.workStatus) clear(CURRENT_JOB_FIELD_IDS);
   }
 
   // The DS-160 only asks whether there was an earlier job. Studies go in their own section.
-  if ("previousJobKind" in change) patch.previouslyEmployed = change.previousJobKind ? (isWorkKind(change.previousJobKind) ? "yes" : "no") : "";
+  if ("previousJobKind" in change) {
+    // A job written when there was no such question still is a job.
+    const isOldJob = text(change.previousEmployer) !== "";
+    patch.previouslyEmployed = change.previousJobKind ? (isWorkKind(change.previousJobKind) ? "yes" : "no") : isOldJob ? "yes" : "";
+  }
 
   const merged = { ...answers, ...patch };
-  if (merged.workFromHome === "yes" && isWorking(merged)) {
-    const touched = ["workFromHome", ...Object.values(WORKPLACE_FROM_HOME)].some((id) => id in change);
+  // "Nothing else" stops being true when today's job turns out to be recent.
+  if ("jobStartDate" in change && answers.previousJobKind === "same" && startedRecently(merged)) {
+    patch.previousJobKind = "";
+    patch.previouslyEmployed = "";
+  }
+  if (merged.workFromHome === "yes" && worksForSelf(merged)) {
+    const touched = ["workFromHome", "workStatus", ...Object.values(WORKPLACE_FROM_HOME)].some((id) => id in change);
     if (touched) for (const [id, homeId] of Object.entries(WORKPLACE_FROM_HOME)) patch[id] = merged[homeId] ?? "";
   } else if ("workFromHome" in change && answers.workFromHome === "yes") {
     clear(WORKPLACE_FIELD_IDS);
@@ -79,15 +104,19 @@ const PREVIOUS_PLACE_FROM_HOME: Record<string, string> = {
 const fromHome = (home: Ds160Answers) =>
   Object.fromEntries(Object.entries(PREVIOUS_PLACE_FROM_HOME).map(([id, homeId]) => [id, home[homeId] ?? ""]));
 
-/** An earlier job done from today's home has its address, also after the traveler corrects it. */
-export function withPreviousPlace(answers: Ds160Answers, change: Ds160Answers): Ds160Answers {
+const PREVIOUS_JOB_FIELD_IDS = repeatGroup("otherPreviousJobs")!.fields.filter((id) => id !== "previousJobKind");
+
+/** What follows from an answer about an earlier job. Another kind of job starts blank, and one done from today's home has its address. */
+export function withPreviousJob(answers: Ds160Answers, asked: Ds160Answers): Ds160Answers {
+  const isOther = text(answers.previousJobKind) !== "" && text(asked.previousJobKind) !== "" && asked.previousJobKind !== answers.previousJobKind;
+  const change = isOther ? { ...Object.fromEntries(PREVIOUS_JOB_FIELD_IDS.map((id) => [id, ""])), ...asked } : asked;
   const merged = { ...answers, ...change };
-  if (merged.previousWorkFromHome === "yes") {
+  if (merged.previousWorkFromHome === "yes" && hadNoBoss(merged)) {
     const touched = ["previousWorkFromHome", ...Object.values(PREVIOUS_PLACE_FROM_HOME)].some((id) => id in change);
     return touched ? { ...change, ...fromHome(merged) } : change;
   }
   if (!("previousWorkFromHome" in change) || answers.previousWorkFromHome !== "yes") return change;
-  return { ...change, ...Object.fromEntries(Object.keys(PREVIOUS_PLACE_FROM_HOME).map((id) => [id, ""])) };
+  return { ...Object.fromEntries(Object.keys(PREVIOUS_PLACE_FROM_HOME).map((id) => [id, ""])), ...change };
 }
 
 /** The same for every other job in the list. */
@@ -95,9 +124,10 @@ export function withOtherPreviousPlaces(answers: Ds160Answers, change: Ds160Answ
   const list = answers.otherPreviousJobs;
   if (!list || "otherPreviousJobs" in change || !Object.values(PREVIOUS_PLACE_FROM_HOME).some((id) => id in change)) return change;
   const entries = readEntries(repeatGroup("otherPreviousJobs")!, list);
-  if (!entries.some((entry) => entry.previousWorkFromHome === "yes")) return change;
+  const fromHere = (entry: Ds160Answers) => entry.previousWorkFromHome === "yes" && hadNoBoss(entry);
+  if (!entries.some(fromHere)) return change;
   const home = fromHome({ ...answers, ...change });
-  return { ...change, otherPreviousJobs: writeEntries(entries.map((entry) => (entry.previousWorkFromHome === "yes" ? { ...entry, ...home } : entry))) };
+  return { ...change, otherPreviousJobs: writeEntries(entries.map((entry) => (fromHere(entry) ? { ...entry, ...home } : entry))) };
 }
 
 /** Someone who worked for themselves had no boss. */
@@ -121,15 +151,16 @@ export function hiddenWorkFields(screenId: string, answers: Ds160Answers): Set<s
     return new Set(["previousEmployer", "previousJobTitle", "previousJobDuties", "previousJobStart", "previousJobEnd"]);
   }
   if (screenId === "previous-workplace") {
+    const fromHere = canWorkFromHome(answers) && hadNoBoss(answers);
     return new Set([
-      ...(canWorkFromHome(answers) ? [] : ["previousWorkFromHome"]),
-      ...(answers.previousWorkFromHome === "yes" ? Object.keys(PREVIOUS_PLACE_FROM_HOME) : []),
+      ...(fromHere ? [] : ["previousWorkFromHome"]),
+      ...(fromHere && answers.previousWorkFromHome === "yes" ? Object.keys(PREVIOUS_PLACE_FROM_HOME) : []),
       ...(isSupervisorUnknown(answers) || answers.previousJobKind !== "employed" ? SUPERVISOR_FIELD_IDS : []),
     ]);
   }
   if (screenId !== "workplace") return new Set();
-  if (!canWorkFromHome(answers)) return new Set(["workFromHome"]);
-  return new Set(answers.workFromHome === "yes" && isWorking(answers) ? WORKPLACE_FIELD_IDS : []);
+  if (!canWorkFromHome(answers) || !worksForSelf(answers)) return new Set(["workFromHome"]);
+  return new Set(answers.workFromHome === "yes" ? WORKPLACE_FIELD_IDS : []);
 }
 
 export function workTitle(screenId: string, answers: Ds160Answers): string | null {
@@ -155,17 +186,23 @@ export function workTitle(screenId: string, answers: Ds160Answers): string | nul
 }
 
 export function workNote(screenId: string, answers: Ds160Answers): string | null {
-  if (screenId === "previous-workplace" && answers.previousWorkFromHome === "yes") return "Usamos la dirección y el celular que ya nos diste.";
+  if (screenId === "previous-workplace" && answers.previousWorkFromHome === "yes" && hadNoBoss(answers)) return "Usamos la dirección y el celular que ya nos diste.";
   if (screenId === "previous-workplace" && hadNoBoss(answers)) return "Pon los datos que tenías en ese tiempo. Si usabas tu celular, pon ese.";
+  if (screenId === "previous-workplace" && answers.previousJobKind === "employed") return "Si no sabes la dirección o el teléfono, búscalos en Google Maps. Si la empresa ya cerró, pon los últimos que tuvo.";
   if (screenId === "school-list" && isStudent(answers)) return "Agrega los otros lugares donde estudiaste desde el bachillerato. Donde estudias ahora no va aquí.";
   return null;
+}
+
+/** The DS-160 asks for the income in the money of the country where the person works. */
+function currency(answers: Ds160Answers): string {
+  return text(answers.homeCountry) && answers.homeCountry !== "COL" ? "en la moneda de donde vives" : "en pesos";
 }
 
 function currentLabels(answers: Ds160Answers): Record<string, string> {
   if (isStudent(answers)) {
     return {
       jobDuties: "Tu carrera o curso",
-      monthlyIncome: "¿Cuánto ganas al mes, en pesos?",
+      monthlyIncome: `¿Cuánto ganas al mes, ${currency(answers)}?`,
       employerName: "Colegio, universidad o instituto",
       attendedSchool: "No he estudiado en otro lugar",
     };
@@ -177,7 +214,7 @@ function currentLabels(answers: Ds160Answers): Record<string, string> {
       jobTitle: "¿De qué es tu negocio?",
       jobDuties: "¿Qué haces en tu negocio?",
       jobStartDate: "¿Desde cuándo lo tienes?",
-      monthlyIncome: "¿Cuánto te queda al mes, en pesos?",
+      monthlyIncome: `¿Cuánto te queda al mes, ${currency(answers)}?`,
     };
   }
   return {};
@@ -198,6 +235,7 @@ function previousLabels(answers: Ds160Answers): Record<string, string> {
 
 export function workLabels(answers: Ds160Answers): Record<string, string> {
   return {
+    monthlyIncome: `¿Cuánto ganas al mes, ${currency(answers)}?`,
     ...currentLabels(answers),
     ...previousLabels(answers),
     ...((text(answers.homeCountry) && answers.homeCountry !== "COL") || answers.beenToUs === "yes"
@@ -232,7 +270,11 @@ export function reversedDates(answers: Ds160Answers): string[] {
   }).map(([, end]) => end);
 }
 
-const AFTER_BIRTH = ["passportIssueDate", "lastArrivalDate", "visaIssueDate", "marriageDate", "jobStartDate", "previousJobStart", "schoolStart", "militaryStart"];
+const AFTER_BIRTH = ["passportIssueDate", "lastArrivalDate", "visaIssueDate", "jobStartDate", "previousJobStart", "schoolStart", "militaryStart"];
+
+const MARRIED_FIELDS = ["birthDate", "formerSpouseBirthDate"];
+const YOUNGEST_MARRIAGE = 12;
+const yearsAfter = (date: string, years: number) => `${Number(date.slice(0, 4)) + years}${date.slice(4)}`;
 
 /** Dates from before the person was born, and parents born after their child. */
 export function datesAgainstBirth(answers: Ds160Answers): string[] {
@@ -241,6 +283,7 @@ export function datesAgainstBirth(answers: Ds160Answers): string[] {
   if (!birth) return [];
   return [
     ...AFTER_BIRTH.filter((id) => date(id) && date(id) < birth),
+    ...MARRIED_FIELDS.filter((id) => date(id) && date("marriageDate") && date("marriageDate") < yearsAfter(date(id), YOUNGEST_MARRIAGE)).slice(0, 1).map(() => "marriageDate"),
     ...["fatherBirthDate", "motherBirthDate"].filter((id) => date(id) >= birth),
   ];
 }

@@ -1,7 +1,11 @@
+import { formAnswers } from "@/lib/ds160/form-answers";
+import { isListAnswer, splitAnswer } from "@/lib/ds160/lists";
+import { readSocialAccounts } from "@/lib/ds160/social";
+import { isParentUnknown } from "@/lib/expediente/family";
 import { SOCIAL_FIELD_IDS } from "@/lib/expediente/screens";
 import { hadNoBoss, isWorking } from "@/lib/expediente/work";
 import { usStateName } from "@/lib/geo/us-states";
-import { formatCeacPhone, formatCeacStreet, formatCeacText, formatCeacPlace, formatCeacValue } from "@/lib/ds160/format";
+import { formatCeacPhone, formatCeacStreet, formatCeacText, formatCeacPlace, formatCeacValue, transliterateToAscii } from "@/lib/ds160/format";
 import { boxFor, boxRule, boxText, withoutDots } from "@/lib/ds160/limits";
 import { englishText, spanishText } from "@/lib/ds160/translate";
 import countryNamesEn from "@/lib/geo/country-names-en.json";
@@ -76,6 +80,7 @@ const PERSONAL_2_FIELD_IDS = new Set([
   "otherNationality",
   "otherPassport",
   "otherPassportNumber",
+  "otherNationalities",
   "nationalId",
   "permanentResidentElsewhere",
   "permanentResidenceCountry",
@@ -118,6 +123,7 @@ const PREVIOUS_WORK_FIELD_IDS = new Set([
   "militarySpecialty",
   "militaryStart",
   "militaryEnd",
+  "otherMilitary",
   "organizationMember",
   "organizationNames",
   "clanMember",
@@ -183,7 +189,9 @@ export const CEAC_OPTION_EN: Record<string, Record<string, string>> = {
     company: "OTHER COMPANY/ORGANIZATION",
     other: "OTHER PERSON",
   },
+  lastStayPeriod: { days: "DAY(S)", weeks: "WEEK(S)", months: "MONTH(S)", years: "YEAR(S)", hours: "LESS THAN 24 HOURS" },
   payerRelationship: {
+    partner: "OTHER",
     spouse: "SPOUSE",
     child: "CHILD",
     parent: "PARENT",
@@ -192,6 +200,8 @@ export const CEAC_OPTION_EN: Record<string, Record<string, string>> = {
     other: "OTHER",
   },
   companionRelationship: {
+    partner: "OTHER",
+    coworker: "BUSINESS ASSOCIATE",
     spouse: "SPOUSE",
     child: "CHILD",
     parent: "PARENT",
@@ -200,6 +210,9 @@ export const CEAC_OPTION_EN: Record<string, Record<string, string>> = {
     other: "OTHER",
   },
   usContactRelationship: {
+    spouse: "SPOUSE",
+    business: "BUSINESS ASSOCIATE",
+    company: "BUSINESS ASSOCIATE",
     relative: "RELATIVE",
     friend: "FRIEND",
     employer: "EMPLOYER",
@@ -253,7 +266,9 @@ export const CEAC_OPTION_EN: Record<string, Record<string, string>> = {
 
 export const PREPARER_ASSISTED_QUESTION = "Did anyone assist you in filling out this application?";
 export const PREPARER_ORGANIZATION = "VISTOLY";
-export const PREPARER_RELATIONSHIP = "TRAVEL / VISA ASSISTANCE PLATFORM";
+/** The form refuses slashes here too. */
+export const PREPARER_RELATIONSHIP = "TRAVEL AND VISA ASSISTANCE PLATFORM";
+const PREPARER_PLACE = { city: "MEDELLIN", state: "ANTIOQUIA", country: "COLOMBIA" };
 export const PREPARER_HONESTY_ES =
   "CEAC pregunta si alguien te ayudó a llenar el formulario. La respuesta honesta es SÍ: Vistoly preparó los valores. Marcar NO sería una declaración falsa.";
 
@@ -274,8 +289,15 @@ function optionEnglish(field: Ds160Field, raw: string): string | null {
 const COUNTRY_NAMES_EN: Record<string, string> = countryNamesEn;
 /** Country answers are stored as codes; CEAC lists countries by their English name. */
 const COUNTRY_VALUE_FIELD = /(Country|ationality|countriesVisited)$/;
+/** As it reads in the list of the form, with its commas and parentheses. */
+const countryEnglish = (code: string) => transliterateToAscii(COUNTRY_NAMES_EN[code] ?? code).toUpperCase();
 /** Places Colombians write in Spanish. */
-const PLACE_VALUE_FIELD = /^(us|usContact|arrival|departure|payer|spouseAddress)(City|State)$|^visitPlaces$/;
+const PLACE_VALUE_FIELD = /^(us|usContact|arrival|departure)(City|State)$|^visitPlaces$/;
+
+/** Filadelfia is also a town in Caldas, so only the places that are in the United States change. */
+function isUsPlace(fieldId: string, answers: Ds160Answers): boolean {
+  return PLACE_VALUE_FIELD.test(fieldId) || (PLACE_FIELD.test(fieldId) && answers[fieldId.replace(PLACE_FIELD, "Country")] === "USA");
+}
 const PLACE_NAMES_EN: Array<[RegExp, string]> = [
   [/\bNUEVA YORK\b/g, "NEW YORK"],
   [/\bNUEVA JERSEY\b/g, "NEW JERSEY"],
@@ -291,7 +313,9 @@ const PLACE_NAMES_EN: Array<[RegExp, string]> = [
 const STREET_FIELD = /Street$|^(payer|spouse)Address$/;
 const PLACE_FIELD = /(City|State)$/;
 /** Numbers people write with spaces or dots that the DS-160 takes without them. */
-const PLAIN_NUMBER_FIELDS = new Set(["passportNumber", "nationalId", "otherPassportNumber", "lostPassportNumber"]);
+const PLAIN_NUMBER_FIELDS = new Set(["passportNumber", "nationalId", "otherPassportNumber", "lostPassportNumber", "visaNumber", "usDriverLicenseNumber", "usSsn", "usTaxId"]);
+/** People write the kind of document before its number. */
+const DOCUMENT_KIND = /^(C\.?\s?C|T\.?\s?I|C\.?\s?E|R\.?\s?C|NUIP)\b\.?\s*/i;
 const US_STATE_VALUE_FIELDS = new Set(["usState", "usContactState", "usDriverLicenseState"]);
 
 export function ceacValueForField(field: Ds160Field, answers: Ds160Answers): string {
@@ -301,8 +325,7 @@ export function ceacValueForField(field: Ds160Field, answers: Ds160Answers): str
   if (raw === null || raw === undefined) return "";
   if (field.verbatim && !isDoesNotApplyValue(raw)) return String(raw).trim();
   if (typeof raw === "string" && COUNTRY_VALUE_FIELD.test(field.id)) {
-    const names = raw.split(",").map((code) => COUNTRY_NAMES_EN[code.trim()] ?? code.trim());
-    return formatCeacText(names.join(", "));
+    return raw.split(",").map((code) => countryEnglish(code.trim())).join(", ");
   }
   if (field.id === "languages" && typeof raw === "string") {
     const names = raw.split(",").map((name) => LANGUAGES.find(([es]) => es === name.trim())?.[1] ?? name.trim());
@@ -311,17 +334,16 @@ export function ceacValueForField(field: Ds160Field, answers: Ds160Answers): str
   if (US_STATE_VALUE_FIELDS.has(field.id) && typeof raw === "string" && !isDoesNotApplyValue(raw) && !isDoNotKnowValue(raw)) {
     return formatCeacText(usStateName(raw));
   }
-  if (PLACE_VALUE_FIELD.test(field.id) && typeof raw === "string" && !isDoesNotApplyValue(raw)) {
+  if (isUsPlace(field.id, answers) && !US_STATE_VALUE_FIELDS.has(field.id) && typeof raw === "string" && !isDoesNotApplyValue(raw) && !isDoNotKnowValue(raw)) {
     const text = PLACE_NAMES_EN.reduce((current, [spanish, english]) => current.replace(spanish, english), formatCeacText(raw));
     return field.id === "visitPlaces" ? text : formatCeacPlace(withoutDots(text)).text;
   }
-  if (PLACE_FIELD.test(field.id) && typeof raw === "string" && !isDoesNotApplyValue(raw)) return formatCeacPlace(withoutDots(formatCeacText(raw))).text;
+  if (PLACE_FIELD.test(field.id) && typeof raw === "string" && !isDoesNotApplyValue(raw) && !isDoNotKnowValue(raw)) return formatCeacPlace(withoutDots(formatCeacText(raw))).text;
   if (STREET_FIELD.test(field.id) && typeof raw === "string") return formatCeacStreet(raw).lines[0] ?? "";
   if (field.id === "otherPhones" && typeof raw === "string") return raw.split(",").map(formatCeacPhone).filter(Boolean).join(", ");
   if (PLAIN_NUMBER_FIELDS.has(field.id) && typeof raw === "string" && !isDoesNotApplyValue(raw) && !isDoNotKnowValue(raw)) {
-    return formatCeacText(raw).replace(/[^A-Z0-9]/g, "");
+    return formatCeacText(field.id === "nationalId" ? raw.trim().replace(DOCUMENT_KIND, "") : raw).replace(/[^A-Z0-9]/g, "");
   }
-  if (field.id === "marriageEndHow" && answers.maritalStatus === "separated") return "LEGAL SEPARATION";
   // CEAC takes the place of a partner's address from a list that also has this choice.
   if (field.id === "spouseSameAddress" && raw === "no" && answers.spouseAddressUnknown === "yes") return "DO NOT KNOW";
   if (field.type === "email" && typeof raw === "string" && !isDoesNotApplyValue(raw)) {
@@ -377,6 +399,10 @@ function rowForField(field: Ds160Field, pageId: CeacPageId, answers: Ds160Answer
   };
 }
 
+function isOrganizationContact(answers: Ds160Answers): boolean {
+  return answers.usContactRelationship === "hotel" || answers.usContactRelationship === "company";
+}
+
 export function preparerFieldRows(): CeacFieldRow[] {
   return [
     {
@@ -403,6 +429,11 @@ export function preparerFieldRows(): CeacFieldRow[] {
       valueEn: PREPARER_RELATIONSHIP,
       copiedHintEs: COPIED_HINT_ES,
     },
+    ...([
+      ["preparerCity", "City", PREPARER_PLACE.city],
+      ["preparerState", "State/Province", PREPARER_PLACE.state],
+      ["preparerCountry", "Country/Region", PREPARER_PLACE.country],
+    ] as const).map(([id, ceacLabelEn, valueEn]) => ({ id, ceacPageId: "sign-submit" as const, ceacLabelEn, helperEs: "", valueEn, copiedHintEs: COPIED_HINT_ES })),
   ];
 }
 
@@ -426,8 +457,6 @@ function extraRows(fieldId: string, answers: Ds160Answers): { before?: ExtraRow[
       return { after: [{ id: "tripPurposeVisa", label: "Specify", value: VISITOR_VISA, helperEs: "Elige la opción que termina en (B1/B2)." }] };
     case "stayLengthDays":
       return { after: [days("stayLengthPeriod")] };
-    case "lastStayDays":
-      return { after: [days("lastStayPeriod")] };
     case "nationalId":
       return {
         after: [
@@ -435,10 +464,9 @@ function extraRows(fieldId: string, answers: Ds160Answers): { before?: ExtraRow[
           { id: "usTaxId", label: "U.S. Taxpayer ID Number", value: digits("usTaxId") },
         ],
       };
-    case "primaryPhone":
+    case "secondaryPhone":
       return {
         after: [
-          { id: "secondaryPhone", label: "Secondary Phone Number", value: DOES_NOT_APPLY_EN },
           {
             id: "workPhone",
             label: "Work Phone Number",
@@ -472,7 +500,15 @@ function extraRows(fieldId: string, answers: Ds160Answers): { before?: ExtraRow[
     case "passportNumber":
       return {
         before: [{ id: "passportType", label: "Passport/Travel Document Type", value: "REGULAR" }],
-        after: [{ id: "passportBookNumber", label: "Passport Book Number", value: DOES_NOT_APPLY_EN }],
+        after: [
+          { id: "passportBookNumber", label: "Passport Book Number", value: DOES_NOT_APPLY_EN },
+          {
+            id: "passportAuthority",
+            label: "Country/Authority that Issued Passport/Travel Document",
+            value: countryEnglish(String(answers.nationality ?? "")),
+            helperEs: "El país que da el pasaporte, aunque lo hayas sacado en otra parte.",
+          },
+        ],
       };
     default:
       return {};
@@ -481,6 +517,8 @@ function extraRows(fieldId: string, answers: Ds160Answers): { before?: ExtraRow[
 
 /** Rows CEAC does not show for these answers. */
 function isUnusedRow(field: Ds160Field, answers: Ds160Answers): boolean {
+  const parent = /^(father|mother)(BirthDate|InUs|Status)$/.exec(field.id)?.[1] as "father" | "mother" | undefined;
+  if (parent && isParentUnknown(parent, answers)) return true;
   if (field.id === "workStatus") return isWorking(answers);
   if (field.id === "payerSameAddress") return answers.payer === "company";
   if (field.id === "jobTitle") return answers.occupationArea !== "other";
@@ -488,9 +526,49 @@ function isUnusedRow(field: Ds160Field, answers: Ds160Answers): boolean {
   if (field.id === "tripEndDate") return answers.specificPlans === "no";
   if (field.id === "stayLengthDays") return answers.specificPlans === "yes";
   if (OPTIONAL_FIELD_IDS.has(field.id)) return !String(answers[field.id] ?? "").trim();
-  // One row per network, so only the ones in use are worth copying.
-  if (field.id === "usesSocialMedia") return answers.usesSocialMedia === "yes";
-  return SOCIAL_FIELD_IDS.includes(field.id) && !String(answers[field.id] ?? "").trim();
+  // The networks have rows of their own.
+  return SOCIAL_FIELD_IDS.includes(field.id);
+}
+
+const MAIN_NETWORKS: Record<string, string> = { socialInstagram: "INSTAGRAM", socialFacebook: "FACEBOOK", socialX: "TWITTER" };
+
+/** The form has a list of networks with a user for each, and then a question about any other website. */
+function socialRows(pageId: CeacPageId, answers: Ds160Answers): CeacFieldRow[] {
+  const row = (id: string, ceacLabelEn: string, valueEn: string, helperEs = ""): CeacFieldRow => ({ id, ceacPageId: pageId, ceacLabelEn, helperEs, valueEn, copiedHintEs: COPIED_HINT_ES });
+  const inUse = answers.usesSocialMedia !== "no";
+  const user = (id: string) => (inUse ? String(answers[id] ?? "").trim() : "");
+  const more = (inUse ? readSocialAccounts(user("socialOther")) : []).filter((account) => account !== null);
+  const listed = [
+    ...Object.entries(MAIN_NETWORKS).filter(([id]) => user(id)).map(([id, network]) => ({ network, user: user(id), help: socialLinkHelp(id, answers) ?? "" })),
+    ...more.filter((account) => account.listed).map((account) => ({ ...account, help: "" })),
+  ];
+  const others = [
+    ...(user("socialTikTok") ? [{ network: "TIKTOK", user: user("socialTikTok"), help: socialLinkHelp("socialTikTok", answers) ?? "" }] : []),
+    ...more.filter((account) => !account.listed).map((account) => ({ ...account, help: "" })),
+  ];
+  const place = (index: number) => (index === 0 ? "" : `~${index + 1}`);
+  const again = (index: number) => (index === 0 ? "" : ` (${index + 1})`);
+  const pairs = (rows: typeof listed, id: string, platform: string, handle: string) =>
+    rows.flatMap((item, index) => [
+      row(`${id}Platform${place(index)}`, platform + again(index), item.network, index === 0 ? "" : "Oprime “Add Another” para abrir estas casillas."),
+      row(`${id}User${place(index)}`, handle + again(index), item.user, item.help),
+    ]);
+  return [
+    ...(listed.length > 0 ? pairs(listed, "social", "Social Media Provider/Platform", "Social Media Identifier") : [row("socialPlatform", "Social Media Provider/Platform", "NONE")]),
+    row("otherWebsites", "Do you wish to provide information about your presence on any other websites or applications you have used within the last five years?", others.length > 0 ? "YES" : "NO"),
+    ...pairs(others, "otherWebsite", "Additional Social Media Platform", "Additional Social Media Handle"),
+  ];
+}
+
+/** One box per phone, place or language, which the form opens with Add Another. */
+function rowsForField(field: Ds160Field, pageId: CeacPageId, answers: Ds160Answers): CeacFieldRow[] {
+  const raw = answers[field.id];
+  const parts = isListAnswer(field.id) && typeof raw === "string" ? splitAnswer(field.id, raw) : [];
+  if (parts.length < 2) return [rowForField(field, pageId, answers)];
+  return parts.map((part, index) => {
+    const row = rowForField(field, pageId, { ...answers, [field.id]: part });
+    return index === 0 ? row : { ...row, id: entryFieldId(field.id, index - 1), ceacLabelEn: `${row.ceacLabelEn} (${index + 1})`, helperEs: "Oprime “Add Another” para abrir esta casilla." };
+  });
 }
 
 function extraFieldRows(pageId: CeacPageId, rows: ExtraRow[] = []): CeacFieldRow[] {
@@ -525,9 +603,10 @@ function repeatedRows(list: Ds160Field, pageId: CeacPageId, answers: Ds160Answer
 }
 
 export function buildCeacPages(
-  answers: Ds160Answers,
+  saved: Ds160Answers,
   schema: Ds160Schema = US_B1B2_DS160_SCHEMA,
 ): CeacPagePayload[] {
+  const answers = formAnswers(saved);
   const buckets = new Map<CeacPageId, CeacFieldRow[]>();
   for (const page of CEAC_PAGES) buckets.set(page.id, []);
 
@@ -535,16 +614,21 @@ export function buildCeacPages(
     if (!isFieldVisible(field, answers) || isUnusedRow(field, answers)) continue;
     const pageId = resolveCeacPageId(field);
     if (!pageId) continue;
+    if (field.id === "usesSocialMedia") {
+      buckets.get(pageId)?.push(...socialRows(pageId, answers));
+      continue;
+    }
     if (field.type === "repeat") {
       buckets.get(pageId)?.push(...repeatedRows(field, pageId, answers, schema));
       continue;
     }
-    const row = rowForField(field, pageId, answers);
+    const rows = rowsForField(field, pageId, answers);
+    const row = rows[0]!;
     const extra = (rows?: ExtraRow[]) => extraFieldRows(pageId, rows);
     const { before, after } = extraRows(field.id, answers);
-    if (field.id === (answers.usContactRelationship === "hotel" ? "usContactName" : "usContactSurnames") && (row.valueEn || answers.usContactName)) {
+    if (field.id === (isOrganizationContact(answers) ? "usContactName" : "usContactSurnames") && (row.valueEn || answers.usContactName)) {
       // CEAC separates people from organizations: a hotel goes in the organization box.
-      const hotel = answers.usContactRelationship === "hotel";
+      const hotel = isOrganizationContact(answers);
       buckets.get(pageId)?.push(hotel ? { ...row, valueEn: "DO NOT KNOW" } : row, {
         ...row,
         id: "usContactOrganization",
@@ -553,7 +637,7 @@ export function buildCeacPages(
       });
       continue;
     }
-    buckets.get(pageId)?.push(...extra(before), row, ...extra(after));
+    buckets.get(pageId)?.push(...extra(before), ...rows, ...extra(after));
   }
 
   buckets.set("sign-submit", preparerFieldRows());

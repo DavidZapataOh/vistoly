@@ -52,7 +52,7 @@ describe("DS-160 schema integrity", () => {
   it("keeps the photo chapter as self-check without a mandatory upload", () => {
     const photoFields = US_B1B2_DS160_SCHEMA.fields.filter((field) => field.chapter === "foto");
     expect(photoFields.length).toBeGreaterThan(0);
-    expect(photoFields.every((field) => field.type === "checkbox")).toBe(true);
+    expect(photoFields.filter((field) => field.id !== "photoLater").every((field) => field.type === "checkbox")).toBe(true);
     expect(photoFields.some((field) => /upload|imagen|archivo/i.test(field.id))).toBe(false);
   });
 });

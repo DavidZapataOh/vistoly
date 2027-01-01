@@ -42,6 +42,7 @@ function defaultValue(field: Ds160Field): Ds160AnswerValue {
     return "COL";
   }
   if (field.id === "passportNumber") return "AO123456";
+  if (field.id === "nationalId") return "1020304050";
   return "VALOR";
 }
 

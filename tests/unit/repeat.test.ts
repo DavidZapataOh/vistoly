@@ -52,9 +52,9 @@ describe("answers the DS-160 repeats", () => {
   });
 
   it("counts former spouses and says when one died", () => {
-    const answers = { maritalStatus: "separated", otherFormerSpouses: JSON.stringify([{ marriageEndHow: "Death" }, {}]) };
+    const answers = { maritalStatus: "divorced", otherFormerSpouses: JSON.stringify([{ marriageEndHow: "Death" }, {}]) };
     const value = (id: string) => flattenCeacFields(buildCeacPages(answers)).find((row) => row.id === id)?.valueEn;
-    expect([value("formerSpouseCount"), value("marriageEndHow"), value("marriageEndHow~2"), value("marriageEndHow~3")]).toEqual(["3", "LEGAL SEPARATION", "DEATH", "DIVORCE"]);
+    expect([value("formerSpouseCount"), value("marriageEndHow"), value("marriageEndHow~2"), value("marriageEndHow~3")]).toEqual(["3", "DIVORCE", "DEATH", "DIVORCE"]);
   });
 
   it("lets only these lists be long", () => {
@@ -76,7 +76,8 @@ describe("answers the DS-160 repeats", () => {
   });
 
   it("keeps an earlier job done at home at the corrected address", () => {
-    const answers = { ...JOB, previousWorkFromHome: "yes", otherPreviousJobs: JSON.stringify([{ ...JOB, previousWorkFromHome: "yes" }, JOB]) };
+    const mine = { ...JOB, previousJobKind: "freelance", previousWorkFromHome: "yes" };
+    const answers = { ...mine, otherPreviousJobs: JSON.stringify([mine, JOB]) };
     const patch = changePatch(answers, { homeStreet: "Calle 99" });
     expect(patch.previousEmployerStreet).toBe("Calle 99");
     expect(JSON.parse(String(patch.otherPreviousJobs)).map((job: Record<string, string>) => job.previousEmployerStreet)).toEqual(["Calle 99", "Calle 1"]);

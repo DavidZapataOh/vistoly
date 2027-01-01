@@ -50,6 +50,9 @@ export const US_STATES: Array<{ code: string; name: string }> = [
   { code: "WV", name: "West Virginia" },
   { code: "WI", name: "Wisconsin" },
   { code: "WY", name: "Wyoming" },
+  { code: "PR", name: "Puerto Rico" },
+  { code: "GU", name: "Guam" },
+  { code: "VI", name: "Virgin Islands" },
 ];
 
 export function usStateName(code: string): string {

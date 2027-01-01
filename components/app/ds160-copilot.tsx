@@ -428,7 +428,7 @@ export function Ds160Copilot() {
               <h2>Preparador de la solicitud</h2>
               <p className="ds-preparer-yes">YES · Sí</p>
               <p className="ds-muted">
-                Did anyone assist you in filling out this application? YES. VISTOLY · TRAVEL / VISA ASSISTANCE PLATFORM.
+                Did anyone assist you in filling out this application? YES. VISTOLY · TRAVEL AND VISA ASSISTANCE PLATFORM.
               </p>
             </section>
 

@@ -2,7 +2,9 @@ import { DOSSIER_SCREENS, type DossierScreen } from "@/lib/expediente/screens";
 import { US_B1B2_DS160_SCHEMA } from "@/lib/visa-engine/ds160/schema";
 import { appliesToEntry, repeatGroup, type RepeatEntry } from "@/lib/visa-engine/ds160/repeat";
 import type { Ds160Answers, Ds160Field } from "@/lib/visa-engine/ds160/types";
-import { isAnswerComplete } from "@/lib/visa-engine/ds160/validate";
+import COUNTRIES from "@/lib/geo/countries.json";
+import { usStateName } from "@/lib/geo/us-states";
+import { isAnswerComplete, isDoNotKnowValue } from "@/lib/visa-engine/ds160/validate";
 
 type RepeatUi = {
   addEs: string;
@@ -12,9 +14,12 @@ type RepeatUi = {
 
 const SCREENS = new Map(DOSSIER_SCREENS.map((screen) => [screen.id, screen]));
 
+/** Their notes speak of the first time, or of the whole list. */
+const NOTES_OF_THE_FIRST = new Set(["relatives", "us-history", "cases", "identity", "stay"]);
+
 function askAgain(id: string, titleEs: string, change: Partial<DossierScreen> = {}): DossierScreen {
-  const { confirm: _confirm, titleAsks: _asks, toggles: _toggles, ...screen } = SCREENS.get(id)!;
-  return { ...screen, titleEs, ...change, labels: { ...screen.labels, ...change.labels } };
+  const { confirm: _confirm, titleAsks: _asks, toggles: _toggles, checklistNone: _none, noteEs, ...screen } = SCREENS.get(id)!;
+  return { ...screen, titleEs, ...(NOTES_OF_THE_FIRST.has(id) ? {} : { noteEs }), ...change, labels: { ...screen.labels, ...change.labels } };
 }
 
 const UI: Record<string, RepeatUi> = {
@@ -46,9 +51,40 @@ const UI: Record<string, RepeatUi> = {
     screens: [
       askAgain("us-history", "Otro viaje a Estados Unidos", {
         id: "other-visit",
-        fields: ["lastArrivalDate", "lastStayDays"],
+        fields: ["lastArrivalDate", "lastStayPeriod", "lastStayDays"],
         noteEs: "Si no recuerdas el día exacto, pon el 1 de ese mes.",
         labels: { lastArrivalDate: "¿Cuándo llegaste?" },
+      }),
+    ],
+  },
+  otherNationalities: {
+    addEs: "Agregar otra nacionalidad",
+    screens: [
+      askAgain("identity", "¿Qué otra nacionalidad?", {
+        id: "other-nationality",
+        fields: ["otherNationality", "otherPassport", "otherPassportNumber"],
+        toggles: { otherPassport: SCREENS.get("identity")!.toggles!.otherPassport! },
+      }),
+    ],
+  },
+  otherUsLicenses: {
+    addEs: "Agregar otra licencia",
+    screens: [askAgain("us-history", "Otra licencia de Estados Unidos", { id: "other-license", fields: ["usDriverLicenseNumber", "usDriverLicenseState"] })],
+  },
+  moreOtherNames: {
+    addEs: "Agregar otro nombre",
+    screens: [askAgain("cases", "¿Qué otro nombre usaste?", { id: "other-name", fields: ["otherNames", "otherGivenNames"] })],
+  },
+  otherLostPassports: {
+    addEs: "Agregar otro pasaporte",
+    screens: [askAgain("cases", "Otro pasaporte perdido", { id: "other-lost-passport", fields: ["lostPassportCountry", "lostPassportNumber", "lostPassportExplain"] })],
+  },
+  otherMilitary: {
+    addEs: "Agregar otro servicio",
+    screens: [
+      askAgain("cases", "Otro servicio militar", {
+        id: "other-military",
+        fields: ["militaryCountry", "militaryBranch", "militaryRank", "militarySpecialty", "militaryStart", "militaryEnd"],
       }),
     ],
   },
@@ -86,6 +122,9 @@ export function entryFields(listId: string, screen: DossierScreen, entry: Ds160A
   return screen.fields.map((id) => fieldById.get(id)!).filter((field) => appliesToEntry(group, field, entry));
 }
 
+const STAY_UNITS: Record<string, [string, string]> = { days: ["día", "días"], weeks: ["semana", "semanas"], months: ["mes", "meses"], years: ["año", "años"] };
+const countryNameEs = (code: string) => (COUNTRIES as string[][]).find(([item]) => item === code)?.[1] ?? code;
+
 const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 
 function monthOf(value: unknown): string {
@@ -108,9 +147,21 @@ export function entrySummary(listId: string, entry: Ds160Answers | RepeatEntry):
     case "otherCompanions":
       return { title: joined([text("companionName"), text("companionSurnames")], " "), detail: option("companionRelationship"), dates: "" };
     case "otherUsVisits": {
-      const days = text("lastStayDays");
-      return { title: monthOf(entry.lastArrivalDate), detail: days ? `${days} ${days === "1" ? "día" : "días"}` : "", dates: "" };
+      const count = text("lastStayDays");
+      const [one, many] = STAY_UNITS[text("lastStayPeriod")] ?? STAY_UNITS.days!;
+      const detail = entry.lastStayPeriod === "hours" ? "Menos de un día" : count ? `${count} ${count === "1" ? one : many}` : "";
+      return { title: monthOf(entry.lastArrivalDate), detail, dates: "" };
     }
+    case "otherNationalities":
+      return { title: countryNameEs(text("otherNationality")), detail: entry.otherPassport === "yes" ? "Con pasaporte" : "", dates: "" };
+    case "otherUsLicenses":
+      return { title: text("usDriverLicenseState") ? usStateName(text("usDriverLicenseState")) : "", detail: isDoNotKnowValue(entry.usDriverLicenseNumber) ? "" : text("usDriverLicenseNumber"), dates: "" };
+    case "moreOtherNames":
+      return { title: joined([text("otherGivenNames"), text("otherNames")], " "), detail: "", dates: "" };
+    case "otherLostPassports":
+      return { title: text("lostPassportCountry") ? `Pasaporte de ${countryNameEs(text("lostPassportCountry"))}` : "", detail: isDoNotKnowValue(entry.lostPassportNumber) ? "" : text("lostPassportNumber"), dates: "" };
+    case "otherMilitary":
+      return { title: option("militaryBranch"), detail: countryNameEs(text("militaryCountry")), dates: range("militaryStart", "militaryEnd") };
     case "otherFormerSpouses":
       return {
         title: joined([text("formerSpouseGivenNames"), text("formerSpouseSurnames")], " "),
@@ -134,5 +185,5 @@ export function isEntryComplete(listId: string, entry: Ds160Answers): boolean {
 
 /** An entry that was opened and left without typing anything. Countries fill themselves. */
 export function isEntryBlank(entry: RepeatEntry): boolean {
-  return Object.entries(entry).every(([id, value]) => /(Country|ationality)$/.test(id) || value === null || String(value).trim() === "");
+  return Object.entries(entry).every(([id, value]) => /(Country|ationality)$/.test(id) || id === "lastStayPeriod" || value === null || String(value).trim() === "");
 }

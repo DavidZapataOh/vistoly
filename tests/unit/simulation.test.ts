@@ -84,15 +84,42 @@ describe("answers that the DS-160 would refuse", () => {
     ["birthCity", "Villa de San Diego de Ubaté y Alrededores"],
     ["visitPlaces", `Miami, ${"x".repeat(41)}`],
     ["surnames", "Ruiz 2"],
-    ["lastStayDays", 1000],
+    ["lastStayDays", 1.5],
     ["homePostal", "no tiene"],
     ["homePostal", "05002112345"],
     ["schoolEnd", new Date().toISOString().slice(0, 10)],
     ["militaryEnd", future],
     ["homeStreet", "Calle 李 10"],
     ["homeStreet", "x".repeat(41)],
+    ["previousJobEnd", new Date(Date.now() - 5 * 3_600_000).toISOString().slice(0, 10)],
+    ["email", "a@b..com"],
+    ["email", "juan..p@correo.co"],
+    ["otherPhones", ","],
+    ["otherPhones", "3001234567 y mi mamá"],
+    ["passportNumber", "ABCDEFG"],
+    ["nationalId", "no tengo"],
+    ["visaNumber", "12345"],
+    ["visaNumber", "L123 4567 8"],
+    ["usDriverLicenseNumber", "sin número"],
+    ["socialInstagram", "Ana Pérez"],
+    ["socialOther", "LinkedIn"],
+    ["passportIssueCity", "DOES_NOT_APPLY"],
   ])("%s does not accept %s", (id, value) => {
     expect(fieldIssue(field(id), value)).toBeTruthy();
+  });
+
+  it.each([
+    ["primaryPhone", "+ 57 300 123 4567"],
+    ["primaryPhone", "300 123 4567."],
+    ["otherPhones", "3001234567 y 604 444 5566"],
+    ["otherEmails", "a@b.co, c.d@e.com.co"],
+    ["nationalId", "C.C. 1.020.304.050"],
+    ["visaNumber", "L1234567"],
+    ["visaNumber", "DO_NOT_KNOW"],
+    ["spouseBirthCity", "DO_NOT_KNOW"],
+    ["socialOther", "LinkedIn anaperez, Threads @ana"],
+  ])("%s accepts %s", (id, value) => {
+    expect(fieldIssue(field(id), value)).toBeNull();
   });
 
   it("explains dates in an impossible order", () => {

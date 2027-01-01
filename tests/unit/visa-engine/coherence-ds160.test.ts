@@ -43,6 +43,7 @@ describe("deterministic DS-160 coherence rules", () => {
         passportIssueDate: "2020-01-01",
         arrivalDate: "2027-06-10",
         tripEndDate: "2027-06-01",
+        previouslyEmployed: "yes",
         previousJobStart: "2024-01-01",
         previousJobEnd: "2023-01-01",
       },

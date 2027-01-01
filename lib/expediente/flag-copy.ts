@@ -1,4 +1,34 @@
 export const RULE_FLAG_COPY: Record<string, { titleEs: string; detailEs: string; chapter: string }> = {
+  arrival_in_past: {
+    titleEs: "La fecha de ida ya pasó",
+    detailEs: "Pon la fecha en que piensas viajar ahora.",
+    chapter: "plan-viaje",
+  },
+  marriage_end_before_start: {
+    titleEs: "El matrimonio termina antes de empezar",
+    detailEs: "Revisa la fecha del matrimonio y la fecha en que terminó.",
+    chapter: "familia",
+  },
+  payer_employer_without_job: {
+    titleEs: "Pusiste que paga tu empresa, pero no tienes empleo",
+    detailEs: "Cambia quién paga el viaje, o revisa a qué te dedicas.",
+    chapter: "plan-viaje",
+  },
+  partner_in_us_missing: {
+    titleEs: "Tu pareja está en Estados Unidos y no la pusiste en tu familia",
+    detailEs: "Agrégala en la pregunta sobre tu familia en Estados Unidos.",
+    chapter: "familia",
+  },
+  relative_contact_missing: {
+    titleEs: "Tu contacto es familiar, pero dijiste que no tienes familia allá",
+    detailEs: "Revisa si ese familiar va en la pregunta sobre tu familia en Estados Unidos.",
+    chapter: "familia",
+  },
+  child_pays_own_trip: {
+    titleEs: "Un niño aparece pagando su propio viaje",
+    detailEs: "Lo normal es que lo pague su papá o su mamá. Revisa quién paga.",
+    chapter: "plan-viaje",
+  },
   passport_expired: {
     titleEs: "El pasaporte está vencido",
     detailEs: "El pasaporte debe estar vigente para viajar. Actualiza la fecha de vencimiento o el documento.",

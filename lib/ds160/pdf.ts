@@ -168,7 +168,7 @@ export async function buildDs160VerificationPdf(input: {
   ensureSpace(48);
   y = drawWrapped(
     page,
-    "Preparer of Application: YES — VISTOLY. Relationship: TRAVEL / VISA ASSISTANCE PLATFORM.",
+    "Preparer of Application: YES — VISTOLY. Relationship: TRAVEL AND VISA ASSISTANCE PLATFORM.",
     bold,
     10,
     MARGIN,

@@ -65,7 +65,7 @@ describe("trip answers", () => {
     expect(row(company, "payerSameAddress")).toBeUndefined();
     expect(row(company, "payer")).toBe("OTHER COMPANY/ORGANIZATION");
     expect(apply(company, { payer: "other" }).payerSameAddress).toBe("");
-    expect(apply(person, { payer: "family_co" }).payerName).toBe("Luis");
+    expect(apply(person, { payer: "family_co" }).payerName).toBe("");
     expect(apply(person, { payerSameAddress: "no" }).payerCountry).toBe("USA");
     expect(row({ payer: "employer", payerName: "ACME" }, "payerName")).toBeUndefined();
   });

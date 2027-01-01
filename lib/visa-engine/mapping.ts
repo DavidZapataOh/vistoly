@@ -34,6 +34,7 @@ export function matchesShowIf(showIf: Ds160ShowIf, answers: Ds160Answers): boole
   if (showIf.in) {
     return showIf.in.some((candidate) => candidate === current);
   }
+  if (showIf.notIn) return !showIf.notIn.some((candidate) => candidate === current);
   if (showIf.notEquals !== undefined) {
     return current !== showIf.notEquals;
   }
@@ -85,12 +86,13 @@ export function prefillFromScanner(scannerAnswers: ScanAnswers | null | undefine
     // The diagnosis joins students, pensioners, and others; the dossier asks which one.
     if (scannerAnswers.occupation !== "student_other") next.workStatus = scannerAnswers.occupation;
   }
-  if (scannerAnswers.funding) next.payer = scannerAnswers.funding;
+  // The diagnosis joins the employer and whoever invites; on the DS-160 they are two different answers.
+  if (scannerAnswers.funding && scannerAnswers.funding !== "employer") next.payer = scannerAnswers.funding;
   if (scannerAnswers.visaHistory === "renewal") next.hadUsVisa = "yes";
   if (scannerAnswers.visaHistory === "first") next.hadUsVisa = "no";
   if (scannerAnswers.visaHistory === "refused") {
+    // Someone refused once may have traveled before or after, so that is still to be asked.
     next.visaRefused = "yes";
-    next.hadUsVisa = "no";
   }
   if (scannerAnswers.visaHistory === "renewal" || scannerAnswers.visaHistory === "first") {
     next.visaRefused = "no";
@@ -118,12 +120,12 @@ export function computeChapterProgress(
   let chaptersDone = 0;
   for (const chapter of schema.chapters) {
     const requiredVisible = schema.fields.filter(
-      (field) => field.chapter === chapter.id && mustAnswerField(field) && isFieldVisible(field, answers),
+      (field) => field.chapter === chapter.id && isFieldVisible(field, answers) && (mustAnswerField(field) || !isAnswerComplete(field, answers[field.id])),
     );
     const done = requiredVisible.filter((field) => countsTowardProgress(schema, field, answers)).length;
     const total = requiredVisible.length;
     chapters[chapter.id] = { done, total };
-    if (total > 0 && done === total) chaptersDone += 1;
+    if (done === total) chaptersDone += 1;
   }
   return {
     chapters_done: chaptersDone,
@@ -139,8 +141,8 @@ export function getMissingRequiredFields(
   return schema.fields
     .filter(
       (field) =>
-        // Nobody has to add more entries, but one that was started has to be finished.
-        (mustAnswerField(field) || field.type === "repeat") && isFieldVisible(field, answers) && !isAnswerComplete(field, answers[field.id]),
+        // What is optional may stay blank, but what was started has to be finished and well written.
+        isFieldVisible(field, answers) && !isAnswerComplete(field, answers[field.id]),
     )
     .map((field) => ({
       id: field.id,

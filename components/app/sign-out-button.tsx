@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { SCAN_STORAGE_KEY } from "@/lib/scan/storage";
 
 export function SignOutButton() {
   const router = useRouter();
@@ -14,6 +15,8 @@ export function SignOutButton() {
       onClick={() => {
         setBusy(true);
         void fetch("/api/auth/sign-out", { method: "POST" }).finally(() => {
+          // The diagnosis is already in the account. Left here, it would reach the next person who signs in on this phone.
+          window.localStorage.removeItem(SCAN_STORAGE_KEY);
           router.push("/cuenta");
           router.refresh();
         });

@@ -36,6 +36,7 @@ export interface Ds160ShowIf {
   equals?: Ds160AnswerValue;
   notEquals?: Ds160AnswerValue;
   in?: Ds160AnswerValue[];
+  notIn?: Ds160AnswerValue[];
 }
 
 export interface Ds160Option {
