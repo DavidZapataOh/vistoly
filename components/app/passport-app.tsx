@@ -6,7 +6,8 @@ import { ConsentSensitive } from "@/components/app/consent-sensitive";
 import { PassportScanner } from "@/components/app/passport-scanner";
 import { VkIcon } from "@/components/app/visual-kit";
 import { Encaje } from "@/components/marketing/shared";
-import type { Td3Fields } from "@/lib/mrz/parse";
+import COUNTRIES from "@/lib/geo/countries.json";
+import { isCountryCode, type Td3Fields } from "@/lib/mrz/parse";
 import { redirectIfPersonalConsentRequired } from "@/lib/scan/server-consent";
 import type { MrzOcrResult } from "@/lib/mrz/ocr";
 import "@/app/(app)/pasaporte/pasaporte.css";
@@ -27,7 +28,7 @@ const EMPTY_FORM: PassportForm = {
   surnames: "",
   givenNames: "",
   passportNumber: "",
-  nationality: "Colombiana",
+  nationality: "COL",
   birthDate: "",
   expiryDate: "",
   sex: "",
@@ -36,8 +37,8 @@ const EMPTY_FORM: PassportForm = {
 const MONTHS = ["ENE", "FEB", "MAR", "ABR", "MAY", "JUN", "JUL", "AGO", "SEP", "OCT", "NOV", "DIC"];
 
 function displayNationality(value: string): string {
-  if (value.toUpperCase() === "COL") return "Colombiana";
-  return value;
+  if (value === "COL") return "Colombiana";
+  return COUNTRIES.find(([code]) => code === value)?.[1] ?? value;
 }
 
 function displayDate(iso: string): string {
@@ -58,12 +59,40 @@ function fieldsFromMrz(fields: Td3Fields): PassportForm {
     surnames: fields.surnames,
     givenNames: fields.givenNames,
     passportNumber: fields.passportNumber,
-    nationality: displayNationality(fields.nationality),
+    // A code that no country uses was misread, so the traveler picks it.
+    nationality: isCountryCode(fields.nationality) ? fields.nationality : "",
     birthDate: fields.birthDate,
     expiryDate: fields.expiryDate,
     // The code may carry X or a blank; the DS-160 needs M or F, so the traveler picks it.
     sex: fields.sex === "X" ? "" : fields.sex,
   };
+}
+
+function CountrySelect({
+  id,
+  className,
+  label,
+  value,
+  onChange,
+}: {
+  id?: string;
+  className?: string;
+  label?: string;
+  value: string;
+  onChange: (code: string) => void;
+}) {
+  return (
+    <select id={id} className={className} aria-label={label} value={value} onChange={(event) => onChange(event.target.value)}>
+      <option value="" disabled>
+        Elige un país
+      </option>
+      {COUNTRIES.map(([code, name]) => (
+        <option key={code} value={code}>
+          {name}
+        </option>
+      ))}
+    </select>
+  );
 }
 
 function canvasToJpeg(canvas: HTMLCanvasElement): string {
@@ -227,7 +256,7 @@ export function PassportApp() {
     { key: "surnames", label: "Apellidos", display: form.surnames },
     { key: "givenNames", label: "Nombres", display: form.givenNames },
     { key: "passportNumber", label: "Número de pasaporte", mono: true, display: form.passportNumber },
-    { key: "nationality", label: "Nacionalidad", display: form.nationality },
+    { key: "nationality", label: "Nacionalidad", display: displayNationality(form.nationality) },
     { key: "birthDate", label: "Fecha de nacimiento", mono: true, display: displayDate(form.birthDate) },
     { key: "sex", label: "Sexo", display: sexLabel(form.sex) },
     { key: "expiryDate", label: "Fecha de vencimiento", mono: true, display: displayDate(form.expiryDate) },
@@ -288,6 +317,16 @@ export function PassportApp() {
                     <option value="F">Femenino</option>
                     <option value="M">Masculino</option>
                   </select>
+                ) : row.key === "nationality" && (editing === "nationality" || !form.nationality) ? (
+                  <CountrySelect
+                    className="pp-row-input"
+                    label="Nacionalidad"
+                    value={form.nationality}
+                    onChange={(nationality) => {
+                      setForm((current) => ({ ...current, nationality }));
+                      setEditing(null);
+                    }}
+                  />
                 ) : editing === row.key ? (
                   <input
                     className={`pp-row-input${row.mono ? " mono" : ""}`}
@@ -338,7 +377,7 @@ export function PassportApp() {
             <button type="button" className="pp-btn-secondary" onClick={() => setStep("scan")}>
               Volver a escanear
             </button>
-            <button type="button" className="pp-btn-primary" disabled={busy || !form.sex} onClick={() => void savePassport(source)}>
+            <button type="button" className="pp-btn-primary" disabled={busy || !form.sex || !form.nationality} onClick={() => void savePassport(source)}>
               Sí, está bien
             </button>
           </div>
@@ -386,10 +425,10 @@ export function PassportApp() {
             </div>
             <div className="pp-field">
               <label htmlFor="m-nacionalidad">Nacionalidad</label>
-              <input
+              <CountrySelect
                 id="m-nacionalidad"
                 value={form.nationality}
-                onChange={(event) => setForm((current) => ({ ...current, nationality: event.target.value }))}
+                onChange={(nationality) => setForm((current) => ({ ...current, nationality }))}
               />
             </div>
             <div className="pp-field">

@@ -9,7 +9,7 @@ import {
   photoBands,
 } from "@/lib/mrz/capture";
 import { textTilt } from "@/lib/mrz/preprocess";
-import { buildTd3Lines, parseTd3 } from "@/lib/mrz/parse";
+import { buildTd3Lines, isCountryCode, parseTd3 } from "@/lib/mrz/parse";
 
 function flat(width: number, height: number, paint: (x: number, y: number) => number) {
   const data = new Uint8ClampedArray(width * height * 4);
@@ -99,6 +99,21 @@ describe("passport capture", () => {
     const parsed = parseTd3([line1, line2.replace("AO123406", "A0123406")], new Date("2026-12-31T00:00:00Z"));
     expect(parsed.ok).toBe(true);
     expect(parsed.fields?.passportNumber).toBe("AO123406");
+  });
+});
+
+describe("a misread country", () => {
+  const read = (state: string, nationality: string) =>
+    parseTd3([`P<${state}RUIZ<<ANA<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<`.slice(0, 44), `LB989023<5${nationality}8408129F3204153<<<<<<<<<<<<<<00`]).fields;
+  it("becomes the real one it looks like", () => {
+    for (const code of ["OOL", "C0L", "CDL", "GOI", "COL"]) expect(read("COL", code)?.nationality).toBe("COL");
+    expect(read("OOL", "COL")?.issuingState).toBe("COL");
+    expect(read("OOL", "OOL")?.nationality).toBe("COL");
+    expect(read("COL", "VEN")?.nationality).toBe("VEN");
+  });
+  it("is not invented when nothing looks like it", () => {
+    expect(read("COL", "QQW")?.nationality).toBe("QQW");
+    expect(isCountryCode("QQW")).toBe(false);
   });
 });
 

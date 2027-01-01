@@ -1,3 +1,4 @@
+import COUNTRIES from "@/lib/geo/countries.json";
 import {
   computeCheckDigit,
   parseMrzDate,
@@ -94,6 +95,25 @@ function coerceDigits(value: string): string {
     .join("");
 }
 
+/** Codes a passport can carry, with the specimen country of the standard and the ones for refugees and Germany. */
+const COUNTRY_CODES = new Set([...COUNTRIES.map(([code]) => code!), "UTO", "D<<", "XXA", "XXB", "XXC", "XXX", "UNO", "UNA", "EUE", "RKS"]);
+const LOOKALIKES = ["OCDQGU", "ILTJ1", "EFB", "PRB", "MNH", "VYUW", "SBZ", "KXH"];
+
+export function isCountryCode(code: string): boolean {
+  return COUNTRY_CODES.has(code.padEnd(3, "<"));
+}
+
+/** No check digit covers the countries, so a code that does not exist is matched to one that looks like it. */
+function fixCountry(code: string, other: string): string {
+  if (COUNTRY_CODES.has(code)) return code;
+  const looksLike = (valid: string) =>
+    [...valid].every((char, index) => char === code[index] || LOOKALIKES.some((group) => group.includes(char) && group.includes(code[index]!)));
+  const matches = [...COUNTRY_CODES].filter(looksLike);
+  // Most people travel with the passport of their own country, so that one wins among several.
+  if (matches.includes(other)) return other;
+  return matches.length === 1 ? matches[0]! : code;
+}
+
 /**
  * OCR confuses O and 0 most often. Colombian numbers start with two letters (AO123456), so a zero
  * may become O only there. A change is kept only when it is the single one that matches the check digit.
@@ -162,13 +182,15 @@ function verifyPersonalNumberCheck(personalField: string, checkDigit: string): b
 
 function applySafeOcrFixes(line1: string, line2: string): [string, string] {
   const documentCode = coerceLetters(line1.slice(0, 2));
-  const issuingState = coerceLetters(line1.slice(2, 5));
+  const readState = coerceLetters(line1.slice(2, 5));
+  const readNationality = coerceLetters(line2.slice(10, 13));
+  const issuingState = fixCountry(readState, readNationality);
   const names = line1.slice(5);
 
   const rawPassport = line2.slice(0, 9);
   const passportCheck = coerceDigits(line2.slice(9, 10));
   const passportNumber = fixPassportNumber(rawPassport, passportCheck);
-  const nationality = coerceLetters(line2.slice(10, 13));
+  const nationality = fixCountry(readNationality, issuingState);
   const birth = coerceDigits(line2.slice(13, 19));
   const birthCheck = coerceDigits(line2.slice(19, 20));
   const sex = line2.slice(20, 21);
