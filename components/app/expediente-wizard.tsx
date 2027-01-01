@@ -77,6 +77,7 @@ const MENU_FIELDS = new Set([
   "motherStatus",
   "occupationArea",
   "militaryBranch",
+  "lastStayPeriod",
 ]);
 const US_STATE_FIELDS = new Set(["usState", "usContactState", "usDriverLicenseState"]);
 

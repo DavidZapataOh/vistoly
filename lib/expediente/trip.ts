@@ -152,9 +152,12 @@ export function tripTitle(screenId: string, answers: Ds160Answers): string | nul
   return screenId === "payer-home" && answers.payer === "company" ? "¿Dónde queda esa empresa?" : null;
 }
 
+const HOW_MANY: Record<string, string> = { weeks: "¿Cuántas semanas?", months: "¿Cuántos meses?", years: "¿Cuántos años?" };
+
 export function tripLabels(answers: Ds160Answers): Record<string, string> {
   return {
     ...(answers.stayType ? { stayName: answers.stayType === "hotel" ? "Nombre del hotel o alojamiento" : "Nombres de la persona" } : {}),
+    lastStayDays: HOW_MANY[text(answers.lastStayPeriod)] ?? "¿Cuántos días?",
     ...(answers.payer === "company" ? { payerName: "Nombre de la empresa" } : {}),
     ...(text(answers.homeCountry) && answers.homeCountry !== "COL" ? { visaSameCountry: "No la saqué en el país donde vivo" } : {}),
     ...(answers.contactSource === "company" ? { usContactName: "Nombre de la empresa o del evento" } : {}),

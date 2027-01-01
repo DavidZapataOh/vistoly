@@ -260,6 +260,9 @@ class Traveler {
           for (const { id } of issues) {
             if (String(merged[id] ?? "").trim()) this.rejected.push({ id, value: merged[id]! });
             const place = PLACE_GROUPS.find((item) => [item.cityId, item.stateId, item.streetId].includes(id));
+            // Nothing ends after a start of today, so people look at both dates.
+            const start = fields.find((field) => field.id === id.replace(/End$/, "Start") && field.id !== id);
+            if (start) other.answer(screen, start, fields, true);
             if (place) other.place(place.id, fields, true);
             else other.answer(screen, fields.find((field) => field.id === id)!, fields, true);
           }

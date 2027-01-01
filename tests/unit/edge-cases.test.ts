@@ -3,6 +3,7 @@ import { buildCeacPages, flattenCeacFields } from "@/lib/ds160/ceac-pages";
 import { pendingTexts } from "@/lib/ds160/translate";
 import { optionsFor } from "@/lib/expediente/options";
 import { proposedIssueDate, toggleFor, DOSSIER_SCREENS } from "@/lib/expediente/screens";
+import { tripLabels } from "@/lib/expediente/trip";
 import { changePatch, hiddenScreenFields, screenIssues } from "@/lib/expediente/wizard";
 import { exactPlace, searchCountries, searchPlaces } from "@/lib/geo/places";
 import countries from "@/lib/geo/countries.json";
@@ -97,6 +98,11 @@ describe("trip", () => {
     expect(prefillFromScanner({ funding: "employer" } as never).payer).toBeUndefined();
     expect(flags({ payer: "employer", workStatus: "student" })).toContain("payer_employer_without_job");
     expect(flags({ payer: "employer", workStatus: "employed" })).not.toContain("payer_employer_without_job");
+  });
+
+  it("asks how many of the unit that was chosen", () => {
+    const label = (lastStayPeriod: string) => tripLabels({ lastStayPeriod }).lastStayDays;
+    expect(["", "days", "weeks", "months", "years"].map(label)).toEqual(["¿Cuántos días?", "¿Cuántos días?", "¿Cuántas semanas?", "¿Cuántos meses?", "¿Cuántos años?"]);
   });
 
   it("puts the last visit first and refuses impossible ones", () => {
