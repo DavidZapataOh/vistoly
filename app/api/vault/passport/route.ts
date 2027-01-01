@@ -1,11 +1,13 @@
 import { capturedRouteError } from "@/lib/observability/route-error";
 import { NextResponse } from "next/server";
+import { saveTravelerAnswers } from "@/lib/expediente/service";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { parsePassportVaultPayload } from "@/lib/vault/passport-payload";
 import { savePassportToVault } from "@/lib/vault/save-passport";
 import { hasPersonalDataConsent } from "@/lib/vault/personal-consent";
 import { hasCurrentSensitiveConsent } from "@/lib/vault/sensitive-consent";
 import { requireUserId } from "@/lib/vault/session";
+import { prefillFromMrz } from "@/lib/visa-engine/mapping";
 
 const SENSITIVE_CONSENT_REQUIRED =
   "Necesitas autorizar el tratamiento de los datos sensibles del pasaporte para continuar. Si prefieres, puedes escribir los datos a mano.";
@@ -44,6 +46,8 @@ export async function POST(request: Request) {
     if (!saved.ok) {
       return NextResponse.json({ error: saved.error }, { status: saved.status });
     }
+    // The traveler just confirmed these, so they replace anything half typed in the dossier.
+    await saveTravelerAnswers(admin, session.userId, saved.travelerId, prefillFromMrz(parsed.payload.fields));
 
     return NextResponse.json({
       ok: true,

@@ -94,6 +94,7 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
   const [sessionNote, setSessionNote] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saveFailed, setSaveFailed] = useState(false);
+  const [canScan, setCanScan] = useState(false);
   const [loaded, setLoaded] = useState(false);
   // The passport opens as a list to confirm. Once the traveler edits it, it stays a form.
   const [formOpen, setFormOpen] = useState(Boolean(requestedQuestion));
@@ -133,6 +134,7 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
         const data = (await response.json()) as {
           activeTravelerId: string | null;
           accountEmail?: string | null;
+          travelers?: Array<{ travelerId: string; role: string }>;
           active: {
             canReadAnswers: boolean;
             answers: Ds160Answers | null;
@@ -142,6 +144,9 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
         setTravelerId(data.activeTravelerId);
         setCanEdit(data.active?.canReadAnswers !== false);
         const saved = data.active?.answers ?? {};
+        // A scan is always saved for the account owner, so nobody else gets the button.
+        const isOwner = data.travelers?.some((item) => item.travelerId === data.activeTravelerId && item.role === "titular");
+        setCanScan(isOwner === true && !saved.passportNumber);
         setAnswers(data.accountEmail && !saved.email ? { ...saved, email: data.accountEmail } : saved);
       } catch {
         if (!cancelled) setSessionNote("Inicia sesión para guardar tus respuestas. Puedes recorrer las preguntas mientras tanto.");
@@ -349,7 +354,7 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
                     answers={answers}
                     errors={errors}
                     onPatch={updatePatch}
-                    scanHref={current.screen.id === "passport" && !answers.passportNumber && !requestedViajero ? "/pasaporte" : undefined}
+                    scanHref={current.screen.id === "passport" && canScan ? "/pasaporte" : undefined}
                   />
                 )}
                 {confirming && current.screen.id === "passport" && proposedIssueDate(answers) ? (
