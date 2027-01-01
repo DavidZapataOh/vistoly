@@ -1,5 +1,6 @@
 "use client";
 
+import { savesSettled } from "@/lib/expediente/save-queue";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -75,6 +76,7 @@ export function ExpedienteHub() {
     async function load(travelerId?: string | null) {
       try {
         const query = travelerId ? `?travelerId=${encodeURIComponent(travelerId)}` : "";
+        await savesSettled();
         const response = await fetch(`/api/expediente${query}`);
         if (response.status === 401) {
           if (!cancelled) setSessionNote("Inicia sesión para guardar tu expediente. Puedes recorrer las secciones mientras tanto.");

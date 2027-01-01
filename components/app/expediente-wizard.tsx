@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { MoneyInput } from "@/components/app/money-input";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ExpedienteShell } from "@/components/app/expediente-shell";
 import { COUNTRY_FIELD_IDS, CountryField } from "@/components/app/country-field";
 import { LIST_FIELD_IDS, ListField } from "@/components/app/list-field";
@@ -27,6 +27,7 @@ import {
   separatedLabels,
   separatedTitle,
 } from "@/lib/expediente/family";
+import { createSaveQueue, savesSettled, type SaveResult, type SaveState } from "@/lib/expediente/save-queue";
 import {
   contactSourceAllowed,
   returnDate,
@@ -80,6 +81,19 @@ const MENU_FIELDS = new Set([
 ]);
 const US_STATE_FIELDS = new Set(["usState", "usContactState", "usDriverLicenseState"]);
 
+async function sendAnswers(travelerId: string, patch: Ds160Answers): Promise<SaveResult | null> {
+  const body = JSON.stringify({ answers: patch });
+  const response = await fetch(`/api/expediente/${travelerId}/answers`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body,
+    // Finishes even if the page closes. Browsers refuse it above 64 KB.
+    keepalive: body.length < 20_000,
+  });
+  if (await redirectIfPersonalConsentRequired(response, "/expediente")) return null;
+  return response.ok ? ((await response.json()) as SaveResult) : null;
+}
+
 export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -92,7 +106,7 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
   const [manualStep, setManualStep] = useState<number | null>(null);
   const [travelerId, setTravelerId] = useState<string | null>(requestedViajero);
   const [canEdit, setCanEdit] = useState(true);
-  const [autosave, setAutosave] = useState<"idle" | "saving" | "saved" | null>(null);
+  const [autosave, setAutosave] = useState<SaveState>(null);
   const [sessionNote, setSessionNote] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saveFailed, setSaveFailed] = useState(false);
@@ -100,8 +114,7 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
   const [loaded, setLoaded] = useState(false);
   // The passport opens as a list to confirm. Once the traveler edits it, it stays a form.
   const [formOpen, setFormOpen] = useState(Boolean(requestedQuestion));
-  const saveChain = useRef(Promise.resolve());
-  const saveSeq = useRef(0);
+  const [saves] = useState(() => createSaveQueue(sendAnswers, setAutosave));
 
   const fields = clientFieldsForChapter(chapter.id, answers);
   const steps = wizardSteps(chapter.id, fields);
@@ -126,6 +139,7 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
     async function load() {
       try {
         const query = requestedViajero ? `?travelerId=${encodeURIComponent(requestedViajero)}` : "";
+        await savesSettled();
         const response = await fetch(`/api/expediente${query}`);
         if (response.status === 401) {
           if (!cancelled) setSessionNote("Inicia sesión para guardar tus respuestas. Puedes recorrer las preguntas mientras tanto.");
@@ -162,29 +176,19 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
     };
   }, [requestedViajero]);
 
-  async function persist(patch: Ds160Answers) {
-    if (!travelerId || !canEdit) return null;
-    const seq = ++saveSeq.current;
-    setAutosave("saving");
-    try {
-      const response = await fetch(`/api/expediente/${travelerId}/answers`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ answers: patch }),
-      });
-      if (await redirectIfPersonalConsentRequired(response, "/expediente")) return null;
-      if (!response.ok) {
-        if (seq === saveSeq.current) setAutosave(null);
-        return null;
-      }
-      const payload = (await response.json()) as { missing?: Array<{ id: string }> };
-      if (seq === saveSeq.current) setAutosave("saved");
-      return payload;
-    } catch {
-      if (seq === saveSeq.current) setAutosave(null);
-      return null;
-    }
-  }
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState === "hidden") saves.flush();
+    };
+    const onLeave = () => saves.flush();
+    document.addEventListener("visibilitychange", onHide);
+    window.addEventListener("pagehide", onLeave);
+    return () => {
+      document.removeEventListener("visibilitychange", onHide);
+      window.removeEventListener("pagehide", onLeave);
+      saves.flush();
+    };
+  }, [saves]);
 
   function updatePatch(change: Ds160Answers) {
     const patch = changePatch(answers, change);
@@ -198,9 +202,7 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
       for (const id of Object.keys(patch)) delete copy[id];
       return copy;
     });
-    saveChain.current = saveChain.current.then(async () => {
-      await persist(patch);
-    });
+    if (travelerId && canEdit) saves.add(travelerId, patch);
   }
 
   async function goNext() {
@@ -231,8 +233,7 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
     }
     if (merged !== answers) setAnswers(merged);
     if (travelerId && canEdit) {
-      await saveChain.current;
-      const saved = await persist(merged);
+      const saved = await saves.commit(travelerId, merged);
       if (!saved) {
         setSaveFailed(true);
         return;
@@ -296,8 +297,7 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
       exitHref={withViajero("/expediente", viajeroId)}
       onExit={() => {
         void (async () => {
-          await saveChain.current;
-          if (travelerId && canEdit) await persist(answers);
+          if (travelerId && canEdit) await saves.commit(travelerId, answers);
           router.push("/cuenta");
         })();
       }}

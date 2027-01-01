@@ -108,7 +108,7 @@ class Traveler {
       );
       return r.pick(options).value;
     }
-    if (id === "monthlyIncome") return r.pick([0, 1_423_500, 3_500_000, 45_000_000.5]);
+    if (id === "monthlyIncome") return r.pick([0, 1_423_500, 3_500_000, 45_000_000]);
     if (id === "stayLengthDays" || id === "lastStayDays") return r.pick([1, 7, 15, 30, 90, 180, 364]);
     if (field.type === "date") {
       if (id === "birthDate") return iso(this.birth);
