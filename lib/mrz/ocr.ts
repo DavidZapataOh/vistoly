@@ -1,6 +1,6 @@
 import { photoBands } from "@/lib/mrz/capture";
 import { parseTd3, type Td3ParseResult } from "@/lib/mrz/parse";
-import { cropAndEnhance, type GuideCrop } from "@/lib/mrz/preprocess";
+import { cropAndEnhance, type GuideCrop, type Recipe } from "@/lib/mrz/preprocess";
 
 export type MrzOcrResult = Td3ParseResult & {
   confidence: number;
@@ -8,7 +8,7 @@ export type MrzOcrResult = Td3ParseResult & {
 };
 
 export type MrzReader = {
-  read: (source: HTMLCanvasElement, crop?: GuideCrop) => Promise<MrzOcrResult>;
+  read: (source: HTMLCanvasElement, crop?: GuideCrop, recipe?: Recipe) => Promise<MrzOcrResult>;
   close: () => Promise<void>;
 };
 
@@ -29,8 +29,8 @@ export async function createMrzReader(): Promise<MrzReader> {
     preserve_interword_spaces: "1",
   });
   return {
-    async read(source, crop) {
-      const result = await worker.recognize(cropAndEnhance(source, crop));
+    async read(source, crop, recipe) {
+      const result = await worker.recognize(cropAndEnhance(source, crop, recipe));
       const rawText = result.data.text ?? "";
       const confidence = typeof result.data.confidence === "number" ? result.data.confidence : 0;
       const parsed = parseTd3(rawText);
@@ -45,15 +45,40 @@ export async function createMrzReader(): Promise<MrzReader> {
   };
 }
 
-/** Reads a still photo by trying the likely regions in order. */
-export async function readPhoto(reader: MrzReader, photo: HTMLCanvasElement, first?: GuideCrop): Promise<MrzOcrResult> {
-  const crops = [...(first ? [first] : []), ...photoBands(photo.width, photo.height)];
+/** Reads photos of the same page: first the framed codes in each one, then the likely regions of the last. */
+export async function readPhoto(reader: MrzReader, photos: HTMLCanvasElement[], first?: GuideCrop): Promise<MrzOcrResult> {
   let last: MrzOcrResult | null = null;
-  for (const crop of crops) {
-    last = await reader.read(photo, crop);
-    if (last.ok) return last;
+  for (const recipe of first ? (["flat", "plain"] as const) : []) {
+    for (const photo of photos) {
+      last = await reader.read(photo, first, recipe);
+      if (last.ok) return last;
+    }
+  }
+  const photo = photos[photos.length - 1]!;
+  // The framed page is upright. A photo from the gallery may lie on its side or upside down.
+  for (const turns of first ? [0] : [0, 1, 3, 2]) {
+    const upright = turns === 0 ? photo : turned(photo, turns);
+    for (const crop of photoBands(upright.width, upright.height)) {
+      for (const recipe of ["flat", "plain"] as const) {
+        last = await reader.read(upright, crop, recipe);
+        if (last.ok) return last;
+      }
+    }
   }
   return last!;
+}
+
+function turned(source: HTMLCanvasElement, quarterTurns: number): HTMLCanvasElement {
+  const canvas = document.createElement("canvas");
+  const sideways = quarterTurns % 2 === 1;
+  canvas.width = sideways ? source.height : source.width;
+  canvas.height = sideways ? source.width : source.height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Canvas is unavailable");
+  ctx.translate(canvas.width / 2, canvas.height / 2);
+  ctx.rotate((quarterTurns * Math.PI) / 2);
+  ctx.drawImage(source, -source.width / 2, -source.height / 2);
+  return canvas;
 }
 
 const MAX_PHOTO_SIDE = 2400;

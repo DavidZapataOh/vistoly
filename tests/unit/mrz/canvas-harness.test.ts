@@ -28,8 +28,12 @@ function fixtureCanvas(width: number, height: number) {
     getContext() {
       return {
         drawImage() {},
-        getImageData() {
-          return { data: pixels, width, height };
+        fillRect() {},
+        translate() {},
+        rotate() {},
+        scale() {},
+        getImageData(_x: number, _y: number, w: number, h: number) {
+          return w === width && h === height ? { data: pixels, width, height } : new FakeImageData(w, h);
         },
         putImageData() {},
       };
@@ -51,8 +55,20 @@ describe("MRZ canvas harness", () => {
     const image = new FakeImageData(2, 1);
     image.data.set([10, 10, 10, 255, 240, 240, 240, 255]);
     vi.stubGlobal("ImageData", FakeImageData);
-    const enhanced = enhanceMrzImageData(image as unknown as ImageData);
+    const enhanced = enhanceMrzImageData(image as unknown as ImageData, "plain");
     expect(enhanced.data[0]).toBeLessThan(enhanced.data[4] ?? 0);
+
+    // Half the paper is in shade, and both halves end up as white paper with black ink.
+    const shaded = new FakeImageData(200, 40);
+    for (let p = 0; p < 200 * 40; p += 1) {
+      const value = (p % 40 < 4 ? 40 : 220) * (p % 200 < 100 ? 1 : 0.4);
+      shaded.data.set([value, value, value, 255], p * 4);
+    }
+    const even = enhanceMrzImageData(shaded as unknown as ImageData);
+    for (const column of [0, 160]) {
+      expect(even.data[(20 * 200 + column + 2) * 4]).toBeLessThan(60);
+      expect(even.data[(20 * 200 + column + 20) * 4]).toBeGreaterThan(200);
+    }
   });
 
   it("recognizes a fixture MRZ through the OCR boundary", async () => {
@@ -103,7 +119,7 @@ describe("MRZ canvas harness", () => {
       }),
     }));
     const ocr = await import("@/lib/mrz/ocr");
-    const low = await ocr.readPhoto(await ocr.createMrzReader(), fixtureCanvas(400, 280) as unknown as HTMLCanvasElement);
+    const low = await ocr.readPhoto(await ocr.createMrzReader(), [fixtureCanvas(400, 280) as unknown as HTMLCanvasElement]);
     expect(low.ok).toBe(false);
     expect(low.confidence).toBe(20);
 

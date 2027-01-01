@@ -8,6 +8,7 @@ import {
   nextHint,
   photoBands,
 } from "@/lib/mrz/capture";
+import { textTilt } from "@/lib/mrz/preprocess";
 import { buildTd3Lines, parseTd3 } from "@/lib/mrz/parse";
 
 function flat(width: number, height: number, paint: (x: number, y: number) => number) {
@@ -44,6 +45,18 @@ describe("passport capture", () => {
       expect(crop.y).toBeGreaterThanOrEqual(0);
       expect(crop.x + crop.width).toBeLessThanOrEqual(600);
       expect(crop.y + crop.height).toBeLessThanOrEqual(600);
+    }
+  });
+
+  it("finds how much the lines are turned, also under a shadow", () => {
+    for (const degrees of [-6, 0, 4]) {
+      const slope = Math.tan((degrees * Math.PI) / 180);
+      const page = flat(520, 180, (x, y) => {
+        const row = y - (x - 260) * slope;
+        const ink = ((row > 60 && row < 74) || (row > 100 && row < 114)) && x % 12 < 7;
+        return (ink ? 50 : 220) * (x > 300 ? 0.4 : 1);
+      });
+      expect(Math.abs(textTilt(page) - degrees)).toBeLessThanOrEqual(0.5);
     }
   });
 
@@ -86,5 +99,15 @@ describe("passport capture", () => {
     const parsed = parseTd3([line1, line2.replace("AO123406", "A0123406")], new Date("2026-12-31T00:00:00Z"));
     expect(parsed.ok).toBe(true);
     expect(parsed.fields?.passportNumber).toBe("AO123406");
+  });
+});
+
+describe("a letter read twice", () => {
+  const lines = ["P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<", "LB989023<5UTO8408129F3204153<<<<<<<<<<<<<<00"];
+  it("is joined when the check digits agree, and is never guessed", () => {
+    expect(parseTd3(lines).ok).toBe(true);
+    const doubled = parseTd3([lines[0]!, lines[1]!.replace("UTO8", "UTO08")]);
+    expect(doubled).toMatchObject({ ok: true, fields: { birthDate: "1984-08-12", passportNumber: "LB989023" } });
+    expect(parseTd3([lines[0]!, lines[1]!.replace("UTO8408129", "UTO08408128")]).ok).toBe(false);
   });
 });

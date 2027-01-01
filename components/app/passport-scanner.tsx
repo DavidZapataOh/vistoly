@@ -29,6 +29,8 @@ type TorchCapabilities = MediaTrackCapabilities & { torch?: boolean };
 
 const READ_PAUSE_MS = 180;
 const SUCCESS_HOLD_MS = 900;
+/** A hand shakes, so one tap keeps a few frames and the best one counts. */
+const PHOTO_FRAMES = 3;
 
 function wait(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -167,6 +169,7 @@ export function PassportScanner({
     async function watch() {
       const agree = createReadConsensus();
       let failed = 0;
+      let frames = 0;
       let sawCodes = false;
       let reader: MrzReader;
       try {
@@ -185,7 +188,8 @@ export function PassportScanner({
         const quality = measureQuality(pixels);
         let result: MrzOcrResult;
         try {
-          result = await reader.read(shot.source, shot.band);
+          result = await reader.read(shot.source, shot.band, frames % 3 === 2 ? "plain" : "flat");
+          frames += 1;
         } catch {
           return;
         }
@@ -208,13 +212,13 @@ export function PassportScanner({
     };
   }, [phase, getReader, grab, finish]);
 
-  async function readStill(photo: HTMLCanvasElement, page: HTMLCanvasElement, band?: ReturnType<typeof codeBand>) {
+  async function readStill(photos: HTMLCanvasElement[], page: HTMLCanvasElement, band?: ReturnType<typeof codeBand>) {
     pageRef.current = page;
     setHasPage(true);
     setFailure(null);
     setPhase("reading");
     try {
-      const result = await readPhoto(await getReader(), photo, band);
+      const result = await readPhoto(await getReader(), photos, band);
       if (!aliveRef.current) return;
       if (result.ok) {
         await finish(result, page);
@@ -231,8 +235,16 @@ export function PassportScanner({
   async function takePhoto() {
     const shot = grab();
     if (!shot) return;
+    setPhase("reading");
+    const photos = [shot.source];
+    while (photos.length < PHOTO_FRAMES) {
+      await wait(READ_PAUSE_MS);
+      const next = grab();
+      if (!next) break;
+      photos.push(next.source);
+    }
     videoRef.current?.pause();
-    await readStill(shot.source, cropCanvas(shot.source, shot.page), shot.band);
+    await readStill(photos, cropCanvas(shot.source, shot.page), shot.band);
   }
 
   async function pickPhoto(file: File | undefined) {
@@ -242,7 +254,7 @@ export function PassportScanner({
       if (!file.type.startsWith("image/")) throw new Error("not an image");
       const photo = await canvasFromFile(file);
       setPhotoUrl(photo.toDataURL("image/jpeg", 0.8));
-      await readStill(photo, photo);
+      await readStill([photo], photo);
     } catch {
       setHasPage(false);
       setFailure("Ese archivo no se puede abrir. Usa una foto JPG o PNG del pasaporte.");
@@ -374,11 +386,6 @@ export function PassportScanner({
           </div>
           <div className="ps-bottom">
             {phase === "failed" ? null : (
-              <>
-                <p className="ps-privacy">
-                  <VkIcon name="lock" size={16} />
-                  La foto no se envía
-                </p>
                 <div className="ps-controls">
                   <button
                     type="button"
@@ -411,7 +418,6 @@ export function PassportScanner({
                     A mano
                   </button>
                 </div>
-              </>
             )}
           </div>
         </>
@@ -429,9 +435,9 @@ export function PassportScanner({
           </button>
           {onVision && hasPage ? (
             <p className="ps-vision">
-              ¿La foto se ve bien? Podemos enviarla una sola vez a un lector externo.{" "}
+              ¿La foto se ve bien? La inteligencia artificial puede leerla. Para eso tenemos que enviarle la foto.{" "}
               <button type="button" className="pp-link-btn" onClick={() => void sendToVision()}>
-                Enviar y leer
+                Leer con inteligencia artificial
               </button>
             </p>
           ) : null}

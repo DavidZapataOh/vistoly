@@ -51,9 +51,12 @@ export function codeBand(page: GuideCrop, sourceWidth: number, sourceHeight: num
 
 /** Regions to try on a still photo, where the framing is unknown. */
 export function photoBands(width: number, height: number): GuideCrop[] {
+  // A passport page is 1.42 times as wide as it is tall, so a wider photo has empty sides.
+  const used = Math.min(width, height * 1.42);
+  const x = (width - used) / 2;
   return [
-    { x: 0, y: height * 0.66, width, height: height * 0.34 },
-    { x: 0, y: height * 0.45, width, height: height * 0.4 },
+    { x, y: height * 0.66, width: used, height: height * 0.34 },
+    { x, y: height * 0.45, width: used, height: height * 0.4 },
     { x: 0, y: 0, width, height },
   ].map((crop) => clampCrop(crop, width, height));
 }
