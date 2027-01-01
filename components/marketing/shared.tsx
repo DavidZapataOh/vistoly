@@ -83,7 +83,7 @@ export function Cta({ children = "Empezar mi diagnóstico gratis", tone = "petro
 export function Nav() {
   return (
     <header className="sticky top-0 z-50 bg-petroleo text-niebla">
-      <div className="wrap flex h-16 items-center justify-between gap-6">
+      <div className="wrap flex h-16 items-center justify-between gap-2 sm:gap-6">
         <Logo tone="field" />
         <nav className="hidden items-center gap-8 text-[15px] text-niebla-p lg:flex" aria-label="Principal">
           <Link href="/#termometro" className="inline-flex min-h-[44px] items-center hover:text-niebla">Termómetro</Link>
@@ -93,9 +93,15 @@ export function Nav() {
           <Link href="/#precios" className="inline-flex min-h-[44px] items-center hover:text-niebla">Precios</Link>
           <Link href="/agencias" className="inline-flex min-h-[44px] items-center hover:text-niebla">Agencias</Link>
         </nav>
-        <Link href="/escaner" className="inline-flex min-h-[44px] items-center rounded-sm bg-mango px-4 text-[14px] font-semibold text-tinta hover:bg-[#FFC266]">
-          Diagnóstico gratis
-        </Link>
+        <div className="flex items-center gap-1 sm:gap-3">
+          {/* The dossier asks for the email first when nobody is signed in. */}
+          <Link href="/expediente" prefetch={false} className="inline-flex min-h-[48px] items-center px-3 text-[15px] font-semibold text-niebla hover:text-white">
+            Entrar
+          </Link>
+          <Link href="/escaner" className="inline-flex min-h-[48px] items-center whitespace-nowrap rounded-sm bg-mango px-3 text-[14px] font-semibold text-tinta hover:bg-[#FFC266] min-[380px]:px-4">
+            Diagnóstico<span className="max-[379px]:hidden">&nbsp;gratis</span>
+          </Link>
+        </div>
       </div>
     </header>
   );
