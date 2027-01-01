@@ -82,6 +82,31 @@ describe("saving the dossier", () => {
     expect(sent.at(-1)).toEqual({ a: "2", b: "1" });
   });
 
+  it("sends the screen being left and nothing that the server already has", async () => {
+    const { queue, sent } = setup();
+    queue.known({ old: "1", proposed: "COL" });
+    void queue.commit("t", { old: "1", proposed: "COL", fresh: "x" }, ["proposed"]);
+    await vi.runAllTimersAsync();
+    expect(sent).toEqual([{ proposed: "COL", fresh: "x" }]);
+  });
+
+  it("keeps what is typed while the screen is being saved", async () => {
+    const { queue, sent } = setup();
+    void queue.commit("t", { a: "1" });
+    queue.add("t", { a: "12" });
+    await vi.runAllTimersAsync();
+    expect(Object.assign({}, ...sent)).toEqual({ a: "12" });
+  });
+
+  it("sends the last letters when the page closes in the middle of a save", async () => {
+    const { queue, sent } = setup(5000);
+    queue.add("t", { a: "1" });
+    await vi.advanceTimersByTimeAsync(700);
+    queue.add("t", { a: "12" });
+    queue.flush();
+    expect(sent.at(-1)).toEqual({ a: "12" });
+  });
+
   it("does not hold back an answer when the traveler leaves", async () => {
     const { queue, sent } = setup();
     queue.add("t", { a: "1" });

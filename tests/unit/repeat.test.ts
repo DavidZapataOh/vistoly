@@ -2,11 +2,13 @@ import { describe, expect, it } from "vitest";
 import { buildCeacPages, flattenCeacFields } from "@/lib/ds160/ceac-pages";
 import { pendingTexts, TRANSLATIONS_KEY, withTranslations } from "@/lib/ds160/translate";
 import { parseAnswersPayload } from "@/lib/expediente/payload";
+import { changePatch } from "@/lib/expediente/wizard";
 import { MAX_LIST_LENGTH, OLD_TEXT, readEntries, repeatGroup } from "@/lib/visa-engine/ds160/repeat";
 import { US_B1B2_DS160_SCHEMA } from "@/lib/visa-engine/ds160/schema";
 import { getMissingRequiredFields } from "@/lib/visa-engine/mapping";
 
 const JOB = {
+  previousJobKind: "employed",
   previousEmployer: "Panadería Ñoña",
   previousEmployerCountry: "COL",
   previousEmployerStreet: "Calle 1",
@@ -38,7 +40,7 @@ describe("answers the DS-160 repeats", () => {
   });
 
   it("gives each entry its own boxes and its own translation", () => {
-    const answers = withJobs(JSON.stringify([{ ...JOB, previousEmployer: "Éxito", previousJobDuties: "Vendía ropa" }, { previousEmployer: "Ara" }]));
+    const answers = withJobs(JSON.stringify([{ ...JOB, previousEmployer: "Éxito", previousJobDuties: "Vendía ropa" }, { previousJobKind: "employed", previousEmployer: "Ara" }]));
     const texts = pendingTexts(US_B1B2_DS160_SCHEMA, answers);
     expect(texts).toMatchObject({ previousJobDuties: "Atendía la caja", "previousJobDuties~2": "Vendía ropa" });
     const translated = { ...answers, [TRANSLATIONS_KEY]: withTranslations(answers, texts, { "previousJobDuties~2": "I sold clothes" }) };
@@ -50,9 +52,9 @@ describe("answers the DS-160 repeats", () => {
   });
 
   it("counts former spouses and says when one died", () => {
-    const answers = { maritalStatus: "separated", otherFormerSpouses: JSON.stringify([{ marriageEndHow: "Death" }, {}]) };
+    const answers = { maritalStatus: "divorced", otherFormerSpouses: JSON.stringify([{ marriageEndHow: "Death" }, {}]) };
     const value = (id: string) => flattenCeacFields(buildCeacPages(answers)).find((row) => row.id === id)?.valueEn;
-    expect([value("formerSpouseCount"), value("marriageEndHow"), value("marriageEndHow~2"), value("marriageEndHow~3")]).toEqual(["3", "LEGAL SEPARATION", "DEATH", "DIVORCE"]);
+    expect([value("formerSpouseCount"), value("marriageEndHow"), value("marriageEndHow~2"), value("marriageEndHow~3")]).toEqual(["3", "DIVORCE", "DEATH", "DIVORCE"]);
   });
 
   it("lets only these lists be long", () => {
@@ -60,5 +62,24 @@ describe("answers the DS-160 repeats", () => {
     expect(parseAnswersPayload({ answers: { otherPreviousJobs: text } }).ok).toBe(true);
     expect(parseAnswersPayload({ answers: { jobDuties: text } }).ok).toBe(false);
     expect(parseAnswersPayload({ answers: { otherPreviousJobs: "x".repeat(MAX_LIST_LENGTH + 1) } }).ok).toBe(false);
+  });
+
+  it("says that an owner had no boss instead of leaving those boxes empty", () => {
+    const shop = { ...JOB, previousJobKind: "business", previousJobTitle: "", previousSupervisor: "", previousSupervisorSurnames: "" };
+    const answers = { ...shop, previouslyEmployed: "yes", otherPreviousJobs: JSON.stringify([{ ...shop, previousJobKind: "freelance", previousJobTitle: "Electricista" }]) };
+    expect(missing(JSON.stringify([shop]))).toEqual([]);
+    const value = (id: string) => flattenCeacFields(buildCeacPages(answers)).filter((row) => row.id === id).map((row) => row.valueEn);
+    expect(value("previousJobTitle")).toEqual(["OWNER"]);
+    expect(value("previousSupervisor")).toEqual(["DO NOT KNOW"]);
+    expect(value("previousSupervisorSurnames~2")).toEqual(["DO NOT KNOW"]);
+    expect(value("previousJobTitle~2")).toHaveLength(1);
+  });
+
+  it("keeps an earlier job done at home at the corrected address", () => {
+    const mine = { ...JOB, previousJobKind: "freelance", previousWorkFromHome: "yes" };
+    const answers = { ...mine, otherPreviousJobs: JSON.stringify([mine, JOB]) };
+    const patch = changePatch(answers, { homeStreet: "Calle 99" });
+    expect(patch.previousEmployerStreet).toBe("Calle 99");
+    expect(JSON.parse(String(patch.otherPreviousJobs)).map((job: Record<string, string>) => job.previousEmployerStreet)).toEqual(["Calle 99", "Calle 1"]);
   });
 });

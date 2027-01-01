@@ -16,8 +16,10 @@ describe("family answers", () => {
     expect(isParentUnknown("mother", answers)).toBe(false);
     for (const id of ["fatherSurnames", "fatherGivenNames", "fatherBirthDate"]) {
       expect(isValidAnswer(ds160FieldById(id)!, answers[id])).toBe(true);
-      expect(row(answers, id)).toBe("DO NOT KNOW");
     }
+    expect(row(answers, "fatherSurnames")).toBe("DO NOT KNOW");
+    // The form takes these away when there is no name.
+    for (const id of ["fatherBirthDate", "fatherInUs"]) expect(row(answers, id)).toBeUndefined();
     expect(isParentUnknown("father", parentUnknownAnswers("father", false))).toBe(false);
   });
 

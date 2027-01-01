@@ -20,6 +20,7 @@ type Flag = {
   detailEs: string;
   citation: string | null;
   chapter: string;
+  fieldId?: string;
   severity: string;
 };
 
@@ -31,6 +32,8 @@ type ReviewState = {
   blockers?: { missing: Array<{ id: string; chapter: string; labelEs: string }>; flags: Flag[] };
 };
 
+const LOAD_FAILED = "No pudimos abrir tu expediente. Revisa tu internet y recarga la página.";
+
 export function ExpedienteReview() {
   const searchParams = useSearchParams();
   const requestedViajero = searchParams.get("viajero");
@@ -41,7 +44,8 @@ export function ExpedienteReview() {
   const [flags, setFlags] = useState<Flag[]>([]);
   const [, setMissing] = useState<Array<{ id: string; chapter: string; labelEs: string }>>([]);
   const [unlocked, setUnlocked] = useState(false);
-  const [busy, setBusy] = useState(false);
+  // Until the answers arrive, everything would look missing.
+  const [busy, setBusy] = useState(true);
   const [note, setNote] = useState<string | null>(null);
   const [price, setPrice] = useState(199000);
   const [openChapter, setOpenChapter] = useState<string | null>(null);
@@ -55,7 +59,7 @@ export function ExpedienteReview() {
         const response = await fetch(`/api/expediente${query}`);
         if (await redirectIfPersonalConsentRequired(response, "/expediente/revision")) return;
         if (!response.ok) {
-          if (!cancelled) setNote("Inicia sesión para validar tu expediente.");
+          if (!cancelled) setNote(response.status === 401 ? "Inicia sesión para validar tu expediente." : LOAD_FAILED);
           return;
         }
         const data = (await response.json()) as {
@@ -78,7 +82,9 @@ export function ExpedienteReview() {
         setUnlocked(data.readyForCheckout === true && data.active?.readyForCheckout === true);
         if (data.pricing?.serviceTotalCop) setPrice(data.pricing.serviceTotalCop);
       } catch {
-        if (!cancelled) setNote("Inicia sesión para validar tu expediente.");
+        if (!cancelled) setNote(LOAD_FAILED);
+      } finally {
+        if (!cancelled) setBusy(false);
       }
     }
     void load();
@@ -106,6 +112,7 @@ export function ExpedienteReview() {
   const readyToPay = unlocked && issues.length === 0;
 
   async function validate() {
+    if (note === LOAD_FAILED) return;
     if (!travelerId) {
       setMissing(
         chapters.flatMap((chapter) =>
@@ -135,6 +142,8 @@ export function ExpedienteReview() {
           ? "Tu DS-160 quedó listo. El siguiente paso es el pago del servicio."
           : "Todavía hay campos o puntos abiertos. Corrígelos para dejar el expediente listo.",
       );
+    } catch {
+      setNote("No pudimos validar. Revisa tu internet e inténtalo otra vez.");
     } finally {
       setBusy(false);
     }
@@ -178,7 +187,7 @@ export function ExpedienteReview() {
               const invalid = invalidInChapter > 0;
               const expanded = openChapter === chapter.id;
               const panelId = `pendientes-${chapter.id}`;
-              const complete = chapterIssues.length === 0 && total > 0;
+              const complete = chapterIssues.length === 0;
               const action = invalid ? "Corregir" : complete ? null : "Completar";
               const href = withViajero(
                 chapterIssues[0]
@@ -190,8 +199,8 @@ export function ExpedienteReview() {
                 <section key={chapter.id} className="ex-panel ex-review-card">
                   <div className="ex-review-row">
                     <ReviewRing
-                      percent={Math.round((done / Math.max(total, 1)) * 100)}
-                      label={`${done}/${total}`}
+                      percent={total > 0 ? Math.round((done / total) * 100) : 100}
+                      label={total > 0 ? `${done}/${total}` : "–"}
                       small
                     />
                     <div className="ex-review-copy">
@@ -212,9 +221,9 @@ export function ExpedienteReview() {
                           <VkIcon name="chevron" size={16} />
                         </button>
                       ) : (
-                        <p className={`ex-review-status ${complete ? "done" : "missing"}`}>
-                          <VkIcon name={complete ? "check" : "alert"} size={14} />
-                          {complete ? "Completo" : "Falta"}
+                        <p className="ex-review-status done">
+                          <VkIcon name="check" size={14} />
+                          {chapter.id === "foto" && answers.photoLater === "yes" ? "La haces después" : "Completo"}
                         </p>
                       )}
                     </div>
@@ -260,8 +269,8 @@ export function ExpedienteReview() {
                       <strong>Fuente oficial:</strong> {flag.citation}
                     </p>
                   ) : null}
-                  <Link href={withViajero(`/expediente/${flag.chapter}`, viajeroId)} className="ex-edit-link">
-                    Corregir en la sección
+                  <Link href={withViajero(`/expediente/${flag.chapter}${flag.fieldId ? `?pregunta=${encodeURIComponent(flag.fieldId)}` : ""}`, viajeroId)} className="ex-edit-link">
+                    {flag.fieldId ? "Corregir" : "Corregir en la sección"}
                   </Link>
                 </div>
               ))}
@@ -288,7 +297,7 @@ export function ExpedienteReview() {
                   Validar expediente
                 </button>
               )}
-              {note ? <p className="ex-pay-text">{note}</p> : null}
+              <div role="status">{note ? <p className="ex-pay-text">{note}</p> : null}</div>
             </div>
           </aside>
         </div>

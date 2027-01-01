@@ -1,11 +1,14 @@
 import { expect, type Page } from "@playwright/test";
 import { COUNTRY_FIELD_IDS } from "@/components/app/country-field";
+import { LIST_FIELD_IDS } from "@/components/app/list-field";
 import { PLACE_GROUPS } from "@/components/app/place-fields";
 import { clientChapters, clientFieldsForChapter } from "@/lib/expediente/client-schema";
 import { isParentUnknown, parentForScreen, relativesInUs, RELATIVES_OPTIONS } from "@/lib/expediente/family";
-import { checklistItems, type DossierScreen } from "@/lib/expediente/screens";
+import { optionsFor } from "@/lib/expediente/options";
+import { checklistItems, toggleFor, type DossierScreen } from "@/lib/expediente/screens";
+import { entryTitle } from "@/lib/expediente/screen-copy";
 import { entryFields, repeatUi } from "@/lib/expediente/repeat-screens";
-import { contactSourceAllowed, US_HISTORY_OPTIONS, usHistory } from "@/lib/expediente/trip";
+import { US_HISTORY_OPTIONS, usHistory } from "@/lib/expediente/trip";
 import { isSupervisorUnknown } from "@/lib/expediente/work";
 import { hiddenScreenFields, wizardSteps } from "@/lib/expediente/wizard";
 import countries from "@/lib/geo/countries.json";
@@ -76,14 +79,15 @@ export class BrowserTraveler {
       const other = new BrowserTraveler(page, wanted, saved);
       const { screens } = repeatUi(listId);
       for (const [part, screen] of screens.entries()) {
-        await expect(page.getByRole("heading", { level: 1, name: screen.titleEs })).toBeVisible();
-        const fields = entryFields(screen);
-        if (screen.id === "previous-workplace" && isSupervisorUnknown(wanted)) {
+        await expect(page.getByRole("heading", { level: 1, name: entryTitle(screen, wanted) })).toBeVisible();
+        const fields = entryFields(listId, screen, wanted);
+        if (screen.id === "previous-workplace" && wanted.previousJobKind === "employed" && isSupervisorUnknown(wanted)) {
           await page.getByLabel("No recuerdo a mi jefe").check();
           await other.savedAs("previousSupervisor");
         }
         const placed = new Set<string>();
         for (const field of fields) {
+          if (hiddenScreenFields(screen.id, wanted).has(field.id)) continue;
           const place = PLACE_GROUPS.find((item) => [item.countryId, item.cityId, item.stateId, item.streetId].includes(field.id));
           if (place ? placed.has(place.id) : text(wanted[field.id]) === "" || text(saved[field.id]) === text(wanted[field.id])) continue;
           if (place) placed.add(place.id);
@@ -103,14 +107,14 @@ export class BrowserTraveler {
     if (group) return this.place(group.id, fields);
     const value = wanted[field.id];
     const control = page.locator(`[id="${field.id}"]`);
-    const toggle = screen.toggles?.[field.id];
+    const toggle = toggleFor(screen, field.id, { ...this.saved, birthDate: wanted.birthDate ?? null });
     if (toggle) {
       // A box that already shows the answer is saved with Continue.
       if ((await control.isChecked()) === (value === toggle.checked)) return;
       await control.setChecked(value === toggle.checked);
     } else if (value === DO_NOT_KNOW || value === DOES_NOT_APPLY) await page.locator(".ex-field").filter({ has: control }).locator(".ex-dna").click();
     else if (field.type === "checkbox") await control.check();
-    else if (field.id === "countriesVisited" || field.id === "languages") {
+    else if (LIST_FIELD_IDS.has(field.id)) {
       const list = text(value).split(", ").filter((item) => !text(this.saved[field.id] ?? screen.defaults?.[field.id]).split(", ").includes(item));
       if (list.length === 0) return;
       for (const item of list) {
@@ -123,7 +127,7 @@ export class BrowserTraveler {
     } else if (field.type === "select" || field.type === "yesno") {
       if ((await control.evaluate((element) => element.tagName)) === "SELECT") await control.selectOption(text(value));
       else {
-        const options = (field.options ?? []).filter((option) => field.id !== "contactSource" || contactSourceAllowed(option.value, this.saved));
+        const options = optionsFor(field, screen.id, this.saved);
         await control.getByRole("button").nth(options.findIndex((option) => option.value === value)).click();
       }
     } else if ((await control.evaluate((element) => element.tagName)) === "SELECT") await control.selectOption(text(value));
@@ -139,7 +143,7 @@ export class BrowserTraveler {
       await page.locator(`[id="${id}"]`).getByRole("button").nth(options.findIndex((option) => option.value === selected)).click();
       await this.savedAs(id);
       if (selected === "been" && wanted.hadUsVisa === "no") {
-        await page.getByLabel("Entré sin visa").check();
+        await page.getByLabel("Nunca he tenido visa").check();
         await this.savedAs("hadUsVisa");
       }
     }
@@ -148,7 +152,7 @@ export class BrowserTraveler {
       await page.getByLabel(/^No sé nada de/).check();
       await this.savedAs(`${parent}GivenNames`);
     }
-    if (screen.id === "previous-workplace" && isSupervisorUnknown(wanted)) {
+    if (screen.id === "previous-workplace" && wanted.previousJobKind === "employed" && isSupervisorUnknown(wanted)) {
       await page.getByLabel("No recuerdo a mi jefe").check();
       await this.savedAs("previousSupervisor");
     }

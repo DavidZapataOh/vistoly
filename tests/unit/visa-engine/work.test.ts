@@ -52,12 +52,14 @@ describe("work answers", () => {
   it("does not carry a company over as a school", () => {
     const company = { workStatus: "employed", employerName: "ACME" };
     expect(withWorkAnswers(company, { workStatus: "student" }).employerName).toBe("");
-    expect(withWorkAnswers(company, { workStatus: "business" }).employerName).toBeUndefined();
+    expect(withWorkAnswers(company, { workStatus: "business" }).employerName).toBe("");
   });
 
   it("write countries and languages in English", () => {
-    expect(row({ traveledAbroad: "yes", countriesVisited: "ESP, USA" }, "countriesVisited")).toBe("SPAIN, UNITED STATES OF AMERICA");
-    expect(row({ languages: "Español, Inglés, Kogui" }, "languages")).toBe("SPANISH, ENGLISH, KOGUI");
+    const trips = { traveledAbroad: "yes", countriesVisited: "ESP, USA" };
+    expect([row(trips, "countriesVisited"), row(trips, "countriesVisited~2")]).toEqual(["SPAIN", "UNITED STATES OF AMERICA"]);
+    const spoken = { languages: "Español, Inglés, Kogui" };
+    expect([row(spoken, "languages"), row(spoken, "languages~2"), row(spoken, "languages~3")]).toEqual(["SPANISH", "ENGLISH", "KOGUI"]);
     expect(row({ homeCountry: "VEN" }, "homeCountry")).toBe("VENEZUELA");
   });
 

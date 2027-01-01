@@ -141,7 +141,7 @@ export function formatCeacStreet(value: string): { lines: string[]; cut: boolean
   };
   let lines = split(clean);
   if (lines.length > 2) lines = split(SHORT_WORDS.reduce((text, [long, short]) => text.replace(long, short), clean));
-  return { lines: lines.slice(0, 2), cut: lines.length > 2 };
+  return { lines: lines.slice(0, 2), cut: lines.length > 2 || clean.split(" ").some((word) => word.length > STREET_LINE) };
 }
 
 /** Cities and states have room for 20 letters. `cut` says that even the short version lost some. */
@@ -184,10 +184,11 @@ export function formatCeacValue(
   if (typeof value === "number") return String(Math.round(value));
   const raw = collapseWhitespace(String(value));
   if (!raw) return "";
-  if (options?.type === "date" || /^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+  // Some people write a phone with the same dashes as a date.
+  if (options?.type === "tel") return formatCeacPhone(raw);
+  if (options?.type === "date" || (!options?.type && /^\d{4}-\d{2}-\d{2}$/.test(raw))) {
     return formatCeacDate(raw);
   }
-  if (options?.type === "tel") return formatCeacPhone(raw);
   if (raw === "yes") return "YES";
   if (raw === "no") return "NO";
   if (raw === "does_not_apply" || raw === "DOES_NOT_APPLY") return "DOES NOT APPLY";

@@ -27,6 +27,7 @@ const SELECT_DEFAULTS: Record<string, string> = {
   tripPurpose: "tourism",
   payer: "self",
   workStatus: "retired",
+  previousJobKind: "same",
 };
 
 function defaultValue(field: Ds160Field): Ds160AnswerValue {
@@ -41,6 +42,7 @@ function defaultValue(field: Ds160Field): Ds160AnswerValue {
     return "COL";
   }
   if (field.id === "passportNumber") return "AO123456";
+  if (field.id === "nationalId") return "1020304050";
   return "VALOR";
 }
 

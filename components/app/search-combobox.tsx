@@ -16,9 +16,12 @@ export function SearchCombobox({
   emptyLabel,
   invalid,
   describedBy,
+  unfinished,
   onQueryChange,
   onSelect,
 }: {
+  /** What is written here has not been chosen, so it is not saved. */
+  unfinished?: boolean;
   id: string;
   label: string;
   value: string;
@@ -68,6 +71,7 @@ export function SearchCombobox({
         aria-activedescendant={open && items[activeIndex] ? `${listId}-${activeIndex}` : undefined}
         aria-invalid={invalid || undefined}
         aria-describedby={describedBy}
+        data-unfinished={unfinished || undefined}
         autoComplete="off"
         placeholder={placeholder}
         value={value}
@@ -93,6 +97,7 @@ export function SearchCombobox({
           }
         }}
       />
+      {open && value.trim() && items.length === 0 ? <p className="ex-field-note">No lo encontramos. Revisa cómo está escrito.</p> : null}
       {open && items.length > 0 ? (
         <ul id={listId} className="ex-combobox-list" role="listbox">
           {items.map((option, index) => (

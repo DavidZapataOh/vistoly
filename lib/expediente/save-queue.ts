@@ -21,7 +21,9 @@ export function createSaveQueue(send: Send, onState: (state: SaveState) => void)
   let timer: ReturnType<typeof setTimeout> | undefined;
   let running: Promise<unknown> = Promise.resolve();
   let last: SaveResult | null = null;
+  let inFlight: Ds160Answers | null = null;
   const stored = new Map<string, string>();
+  const sent = new Set<string>();
 
   function run(): Promise<unknown> {
     clearTimeout(timer);
@@ -29,10 +31,17 @@ export function createSaveQueue(send: Send, onState: (state: SaveState) => void)
       if (!pending) return;
       const patch = pending;
       pending = null;
+      inFlight = patch;
       last = await send(target, patch).catch(() => null);
       // What was not saved goes along with the next attempt, unless it changed since.
       if (!last) pending = { ...patch, ...(pending ?? {}) };
-      else for (const [id, value] of Object.entries(patch)) stored.set(id, JSON.stringify(value));
+      else {
+        for (const [id, value] of Object.entries(patch)) {
+          stored.set(id, JSON.stringify(value));
+          sent.add(id);
+        }
+      }
+      inFlight = null;
       if (!last || !pending) onState(last ? "saved" : null);
     });
     settled = running;
@@ -47,20 +56,33 @@ export function createSaveQueue(send: Send, onState: (state: SaveState) => void)
       clearTimeout(timer);
       timer = setTimeout(() => void run(), PAUSE_MS);
     },
-    /** Leaves everything saved, also the answers that were filled in for the traveler. */
-    async commit(travelerId: string, answers: Ds160Answers): Promise<SaveResult | null> {
-      clearTimeout(timer);
-      await running;
-      const unsaved = Object.entries(answers).filter(([id, value]) => stored.get(id) !== JSON.stringify(value));
-      if (unsaved.length === 0 && !pending && last) return last;
+    /** What the server already has. Sending it back would undo what was changed since on another device. */
+    known(answers: Ds160Answers) {
+      for (const [id, value] of Object.entries(answers)) stored.set(id, JSON.stringify(value));
+    },
+    /**
+     * Leaves everything saved. The screen being left goes too, because some of its answers
+     * were only proposed by the passport or the diagnosis until now.
+     */
+    async commit(travelerId: string, answers: Ds160Answers, screenIds: string[] = []): Promise<SaveResult | null> {
+      const confirmed = screenIds.filter((id) => !sent.has(id) && answers[id] !== undefined);
+      const unsaved = Object.entries(answers).filter(([id, value]) => confirmed.includes(id) || stored.get(id) !== JSON.stringify(value));
+      if (unsaved.length === 0 && !pending && last) {
+        await running;
+        if (last && !pending) return last;
+      }
       target = travelerId;
-      pending = Object.fromEntries(unsaved);
+      // Set before waiting for the save in progress, so whatever is typed meanwhile goes on top.
+      pending = { ...(pending ?? {}), ...Object.fromEntries(unsaved) };
       onState("saving");
       await run();
       return last;
     },
     flush() {
-      if (pending) void run();
+      if (!pending) return;
+      if (!inFlight) return void run();
+      // The page is closing and will not be here when the request in progress ends.
+      void send(target, { ...inFlight, ...pending }).catch(() => null);
     },
   };
 }

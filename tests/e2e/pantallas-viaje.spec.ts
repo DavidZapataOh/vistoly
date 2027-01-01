@@ -11,7 +11,7 @@ const SCANNED = {
 };
 
 test("the trip goes from what the diagnosis knows to the hotel", async ({ page }) => {
-  const saved = await openDossier(page, "plan-viaje", SCANNED);
+  const saved = await openDossier(page, "plan-viaje", {}, "titular", SCANNED);
   await expect(page.getByRole("heading", { name: "Esto nos contaste de tu viaje" })).toBeVisible();
   await page.getByRole("button", { name: "Está bien" }).click();
 
@@ -56,7 +56,7 @@ test("the hotel can be the contact and only its phone is asked", async ({ page }
     usCity: "Miami",
     usState: "FL",
   });
-  await page.getByRole("button", { name: "No conozco a nadie" }).click();
+  await page.getByRole("button", { name: "No, o prefiero poner mi hotel" }).click();
   await expect(page.getByText("ponemos tu hotel")).toBeVisible();
   await expect(page.locator("#usContactName")).toHaveCount(0);
   await page.getByLabel("Teléfono del hotel donde te quedas").fill("+1 305 555 0100");
@@ -71,11 +71,12 @@ test("the hotel can be the contact and only its phone is asked", async ({ page }
 });
 
 test("a first trip is one answer, and an earlier visa opens its own screen", async ({ page }) => {
-  const saved = await openDossier(page, "viajes-anteriores", SCANNED);
+  const saved = await openDossier(page, "viajes-anteriores", {}, "titular", SCANNED);
   await expect(page.getByRole("button", { name: "No, sería mi primera vez" })).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "Tuve visa, pero no viajé" }).click();
+  await page.locator("#visaRefused").getByRole("button", { name: "No" }).click();
   await page.getByRole("button", { name: "Continuar" }).click();
-  await expect(page.getByRole("heading", { name: "Tu visa anterior" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Tu última visa americana" })).toBeVisible();
   await page.getByLabel("Fecha en que te la dieron").fill("2015-03-10");
   await page.getByRole("button", { name: "No lo sé" }).click();
   await page.getByRole("button", { name: "Continuar" }).click();
@@ -92,7 +93,7 @@ test("a first trip is one answer, and an earlier visa opens its own screen", asy
 });
 
 test("the preselected first trip is saved when continuing", async ({ page }) => {
-  const saved = await openDossier(page, "viajes-anteriores", SCANNED);
+  const saved = await openDossier(page, "viajes-anteriores", {}, "titular", SCANNED);
   await page.getByRole("button", { name: "Continuar" }).click();
   await expect(page).toHaveURL(/contacto-eeuu/);
   expect(saved).toMatchObject({ beenToUs: "no", hadUsVisa: "no", visaRefused: "no" });

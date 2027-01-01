@@ -2,9 +2,10 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { SearchCombobox } from "@/components/app/search-combobox";
-import { DOES_NOT_APPLY } from "@/lib/visa-engine/answer-validation";
+import { DO_NOT_KNOW, DOES_NOT_APPLY } from "@/lib/visa-engine/answer-validation";
 import {
   cityValueForPlace,
+  exactPlace,
   countryLabel,
   isColombiaCountry,
   loadCountries,
@@ -151,7 +152,8 @@ export function PlaceFields({
   const [changingCountry, setChangingCountry] = useState(false);
   const [countryQuery, setCountryQuery] = useState("");
   const [cityDraft, setCityDraft] = useState<string | null>(null);
-  const cityQuery = cityDraft ?? (city === DOES_NOT_APPLY ? "" : city);
+  const leftOut = city === DOES_NOT_APPLY || city === DO_NOT_KNOW;
+  const cityQuery = cityDraft ?? (leftOut ? "" : city);
 
   useEffect(() => {
     let cancelled = false;
@@ -179,7 +181,7 @@ export function PlaceFields({
   function errorFor(id: string) {
     return errors[id] ? (
       <p id={`${id}-error`} className="ex-field-error" role="alert">
-        {errors[id]}
+        {id === group.cityId && colombia && cityQuery.trim() && !city ? "Elige tu ciudad de la lista." : errors[id]}
       </p>
     ) : null;
   }
@@ -210,18 +212,17 @@ export function PlaceFields({
           label="Buscar país"
           value={countryQuery}
           placeholder="Escribe un país"
+          unfinished={countryQuery.trim() !== ""}
           options={countryMatches.map((item) => ({ id: item.code, label: item.name }))}
           onQueryChange={setCountryQuery}
           onSelect={(option) => {
-            const nextCountry = option.id;
-            const patch: Ds160Answers = { [group.countryId]: nextCountry };
-            if (!isColombiaCountry(nextCountry)) {
-              patch[group.cityId] = "";
-              if (group.stateId) patch[group.stateId] = "";
+            // A city belongs to its country, whichever way the traveler changes it.
+            if (option.id !== country) {
+              onPatch({ [group.countryId]: option.id, [group.cityId]: "", ...(group.stateId ? { [group.stateId]: "" } : {}) });
+              setCityDraft(null);
             }
-            onPatch(patch);
             setChangingCountry(false);
-            setCityDraft("");
+            setCountryQuery("");
           }}
         />
       ) : null}
@@ -241,7 +242,7 @@ export function PlaceFields({
         </div>
       ) : null}
 
-      {cityField && city !== DOES_NOT_APPLY ? (
+      {cityField && !leftOut ? (
         colombia ? (
           <div className="ex-field">
             <SearchCombobox
@@ -253,12 +254,19 @@ export function PlaceFields({
               emptyLabel={customCity}
               invalid={Boolean(errors[cityField.id])}
               describedBy={errors[cityField.id] ? `${cityField.id}-error` : undefined}
+              unfinished={cityQuery.trim() !== "" && !city}
               onQueryChange={(query) => {
                 setCityDraft(query);
+                // What is saved is always what the box says, and the department goes with the town.
+                const exact = exactPlace(places, query);
+                const typed = !exact && query.trim() && searchPlaces(places, query).length === 0 ? query.trim() : "";
+                const keepsState = typed && city && !places.some((place) => cityValueForPlace(place) === city);
+                const patch: Ds160Answers = { [group.cityId]: exact ? cityValueForPlace(exact) : typed };
+                if (group.stateId && !keepsState) patch[group.stateId] = exact?.department ?? "";
+                onPatch(patch);
               }}
               onSelect={(option) => {
                 if (option.id === "__custom__") {
-                  onPatch({ [group.cityId]: cityQuery.trim() });
                   setCityDraft(cityQuery.trim());
                   return;
                 }
@@ -288,6 +296,20 @@ export function PlaceFields({
             {errorFor(cityField.id)}
           </div>
         )
+      ) : null}
+
+      {cityField?.doesNotKnow ? (
+        <button
+          type="button"
+          className="ex-dna"
+          aria-pressed={city === DO_NOT_KNOW}
+          onClick={() => {
+            setCityDraft(null);
+            onPatch({ [group.cityId]: city === DO_NOT_KNOW ? "" : DO_NOT_KNOW });
+          }}
+        >
+          No lo sé
+        </button>
       ) : null}
 
       {cityField?.doesNotApply && (!colombia || city === DOES_NOT_APPLY) ? (

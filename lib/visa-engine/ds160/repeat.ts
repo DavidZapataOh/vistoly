@@ -1,4 +1,4 @@
-import type { Ds160AnswerValue, Ds160Answers } from "./types";
+import type { Ds160AnswerValue, Ds160Answers, Ds160Field } from "./types";
 
 /** Questions the DS-160 repeats for every job, trip, or person. The first answer uses the plain fields. */
 export type RepeatGroup = {
@@ -22,6 +22,8 @@ export const REPEAT_GROUPS: RepeatGroup[] = [
   {
     listId: "otherPreviousJobs",
     fields: [
+      "previousJobKind",
+      "previousWorkFromHome",
       "previousEmployer",
       "previousEmployerCountry",
       "previousEmployerStreet",
@@ -36,15 +38,25 @@ export const REPEAT_GROUPS: RepeatGroup[] = [
       "previousJobEnd",
       "previousJobDuties",
     ],
-    max: 10,
+    // "Previous two employers only", says the help of the form.
+    max: 1,
   },
   {
     listId: "otherSchools",
     fields: ["schoolName", "schoolCourse", "schoolStart", "schoolEnd", "schoolCountry", "schoolStreet", "schoolCity", "schoolState", "schoolPostal"],
     max: 10,
   },
-  { listId: "otherCompanions", fields: ["companionName", "companionSurnames", "companionRelationship"], max: 15 },
-  { listId: "otherUsVisits", fields: ["lastArrivalDate", "lastStayDays"], max: 4 },
+  { listId: "otherCompanions", fields: ["companionName", "companionSurnames", "companionRelationship"], max: 7 },
+  { listId: "otherUsVisits", fields: ["lastArrivalDate", "lastStayDays", "lastStayPeriod"], max: 4 },
+  { listId: "otherNationalities", fields: ["otherNationality", "otherPassport", "otherPassportNumber"], max: 3 },
+  { listId: "otherUsLicenses", fields: ["usDriverLicenseNumber", "usDriverLicenseState"], max: 2 },
+  { listId: "moreOtherNames", fields: ["otherNames", "otherGivenNames"], max: 3 },
+  { listId: "otherLostPassports", fields: ["lostPassportCountry", "lostPassportNumber", "lostPassportExplain"], max: 3 },
+  {
+    listId: "otherMilitary",
+    fields: ["militaryCountry", "militaryBranch", "militaryRank", "militarySpecialty", "militaryStart", "militaryEnd"],
+    max: 2,
+  },
   {
     listId: "otherFormerSpouses",
     fields: [
@@ -65,7 +77,7 @@ export const REPEAT_GROUPS: RepeatGroup[] = [
   {
     listId: "otherImmediateRelatives",
     fields: ["relativeName", "relativeSurnames", "relativeRelationship", "relativeStatus"],
-    max: 15,
+    max: 6,
   },
 ];
 
@@ -101,6 +113,16 @@ export function writeEntries(entries: RepeatEntry[]): string {
 /** All the answers as they read for one entry, without anything left from the first one. */
 export function entryAnswers(group: RepeatGroup, answers: Ds160Answers, entry: RepeatEntry): Ds160Answers {
   return { ...answers, ...group.context, ...Object.fromEntries(group.fields.map((id) => [id, ""])), ...entry };
+}
+
+/** False when another answer of the same entry makes this question pointless, like the boss of someone who had a business. */
+export function appliesToEntry(group: RepeatGroup, field: Ds160Field, entry: Ds160Answers): boolean {
+  const rule = field.showIf;
+  if (!rule || !group.fields.includes(rule.field)) return true;
+  const answer = entry[rule.field];
+  if (rule.in) return rule.in.includes(answer ?? null);
+  if (rule.notIn) return !rule.notIn.includes(answer ?? null);
+  return rule.notEquals !== undefined ? answer !== rule.notEquals : answer === rule.equals;
 }
 
 /** Id of a question for the second entry on, such as schoolName~2. */

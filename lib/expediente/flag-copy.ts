@@ -1,4 +1,36 @@
+import { ds160FieldById } from "@/lib/visa-engine/ds160/schema";
+
 export const RULE_FLAG_COPY: Record<string, { titleEs: string; detailEs: string; chapter: string }> = {
+  arrival_in_past: {
+    titleEs: "La fecha de ida ya pasó",
+    detailEs: "Pon la fecha en que piensas viajar ahora.",
+    chapter: "plan-viaje",
+  },
+  marriage_end_before_start: {
+    titleEs: "El matrimonio termina antes de empezar",
+    detailEs: "Revisa la fecha del matrimonio y la fecha en que terminó.",
+    chapter: "familia",
+  },
+  payer_employer_without_job: {
+    titleEs: "Pusiste que paga tu empresa, pero no tienes empleo",
+    detailEs: "Cambia quién paga el viaje, o revisa a qué te dedicas.",
+    chapter: "plan-viaje",
+  },
+  partner_in_us_missing: {
+    titleEs: "Tu pareja está en Estados Unidos y no la pusiste en tu familia",
+    detailEs: "Agrégala en la pregunta sobre tu familia en Estados Unidos.",
+    chapter: "familia",
+  },
+  relative_contact_missing: {
+    titleEs: "Tu contacto es familiar, pero dijiste que no tienes familia allá",
+    detailEs: "Revisa si ese familiar va en la pregunta sobre tu familia en Estados Unidos.",
+    chapter: "familia",
+  },
+  child_pays_own_trip: {
+    titleEs: "Un niño aparece pagando su propio viaje",
+    detailEs: "Lo normal es que lo pague su papá o su mamá. Revisa quién paga.",
+    chapter: "plan-viaje",
+  },
   passport_expired: {
     titleEs: "El pasaporte está vencido",
     detailEs: "El pasaporte debe estar vigente para viajar. Actualiza la fecha de vencimiento o el documento.",
@@ -75,6 +107,16 @@ export const RULE_FLAG_COPY: Record<string, { titleEs: string; detailEs: string;
     detailEs: "Revisa el historial consular para que el diagnóstico y el expediente digan lo mismo.",
     chapter: "viajes-anteriores",
   },
+  school_end_before_start: {
+    titleEs: "Los estudios terminan antes de empezar",
+    detailEs: "Revisa las dos fechas de tus estudios.",
+    chapter: "trabajo-estudios",
+  },
+  military_end_before_start: {
+    titleEs: "El servicio militar termina antes de empezar",
+    detailEs: "Revisa las dos fechas del servicio militar.",
+    chapter: "antecedentes",
+  },
   stay_length_mismatch_scanner: {
     titleEs: "La duración del viaje no coincide con el diagnóstico",
     detailEs: "El diagnóstico y el expediente indican duraciones distintas. El cónsul compara las fechas con lo que cuentas.",
@@ -82,19 +124,28 @@ export const RULE_FLAG_COPY: Record<string, { titleEs: string; detailEs: string;
   },
 };
 
-export function copyForRule(ruleId: string | null | undefined) {
-  if (!ruleId) {
+const UNKNOWN_RULE = {
+  titleEs: "Punto por revisar",
+  detailEs: "Hay una contradicción que conviene aclarar antes de continuar.",
+  chapter: "plan-viaje",
+};
+
+export type FlagCopy = { titleEs: string; detailEs: string; chapter: string; fieldId?: string };
+
+/** The rules about any question carry its id after a colon, so the review can open that question. */
+export function copyForRule(ruleId: string | null | undefined): FlagCopy {
+  const [rule, fieldId] = String(ruleId ?? "").split(":");
+  const field = fieldId ? ds160FieldById(fieldId) : undefined;
+  if (field && rule === "date_against_birth") {
     return {
-      titleEs: "Punto por revisar",
-      detailEs: "Hay una contradicción que conviene aclarar antes de continuar.",
-      chapter: "plan-viaje",
+      titleEs: "Hay una fecha que no cuadra con tu nacimiento",
+      detailEs: `Revisa "${field.labelEs}" y tu fecha de nacimiento.`,
+      chapter: field.chapter,
+      fieldId: field.id,
     };
   }
-  return (
-    RULE_FLAG_COPY[ruleId] ?? {
-      titleEs: "Punto por revisar",
-      detailEs: "Hay una contradicción que conviene aclarar antes de continuar.",
-      chapter: "plan-viaje",
-    }
-  );
+  if (field && rule === "answers_contradict") {
+    return { titleEs: "Hay dos respuestas que no cuadran", detailEs: `Revisa "${field.labelEs}".`, chapter: field.chapter, fieldId: field.id };
+  }
+  return RULE_FLAG_COPY[rule!] ?? UNKNOWN_RULE;
 }

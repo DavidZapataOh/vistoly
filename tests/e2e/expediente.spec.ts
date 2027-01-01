@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { completeDs160Answers } from "../helpers/complete-ds160";
 import { grantPermanentE2eSession } from "../helpers/e2e-session";
+import { openDossier } from "../helpers/open-dossier";
 
 test.beforeEach(async ({ page }) => {
   await grantPermanentE2eSession(page);
@@ -61,20 +62,20 @@ test("expediente hub renders D1 tokens and chapter rows", async ({ page }) => {
 });
 
 test("wizard navigation moves between screens", async ({ page }) => {
-  await page.goto("/expediente/pasaporte-personal?pregunta=nationalId");
+  await openDossier(page, "pasaporte-personal?pregunta=nationalId", {});
   await expect(page.getByRole("heading", { name: "Tu cédula" })).toBeVisible();
   await page.getByLabel("Número de cédula").fill("1020304050");
   await page.getByRole("button", { name: "Continuar" }).click();
   await expect(page.getByRole("heading", { name: "¿Cuál es tu estado civil?" })).toBeVisible();
   await page.getByRole("button", { name: "Anterior" }).click();
   await expect(page.getByRole("heading", { name: "Tu cédula" })).toBeVisible();
-  await expect(page.getByRole("checkbox", { name: "Tengo otra nacionalidad" })).not.toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "Tengo o tuve otra nacionalidad" })).not.toBeChecked();
   await assertBannedCopyAbsent(page);
   await assertNoHorizontalOverflow(page);
 });
 
 test("continuar rejects a future birth date, a bad passport, and a bad email", async ({ page }) => {
-  await page.goto("/expediente/pasaporte-personal?pregunta=birthDate");
+  await openDossier(page, "pasaporte-personal?pregunta=birthDate", {});
   await expect(page.locator("#birthDate")).toBeVisible();
   await expect
     .poll(async () => {
@@ -104,19 +105,18 @@ test("continuar rejects a future birth date, a bad passport, and a bad email", a
 });
 
 test("continuar stays on an empty required field and does not mark progress complete", async ({ page }) => {
-  await page.goto("/expediente/pasaporte-personal");
+  await openDossier(page, "pasaporte-personal", {});
   await expect(page.getByRole("heading", { name: "Datos de tu pasaporte" })).toBeVisible();
-  const before = await page.getByRole("progressbar").getAttribute("aria-valuenow");
   await page.getByRole("button", { name: "Continuar" }).click();
   await expect(page.locator("#surnames-error")).toHaveText("Completa este dato.");
   await expect(page.getByRole("heading", { name: "Datos de tu pasaporte" })).toBeVisible();
   await expect(page.getByLabel("Apellidos")).toBeFocused();
-  await expect(page.getByRole("progressbar")).toHaveAttribute("aria-valuenow", before ?? "0");
+  await expect(page.locator(".ex-q-progress span.on")).toHaveCount(0);
   await assertNoHorizontalOverflow(page);
 });
 
 test("partial answers do not complete a chapter", async ({ page }) => {
-  await page.goto("/expediente/pasaporte-personal");
+  await openDossier(page, "pasaporte-personal", {});
   await page.getByLabel("Apellidos").fill("Lopez");
   await expect
     .poll(async () => Number(await page.getByRole("progressbar").getAttribute("aria-valuenow")))
@@ -126,7 +126,7 @@ test("partial answers do not complete a chapter", async ({ page }) => {
 });
 
 test("not having a national ID is an explicit answer", async ({ page }) => {
-  await page.goto("/expediente/pasaporte-personal?pregunta=nationalId");
+  await openDossier(page, "pasaporte-personal?pregunta=nationalId", {});
   await page.getByRole("button", { name: "Continuar" }).click();
   await expect(page.locator("#nationalId-error")).toContainText("No tengo cédula");
   await page.getByRole("button", { name: "No tengo cédula" }).click();
@@ -135,7 +135,7 @@ test("not having a national ID is an explicit answer", async ({ page }) => {
 });
 
 test("birth place asks country first and finds municipalities without accents", async ({ page }) => {
-  await page.goto("/expediente/pasaporte-personal?pregunta=birthCountry");
+  await openDossier(page, "pasaporte-personal?pregunta=birthCountry", {});
   await expect(page.getByRole("heading", { name: "¿Dónde naciste?" })).toBeVisible();
   await expect(page.getByText("Colombia")).toBeVisible();
   await expect(page.locator(".ex-q-progress span.on")).toHaveCount(0);
@@ -178,6 +178,7 @@ test("birth place save status settles and default country does not fill progress
             birthDate: "1990-04-12",
             nationality: "COL",
             passportNumber: "AX123456",
+            passportIssueCity: "Cali",
             passportIssueDate: "2022-08-20",
             passportExpiryDate: "2032-08-20",
           },

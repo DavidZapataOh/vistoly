@@ -134,7 +134,7 @@ describe("CEAC page mapping", () => {
   });
 
   it("gives the link to a social profile only when the user name is clean", () => {
-    expect(row({ socialInstagram: "@ana_gomez" }, "socialInstagram")?.helperEs).toContain("https://www.instagram.com/ana_gomez");
-    expect(row({ socialInstagram: "Ana Gomez" }, "socialInstagram")?.helperEs).not.toContain("http");
+    expect(row({ socialInstagram: "@ana_gomez" }, "socialUser")?.helperEs).toContain("https://www.instagram.com/ana_gomez");
+    expect(row({ socialInstagram: "Ana Gomez" }, "socialUser")?.helperEs).not.toContain("http");
   });
 });

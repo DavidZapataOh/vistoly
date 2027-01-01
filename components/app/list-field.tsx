@@ -8,7 +8,7 @@ import { normalizeSearch } from "@/lib/geo/normalize";
 import { countryLabel, loadCountries, searchCountries, type CountryOption } from "@/lib/geo/places";
 
 /** Questions with several answers, stored in one field separated by commas. */
-export const LIST_FIELD_IDS = new Set(["countriesVisited", "languages"]);
+export const LIST_FIELD_IDS = new Set(["countriesVisited", "languages", "permanentResidenceCountry"]);
 
 export function splitList(value: string): string[] {
   return value.split(",").map((item) => item.trim()).filter(Boolean);
@@ -19,15 +19,18 @@ export function ListField({
   label,
   value,
   error,
+  homeCountry,
   onChange,
 }: {
+  /** The country the traveler lives in is not one they visited. */
+  homeCountry?: string;
   id: string;
   label: string;
   value: string;
   error?: string;
   onChange: (value: string) => void;
 }) {
-  const isCountries = id === "countriesVisited";
+  const isCountries = id !== "languages";
   const [countries, setCountries] = useState<CountryOption[]>([]);
   const [query, setQuery] = useState("");
   const chosen = splitList(value);
@@ -49,7 +52,7 @@ export function ListField({
     if (!needle) return [];
     return LANGUAGES.filter(([name]) => normalizeSearch(name).includes(needle)).map(([name]) => ({ id: name, label: name }));
   }, [isCountries, countries, query]);
-  const options = matches.filter((option) => !chosen.includes(option.id) && !(isCountries && option.id === "COL"));
+  const options = matches.filter((option) => !chosen.includes(option.id) && !(isCountries && option.id === (homeCountry || "COL")));
   const typed = query.replace(/,/g, " ").trim();
   const custom = !isCountries && typed && matches.length === 0 ? `Usar “${typed}”` : null;
   const name = (item: string) => (isCountries ? countryLabel(item, countries) : item);
@@ -64,6 +67,7 @@ export function ListField({
         options={options}
         emptyLabel={custom}
         invalid={Boolean(error)}
+        unfinished={typed !== ""}
         describedBy={error ? `${id}-error` : undefined}
         onQueryChange={setQuery}
         onSelect={(option) => {

@@ -25,15 +25,3 @@ export function clientFieldsForChapter(chapterId: string, answers: Ds160Answers)
 export function clientProgress(answers: Ds160Answers) {
   return computeChapterProgress(CLIENT_DS160_SCHEMA, answers);
 }
-
-export function chapterStatus(
-  chapterId: string,
-  answers: Ds160Answers,
-  currentId?: string,
-): "done" | "current" | "review" | "pending" {
-  const progress = clientProgress(answers).chapters[chapterId];
-  if (progress && progress.total > 0 && progress.done === progress.total) return "done";
-  if (chapterId === currentId) return "current";
-  if (progress && progress.done > 0) return "current";
-  return "pending";
-}

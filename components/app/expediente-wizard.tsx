@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { MoneyInput } from "@/components/app/money-input";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import { ExpedienteShell } from "@/components/app/expediente-shell";
 import { COUNTRY_FIELD_IDS, CountryField } from "@/components/app/country-field";
 import { LIST_FIELD_IDS, ListField } from "@/components/app/list-field";
@@ -13,6 +13,7 @@ import { VkIcon } from "@/components/app/visual-kit";
 import { clientChapters, clientFieldsForChapter, clientProgress } from "@/lib/expediente/client-schema";
 import {
   proposedIssueDate,
+  toggleFor,
   toggleValue,
   checklistItems,
   checklistPatch,
@@ -22,19 +23,14 @@ import {
   isParentUnknown,
   parentForScreen,
   parentUnknownAnswers,
-  partnerTitle,
   RELATIVES_OPTIONS,
   relativesInUs,
-  separatedLabels,
-  separatedTitle,
 } from "@/lib/expediente/family";
+import { optionsFor } from "@/lib/expediente/options";
 import { createSaveQueue, savesSettled, type SaveResult, type SaveState } from "@/lib/expediente/save-queue";
 import {
-  contactSourceAllowed,
   returnDate,
-  tripLabels,
   tripNotes,
-  tripTitle,
   US_HISTORY_OPTIONS,
   usHistory,
 } from "@/lib/expediente/trip";
@@ -42,18 +38,18 @@ import {
   isStudent,
   isSupervisorUnknown,
   supervisorUnknownAnswers,
-  workHints,
-  workLabels,
-  workTitle,
+  withPreviousJob,
 } from "@/lib/expediente/work";
+import { entryTitle, screenHints, screenLabels, screenNote, screenTitle } from "@/lib/expediente/screen-copy";
 import { entryFields, isEntryBlank, repeatUi } from "@/lib/expediente/repeat-screens";
-import { changePatch, hiddenScreenFields, screenAnswers, screenIssues, wizardSteps } from "@/lib/expediente/wizard";
+import { changePatch, hiddenScreenFields, screenAnswers, screenIssues, wizardSteps, type WizardStep } from "@/lib/expediente/wizard";
 import { countryLabel, loadCountries, type CountryOption } from "@/lib/geo/places";
 import { withViajero } from "@/lib/expediente/viajero";
 import { redirectIfPersonalConsentRequired } from "@/lib/scan/server-consent";
 import { US_STATES } from "@/lib/geo/us-states";
 import { DOES_NOT_APPLY, DO_NOT_KNOW, stepIssues } from "@/lib/visa-engine/answer-validation";
 import { boxRule } from "@/lib/ds160/limits";
+import { ds160FieldById } from "@/lib/visa-engine/ds160/schema";
 import { MAX_ANSWER_LENGTH } from "@/lib/visa-engine/ds160/validate";
 import { entryAnswers, readEntries, repeatGroup, writeEntries, type RepeatEntry } from "@/lib/visa-engine/ds160/repeat";
 import type { Ds160Answers, Ds160AnswerValue, Ds160Field } from "@/lib/visa-engine/ds160/types";
@@ -81,10 +77,11 @@ const MENU_FIELDS = new Set([
   "motherStatus",
   "occupationArea",
   "militaryBranch",
+  "lastStayPeriod",
 ]);
 const US_STATE_FIELDS = new Set(["usState", "usContactState", "usDriverLicenseState"]);
 
-async function sendAnswers(travelerId: string, patch: Ds160Answers): Promise<SaveResult | null> {
+async function sendAnswers(travelerId: string, patch: Ds160Answers, onSession: (open: boolean) => void): Promise<SaveResult | null> {
   const body = JSON.stringify({ answers: patch });
   const response = await fetch(`/api/expediente/${travelerId}/answers`, {
     method: "PUT",
@@ -93,8 +90,26 @@ async function sendAnswers(travelerId: string, patch: Ds160Answers): Promise<Sav
     // Finishes even if the page closes. Browsers refuse it above 64 KB.
     keepalive: body.length < 20_000,
   });
+  onSession(response.status !== 401);
   if (await redirectIfPersonalConsentRequired(response, "/expediente")) return null;
   return response.ok ? ((await response.json()) as SaveResult) : null;
+}
+
+/** What was written in a search box without choosing anything, which would be lost without a word. */
+function unfinishedSearch(): HTMLInputElement | null {
+  return document.querySelector<HTMLInputElement>("main [data-unfinished]");
+}
+
+/** Where the traveler is, kept in the browser history so that the phone's back button goes one screen back. */
+type Place = { screenId: string; entry: { listId: string; index: number; part: number } | null };
+const placeInHistory = () => (window.history.state as { vistolyPlace?: Place } | null)?.vistolyPlace ?? null;
+
+/** Answers the traveler gave, apart from what the passport and the diagnosis already said. */
+function hasOwnAnswers(step: WizardStep, answers: Ds160Answers, prefills: Ds160Answers): boolean {
+  return step.fields.some(({ id }) => {
+    const value = answers[id];
+    return value !== undefined && value !== null && value !== "" && value !== prefills[id];
+  });
 }
 
 export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
@@ -102,6 +117,7 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
   const searchParams = useSearchParams();
   const requestedViajero = searchParams.get("viajero");
   const requestedQuestion = searchParams.get("pregunta");
+  const opensAtEnd = searchParams.get("fin") === "1";
   const chapters = clientChapters();
   const chapterIndex = Math.max(0, chapters.findIndex((chapter) => chapter.id === chapterId));
   const chapter = chapters[chapterIndex] ?? chapters[0];
@@ -113,21 +129,30 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
   const [sessionNote, setSessionNote] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saveFailed, setSaveFailed] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [sessionOpen, setSessionOpen] = useState(true);
+  /** Something missing that has no box on this screen. */
+  const [elsewhere, setElsewhere] = useState<{ text: string; href?: string } | null>(null);
   const [canScan, setCanScan] = useState(false);
   const [loaded, setLoaded] = useState(false);
   // The passport opens as a list to confirm. Once the traveler edits it, it stays a form.
   const [formOpen, setFormOpen] = useState(Boolean(requestedQuestion));
   // Another job, trip, or person being written, and which of its screens is open.
   const [entry, setEntry] = useState<{ listId: string; index: number; part: number } | null>(null);
-  const [saves] = useState(() => createSaveQueue(sendAnswers, setAutosave));
+  const [saves] = useState(() => createSaveQueue((id, patch) => sendAnswers(id, patch, setSessionOpen), setAutosave));
 
   const fields = clientFieldsForChapter(chapter.id, answers);
   const steps = wizardSteps(chapter.id, fields);
   const linkedStep = requestedQuestion
     ? steps.findIndex((item) => item.fields.some((itemField) => itemField.id === requestedQuestion))
     : -1;
-  const step = manualStep ?? (linkedStep >= 0 ? linkedStep : 0);
+  // Without the kind of job, its screens have nothing to show.
+  const needsKind = steps[linkedStep]?.screen.id.startsWith("previous-") && !answers.previousJobKind;
+  const askedStep = needsKind ? steps.findIndex((item) => item.screen.id === "previous-job-question") : linkedStep;
+  const step = Math.min(manualStep ?? (askedStep >= 0 ? askedStep : 0), Math.max(steps.length - 1, 0));
   const setStep = (next: number) => {
+    remember({ screenId: steps[next]?.screen.id ?? "", entry: null });
     setManualStep(next);
     setFormOpen(false);
   };
@@ -142,7 +167,7 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
     current?.screen.confirm === true &&
     loaded &&
     !formOpen &&
-    stepIssues(current.fields, screenAnswers(current.screen, current.fields, answers)).length === 0;
+    screenIssues(current.fields, screenAnswers(current.screen, current.fields, answers)).length === 0;
 
   useEffect(() => {
     let cancelled = false;
@@ -156,7 +181,10 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
           return;
         }
         if (await redirectIfPersonalConsentRequired(response, "/expediente")) return;
-        if (!response.ok) return;
+        if (!response.ok) {
+          if (!cancelled) setLoadFailed(true);
+          return;
+        }
         const data = (await response.json()) as {
           activeTravelerId: string | null;
           accountEmail?: string | null;
@@ -164,18 +192,28 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
           active: {
             canReadAnswers: boolean;
             answers: Ds160Answers | null;
+            prefills?: { mrz?: Ds160Answers; scanner?: Ds160Answers };
           } | null;
         };
         if (cancelled) return;
+        setLoadFailed(false);
         setTravelerId(data.activeTravelerId);
         setCanEdit(data.active?.canReadAnswers !== false);
         const saved = data.active?.answers ?? {};
         // A scan is always saved for the account owner, so nobody else gets the button.
         const isOwner = data.travelers?.some((item) => item.travelerId === data.activeTravelerId && item.role === "titular");
         setCanScan(isOwner === true && !saved.passportNumber);
+        saves.known(saved);
         setAnswers(data.accountEmail && !saved.email ? { ...saved, email: data.accountEmail } : saved);
+        const all = wizardSteps(chapterId, clientFieldsForChapter(chapterId, saved));
+        const prefills = { ...data.active?.prefills?.mrz, ...data.active?.prefills?.scanner, email: data.accountEmail ?? "" };
+        const pending = all.findIndex((item) => stepIssues(item.fields, saved).length > 0);
+        if (requestedQuestion) return;
+        if (opensAtEnd) setManualStep(all.length - 1);
+        // Someone who left halfway goes on where they were.
+        else if (pending > 0 && all.slice(0, pending).some((item) => hasOwnAnswers(item, saved, prefills))) setManualStep(pending);
       } catch {
-        if (!cancelled) setSessionNote("Inicia sesión para guardar tus respuestas. Puedes recorrer las preguntas mientras tanto.");
+        if (!cancelled) setLoadFailed(true);
       } finally {
         if (!cancelled) setLoaded(true);
       }
@@ -184,8 +222,14 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
     return () => {
       cancelled = true;
     };
-  }, [requestedViajero]);
+  }, [requestedViajero, loadAttempt, saves, chapterId, requestedQuestion, opensAtEnd]);
 
+  const here: Place = { screenId: current?.screen.id ?? "", entry };
+  /** Goes one screen forward in the browser history. The screen being left is written first, for the way back. */
+  function remember(next: Place) {
+    window.history.replaceState({ ...window.history.state, vistolyPlace: here }, "");
+    window.history.pushState({ ...window.history.state, vistolyPlace: next, vistolyBack: true }, "");
+  }
   useEffect(() => {
     const onHide = () => {
       if (document.visibilityState === "hidden") saves.flush();
@@ -207,6 +251,7 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
     // An answer can hide the linked question, so the screen in view stays put.
     setManualStep(step);
     setAnswers(next);
+    setElsewhere(null);
     setErrors((currentErrors) => {
       const copy = { ...currentErrors };
       for (const id of Object.keys(patch)) delete copy[id];
@@ -223,42 +268,80 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
 
   function showIssues(issues: Array<{ id: string; message: string }>, messageFor = (issue: { id: string; message: string }) => issue.message) {
     setErrors(Object.fromEntries(issues.map((issue) => [issue.id, messageFor(issue)])));
-    const first = document.getElementById(issues[0]!.id);
-    first?.scrollIntoView({ block: "center" });
-    first?.focus();
+    const shown = issues.map((issue) => document.getElementById(issue.id)).find(Boolean);
+    if (!shown) {
+      // A message under a box that is not here would leave Continue doing nothing.
+      const field = ds160FieldById(issues[0]!.id);
+      setElsewhere({ text: `${field?.labelEs ?? "Falta un dato"}: ${messageFor(issues[0]!)}` });
+      return;
+    }
+    shown.scrollIntoView({ block: "center" });
+    shown.focus();
+  }
+
+  /** True when something was written without choosing it. The person is told instead of losing it. */
+  function stopsAtSearch(): boolean {
+    const box = unfinishedSearch();
+    if (!box) return false;
+    setErrors({ [box.id]: "Elige una opción de la lista." });
+    box.scrollIntoView({ block: "center" });
+    box.focus();
+    return true;
   }
 
   function goToEntry(next: typeof entry) {
+    if (next) remember({ ...here, entry: next });
+    // Once written, the way back leads to the list and not into the entry again.
+    else if (entry && (window.history.state as { vistolyBack?: boolean } | null)?.vistolyBack) window.history.go(-(entry.part + 1));
     setErrors({});
     setEntry(next);
     window.scrollTo(0, 0);
   }
 
   function nextOfEntry() {
-    if (!entry || !entryScreen || !openEntry) return;
-    const merged = screenAnswers(entryScreen, entryFields(entryScreen), openEntry);
-    const issues = screenIssues(entryFields(entryScreen), merged);
+    if (!entry || !entryScreen || !openEntry || stopsAtSearch()) return;
+    const merged = screenAnswers(entryScreen, entryFields(entry.listId, entryScreen, openEntry), openEntry);
+    const issues = screenIssues(entryFields(entry.listId, entryScreen, openEntry), merged);
     if (issues.length > 0) {
-      showIssues(issues, (issue) => (PARENT_NAME_FIELDS.has(issue.id) ? "Completa este dato." : issue.message));
+      showIssues(issues, (issue) => (PARENT_NAME_FIELDS.has(issue.id) && !/^(father|mother)/.test(issue.id) ? "Completa este dato." : issue.message));
       return;
     }
     updatePatch({ [entry.listId]: withEntry(Object.fromEntries(entryScreen.fields.map((id) => [id, merged[id] ?? ""]))) });
     goToEntry(entry.part + 1 < entryScreens.length ? { ...entry, part: entry.part + 1 } : null);
   }
 
+  /** Opening one by mistake leaves nothing behind. */
+  function dropBlankEntry() {
+    const open = entry ? entries[entry.index] : undefined;
+    if (entry && open && isEntryBlank(open)) updatePatch({ [entry.listId]: writeEntries(entries.filter((_, index) => index !== entry.index)) });
+  }
+
+  const showPlace = useEffectEvent(() => {
+    const place = placeInHistory();
+    if (!place) return;
+    const index = steps.findIndex((item) => item.screen.id === place.screenId);
+    dropBlankEntry();
+    setErrors({});
+    setElsewhere(null);
+    setFormOpen(false);
+    // An entry taken out of the list since then is not there to go back to.
+    setEntry(place.entry && place.entry.index < readEntries(repeatGroup(place.entry.listId)!, answers[place.entry.listId]).length ? place.entry : null);
+    if (index >= 0) setManualStep(index);
+    window.scrollTo(0, 0);
+  });
+  useEffect(() => {
+    const onPop = () => showPlace();
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
   function backFromEntry() {
     if (!entry) return;
-    if (entry.part > 0) {
-      goToEntry({ ...entry, part: entry.part - 1 });
-      return;
-    }
-    // Opening it by mistake leaves nothing behind.
-    const open = entries[entry.index];
-    if (open && isEntryBlank(open)) updatePatch({ [entry.listId]: writeEntries(entries.filter((_, index) => index !== entry.index)) });
-    goToEntry(null);
+    window.history.back();
   }
 
   async function goNext() {
+    if (stopsAtSearch()) return;
     const stepFields = current?.fields ?? [];
     const merged = current ? screenAnswers(current.screen, stepFields, answers) : answers;
     const issues = screenIssues(stepFields, merged);
@@ -272,7 +355,7 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
             ? "Escribe al menos una red o marca que no usas."
             : issue.id === "countriesVisited"
               ? "Agrega un país o marca que no has salido de Colombia."
-              : PARENT_NAME_FIELDS.has(issue.id) || (issue.id === "monthlyIncome" && !isStudent(merged))
+              : (PARENT_NAME_FIELDS.has(issue.id) && !/^(father|mother)/.test(issue.id)) || (issue.id === "monthlyIncome" && !isStudent(merged))
                 ? "Completa este dato."
                 : issue.message,
       );
@@ -280,7 +363,7 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
     }
     if (merged !== answers) setAnswers(merged);
     if (travelerId && canEdit) {
-      const saved = await saves.commit(travelerId, merged);
+      const saved = await saves.commit(travelerId, merged, stepFields.map((item) => item.id));
       if (!saved) {
         setSaveFailed(true);
         return;
@@ -308,13 +391,19 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
 
   function goBack() {
     setErrors({});
+    setElsewhere(null);
     if (step > 0) {
-      setStep(step - 1);
+      if ((window.history.state as { vistolyBack?: boolean } | null)?.vistolyBack) {
+        window.history.back();
+        return;
+      }
+      setManualStep(step - 1);
+      setFormOpen(false);
       window.scrollTo(0, 0);
       return;
     }
     const previous = chapters[chapterIndex - 1];
-    router.push(previous ? withViajero(`/expediente/${previous.id}`, viajeroId) : withViajero("/expediente", viajeroId));
+    router.push(previous ? withViajero(`/expediente/${previous.id}?fin=1`, viajeroId) : withViajero("/expediente", viajeroId));
   }
 
   const answeredProgress = clientProgress(answers);
@@ -344,8 +433,10 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
       exitHref={withViajero("/expediente", viajeroId)}
       onExit={() => {
         void (async () => {
-          if (travelerId && canEdit) await saves.commit(travelerId, answers);
-          router.push("/cuenta");
+          const saved = travelerId && canEdit && !loadFailed ? await saves.commit(travelerId, answers) : {};
+          // The second time the traveler already knows and leaves anyway.
+          if (!saved && !saveFailed) setSaveFailed(true);
+          else router.push("/cuenta");
         })();
       }}
     >
@@ -383,15 +474,16 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
             </div>
             {entry && entryScreen && openEntry ? (
               <>
-                <h1 className="ex-title">{entryScreen.titleEs}</h1>
-                {entryScreen.noteEs ? <p className="ex-screen-note">{entryScreen.noteEs}</p> : null}
+                <h1 className="ex-title">{entryTitle(entryScreen, openEntry)}</h1>
+                {screenNote(entryScreen, openEntry) ? <p className="ex-screen-note">{screenNote(entryScreen, openEntry)}</p> : null}
                 <ScreenFields
                   key={`${entry.index}-${entryScreen.id}`}
                   screen={entryScreen}
-                  fields={entryFields(entryScreen)}
+                  fields={entryFields(entry.listId, entryScreen, openEntry)}
                   answers={openEntry}
                   errors={errors}
-                  onPatch={(change) => {
+                  onPatch={(answer) => {
+                    const change = withPreviousJob(openEntry, answer);
                     updatePatch({ [entry.listId]: withEntry(change) });
                     setErrors((shown) => Object.fromEntries(Object.entries(shown).filter(([id]) => !(id in change))));
                   }}
@@ -400,16 +492,11 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
             ) : current ? (
               <>
                 <h1 className="ex-title">
-                  {current.screen.id === "partner"
-                    ? partnerTitle(answers)
-                    : (workTitle(current.screen.id, answers) ??
-                      tripTitle(current.screen.id, answers) ??
-                      separatedTitle(current.screen.id, answers) ??
-                      (confirming || !current.screen.confirm ? current.screen.titleEs : current.screen.formTitleEs))}
+                  {current.screen.confirm && !confirming ? current.screen.formTitleEs : screenTitle(current.screen, answers)}
                 </h1>
-                {current.screen.noteEs ? <p className="ex-screen-note">{current.screen.noteEs}</p> : null}
+                {screenNote(current.screen, answers) ? <p className="ex-screen-note">{screenNote(current.screen, answers)}</p> : null}
                 {/* Answers that arrive late would erase what the traveler just typed. */}
-                {!loaded ? null : confirming ? (
+                {!loaded || loadFailed ? null : confirming ? (
                   <AnswerList fields={current.fields} labels={current.screen.labels} answers={screenAnswers(current.screen, current.fields, answers)} />
                 ) : (
                   <ScreenFields
@@ -422,7 +509,8 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
                     scanHref={current.screen.id === "passport" && canScan ? "/pasaporte" : undefined}
                     onOpenEntry={(listId, index) => goToEntry({ listId, index, part: 0 })}
                     onOpenFirst={(listId) => {
-                      const ids = repeatGroup(listId)!.fields;
+                      // The kind of job has its own question, and only an old answer lacks it.
+                      const ids = repeatGroup(listId)!.fields.filter((id) => id !== "previousJobKind" || !answers.previousJobKind);
                       setErrors({});
                       setStep(steps.findIndex((item) => item.fields.some((itemField) => ids.includes(itemField.id))));
                       window.scrollTo(0, 0);
@@ -437,9 +525,36 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
               <h1 className="ex-title">{chapter.labelEs}</h1>
             )}
 
+            {loadFailed ? (
+              <div role="alert">
+                <p className="ex-field-error">No pudimos abrir tus respuestas. Revisa tu internet.</p>
+                <button
+                  type="button"
+                  className="ex-btn-secondary"
+                  onClick={() => {
+                    setLoaded(false);
+                    setLoadFailed(false);
+                    setLoadAttempt((count) => count + 1);
+                  }}
+                >
+                  Intentar otra vez
+                </button>
+              </div>
+            ) : null}
+            {elsewhere ? (
+              <p className="ex-field-error" role="alert">
+                {elsewhere.text}
+              </p>
+            ) : null}
             {saveFailed ? (
               <p className="ex-field-error" role="alert">
-                No pudimos guardar tus respuestas. Revisa tu internet y toca Continuar otra vez.
+                {sessionOpen ? (
+                  "No pudimos guardar tus respuestas. Revisa tu internet y toca Continuar otra vez."
+                ) : (
+                  <>
+                    Tu sesión se cerró y lo último no se guardó. <Link href="/entrar">Entra otra vez</Link>.
+                  </>
+                )}
               </p>
             ) : null}
             <div className="ex-nav-actions">
@@ -462,7 +577,7 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
               <button
                 type="button"
                 className="ex-btn-primary"
-                disabled={!loaded}
+                disabled={!loaded || loadFailed}
                 onClick={() => (entry ? nextOfEntry() : void goNext())}
               >
                 {confirming ? "Está bien" : entry && entry.part + 1 === entryScreens.length ? "Guardar" : "Continuar"}
@@ -555,30 +670,16 @@ function ScreenFields({
   onOpenFirst?: (listId: string) => void;
 }) {
   const hidden = hiddenScreenFields(screen.id, answers);
-  const labels = { ...screen.labels, ...workLabels(answers), ...tripLabels(answers), ...separatedLabels(answers) };
-  const hints = { ...screen.hints, ...workHints(answers) };
+  const labels = screenLabels(screen, answers);
+  const hints = screenHints(screen, answers);
   const labelled = fields
     .filter((field) => !hidden.has(field.id))
     .map((field) => ({
       ...field,
-      labelEs:
-        field.id === "stayName" && answers.stayType
-          ? answers.stayType === "hotel"
-            ? "Nombre del hotel"
-            : "Nombres de la persona"
-          : (labels[field.id] ?? field.labelEs),
+      labelEs: labels[field.id] ?? field.labelEs,
       // Only a student may leave the income out.
       doesNotApply: field.id === "monthlyIncome" ? isStudent(answers) : field.doesNotApply,
-      options:
-        field.id === "contactSource"
-          ? field.options
-              ?.filter((option) => contactSourceAllowed(option.value, answers))
-              .map((option) =>
-                option.value === "other" && answers.stayType === "host" ? { ...option, labelEs: "Sí, otra persona" } : option,
-              )
-          : field.id === "usContactRelationship"
-            ? field.options?.filter((option) => option.value !== "hotel")
-            : field.options,
+      options: optionsFor(field, screen.id, answers),
     }));
   const choice = choiceFor(screen.id, answers);
   const parent = parentForScreen(screen.id);
@@ -588,7 +689,7 @@ function ScreenFields({
         checked: isParentUnknown(parent, answers),
         patch: (checked: boolean) => parentUnknownAnswers(parent, checked),
       }
-    : screen.id === "previous-workplace"
+    : screen.id === "previous-workplace" && answers.previousJobKind === "employed"
       ? { labelEs: "No recuerdo a mi jefe", checked: isSupervisorUnknown(answers), patch: supervisorUnknownAnswers }
       : null;
   const back = screen.id === "trip-dates" && answers.specificPlans !== "yes" ? returnDate(answers) : null;
@@ -604,13 +705,16 @@ function ScreenFields({
     />
   );
 
+  const issueDate = screen.id === "passport" ? proposedIssueDate(answers) : null;
+  const notes: Record<string, string> = { ...tripNotes(answers), ...(issueDate ? { passportIssueDate: "La calculamos con el vencimiento. Compárala con tu pasaporte." } : {}) };
   const control = (field: Ds160Field) => (
     <FieldControl
       field={field}
-      value={answers[field.id] || screen.defaults?.[field.id] || answers[field.id]}
+      value={answers[field.id] || (field.id === "passportIssueDate" && issueDate) || screen.defaults?.[field.id] || answers[field.id]}
       error={errors[field.id]}
       hint={hints[field.id]}
-      note={tripNotes(answers)[field.id]}
+      note={notes[field.id]}
+      homeCountry={String(answers[field.id === "permanentResidenceCountry" ? "nationality" : "homeCountry"] ?? "")}
       onChange={(value) => onPatch({ [field.id]: value })}
     />
   );
@@ -667,7 +771,7 @@ function ScreenFields({
                 checked={answers.hadUsVisa === "no"}
                 onChange={(event) => onPatch({ hadUsVisa: event.target.checked ? "no" : "yes" })}
               />
-              <span>Entré sin visa</span>
+              <span>Nunca he tenido visa</span>
             </label>
           ) : null}
         </>
@@ -688,7 +792,7 @@ function ScreenFields({
         }
         const group = placeGroupForField(field.id);
         if (group) return group.id !== "mailing" && group.countryId === field.id ? place(group) : null;
-        const toggle = screen.toggles?.[field.id];
+        const toggle = toggleFor(screen, field.id, answers);
         if (toggle) {
           return (
             <div key={field.id}>
@@ -703,7 +807,7 @@ function ScreenFields({
                     onPatch({ [field.id]: toggleValue(toggle, event.target.checked) })
                   }
                 />
-                <span>{toggle.labelEs}</span>
+                <span>{field.labelEs}</span>
               </label>
               {errors[field.id] ? (
                 <p id={`${field.id}-error`} className="ex-field-error" role="alert">
@@ -830,8 +934,10 @@ function FieldControl({
   error,
   hint,
   note,
+  homeCountry,
   onChange,
 }: {
+  homeCountry?: string;
   field: Ds160Field;
   hint?: string;
   note?: string;
@@ -890,7 +996,8 @@ function FieldControl({
     );
   }
 
-  const dna = PARENT_NAME_FIELDS.has(field.id) ? null : field.doesNotKnow ? (
+  // Most people know both names of their parents. The button for only one of them waits until it is needed.
+  const dna = PARENT_NAME_FIELDS.has(field.id) && !showingDna && !(error && /^(father|mother)/.test(field.id)) ? null : field.doesNotKnow ? (
     <button
       type="button"
       className="ex-dna"
@@ -917,6 +1024,7 @@ function FieldControl({
         label={field.labelEs}
         value={typeof value === "string" ? value : ""}
         error={error}
+        homeCountry={homeCountry}
         onChange={onChange}
       />
     );
@@ -968,6 +1076,7 @@ function FieldControl({
   if (showingDna) {
     return (
       <div className="ex-field">
+        <p className="ex-country-label">{field.labelEs}</p>
         {dna}
         {error ? (
           <p id={`${field.id}-error`} className="ex-field-error" role="alert">

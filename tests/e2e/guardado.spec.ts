@@ -54,3 +54,34 @@ for (const leave of ["another section", "another app", "another page"] as const)
     expect(JSON.parse(await sent())).toMatchObject({ keepalive: true });
   });
 }
+
+test("validating without internet says so", async ({ page }) => {
+  await openDossier(page, "revision", { surnames: "Ruiz" });
+  await expect(page.getByRole("button", { name: "Validar expediente" })).toBeEnabled();
+  await page.route("**/review", (route) => route.abort());
+  await page.getByRole("button", { name: "Validar expediente" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "No pudimos validar" })).toBeVisible();
+});
+
+test("a dossier that does not load offers to try again instead of an empty one", async ({ page }) => {
+  await openDossier(page, "", {});
+  let broken = true;
+  await page.route("**/api/expediente?*", (route) => (broken ? route.fulfill({ status: 500, json: {} }) : route.fallback()));
+  await page.route("**/api/expediente", (route) => (broken ? route.fulfill({ status: 500, json: {} }) : route.fallback()));
+  await page.goto("/expediente/pasaporte-personal");
+  const again = page.getByRole("button", { name: "Intentar otra vez" });
+  await expect(again).toBeVisible();
+  await expect(page.getByLabel("Apellidos")).toHaveCount(0);
+  broken = false;
+  await again.click();
+  await expect(page.getByLabel("Apellidos")).toBeVisible();
+});
+
+test("the browser's back button goes to the question before", async ({ page }) => {
+  await openDossier(page, "pasaporte-personal?pregunta=nationalId", {});
+  await page.getByRole("button", { name: "No tengo cédula" }).click();
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await expect(page.getByRole("heading", { name: "¿Cuál es tu estado civil?" })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: "Tu cédula" })).toBeVisible();
+});
