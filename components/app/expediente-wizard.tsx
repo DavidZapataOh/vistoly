@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { MoneyInput } from "@/components/app/money-input";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ExpedienteShell } from "@/components/app/expediente-shell";
@@ -924,6 +925,15 @@ function FieldControl({
   return (
     <div className="ex-field">
       <label htmlFor={field.id}>{field.labelEs}</label>
+      {field.id === "monthlyIncome" ? (
+        <MoneyInput
+          id={field.id}
+          value={value}
+          invalid={Boolean(error)}
+          describedBy={error ? `${field.id}-error` : undefined}
+          onChange={onChange}
+        />
+      ) : (
       <input
         id={field.id}
         className={MONO_FIELDS.has(field.id) || field.type === "date" || field.type === "number" ? "mono" : undefined}
@@ -940,6 +950,7 @@ function FieldControl({
           onChange(field.type === "number" ? (event.target.value === "" ? null : Number(event.target.value)) : event.target.value)
         }
       />
+      )}
       {field.id === "homePostal" ? <p className="ex-field-note">Si no lo sabes, déjalo en blanco.</p> : null}
       {note ? <p className="ex-field-note">{note}</p> : null}
       {dna}

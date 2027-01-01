@@ -679,6 +679,17 @@
   background: var(--ex-blanco);
 }
 .ex-field input.mono { font-family: var(--font-mono); }
+.ex-money { position: relative; }
+.ex-money span {
+  position: absolute;
+  top: 50%;
+  left: 14px;
+  transform: translateY(-50%);
+  font-size: 16px;
+  color: var(--ex-tinta-2);
+  pointer-events: none;
+}
+.ex-field .ex-money input { padding-left: 32px; font-variant-numeric: tabular-nums; }
 .ex-check {
   display: grid;
   grid-template-columns: 24px minmax(0, 1fr);
