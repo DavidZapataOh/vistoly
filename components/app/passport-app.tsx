@@ -156,7 +156,7 @@ export function PassportApp() {
       });
       if (response.status === 503) {
         setVisionAvailable(false);
-        return "El lector externo no está disponible. Toma otra foto o escribe los datos a mano.";
+        return "La inteligencia artificial no está disponible ahora. Toma otra foto o escribe los datos a mano.";
       }
       if (await redirectIfPersonalConsentRequired(response, "/pasaporte")) return null;
       const data = (await response.json()) as { ok?: boolean; fields?: Td3Fields };

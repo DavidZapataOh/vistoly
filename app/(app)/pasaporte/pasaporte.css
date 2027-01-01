@@ -593,19 +593,10 @@
   align-self: stretch;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  justify-content: flex-end;
   align-items: center;
   width: min(100%, 420px);
   padding-top: 18px;
-}
-
-.ps-privacy {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  font-size: 15px;
-  color: #e6efed;
 }
 
 .ps-controls {
@@ -737,7 +728,6 @@
   .ps-message { grid-area: 1 / 1; margin: 8px 56px 10px; max-width: none; font-size: 18px; }
   .ps-frame { grid-area: 2 / 1; align-self: center; width: min(100%, calc((100dvh - 84px) * 1.42)); }
   .ps-bottom { grid-area: 1 / 2 / -1 / 3; justify-content: center; width: 100%; padding: 56px 0 0; }
-  .ps-privacy { display: none; }
   .ps-controls { grid-template-columns: 1fr; gap: 10px; }
   .ps-side { gap: 2px; }
   .ps-side span { width: 44px; height: 44px; }

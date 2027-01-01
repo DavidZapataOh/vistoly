@@ -184,7 +184,30 @@ function applySafeOcrFixes(line1: string, line2: string): [string, string] {
   ];
 }
 
+/** The reader sometimes sees one letter twice ("O0"). Each pair is joined, and only the check digits decide. */
+function withoutRepeat(input: string | string[]): string[][] {
+  const lines = (Array.isArray(input) ? input : input.split(/\r?\n/)).map(normalizeMrzLine).filter((line) => line.length >= 30);
+  const line2 = lines.at(-1) ?? "";
+  if (lines.length < 2 || line2.length !== TD3_LINE_LENGTH + 1) return [];
+  const same = (char: string | undefined) => (char === "O" ? "0" : char);
+  return [...line2].flatMap((char, index) =>
+    index > 0 && same(char) === same(line2[index - 1])
+      ? [index - 1, index].map((drop) => [lines.at(-2)!, line2.slice(0, drop) + line2.slice(drop + 1)])
+      : [],
+  );
+}
+
 export function parseTd3(input: string | string[], now: Date = new Date()): Td3ParseResult {
+  const result = parseLines(input, now);
+  if (result.ok) return result;
+  for (const lines of withoutRepeat(input)) {
+    const repaired = parseLines(lines, now);
+    if (repaired.ok) return repaired;
+  }
+  return result;
+}
+
+function parseLines(input: string | string[], now: Date): Td3ParseResult {
   const extracted = extractTd3Lines(input);
   if (!extracted) {
     return failed(["MRZ must contain two TD3 lines of 44 characters"]);
