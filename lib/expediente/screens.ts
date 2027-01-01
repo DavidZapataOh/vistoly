@@ -3,7 +3,7 @@ import type { Ds160Answers, Ds160Field } from "@/lib/visa-engine/ds160/types";
 /** A yes/no answer shown as one checkbox. Unchecked is stored too, once the traveler continues. */
 export type ScreenToggle = {
   labelEs: string;
-  checked: "yes" | "no";
+  checked: string;
   /** Unchecked means unanswered instead of the opposite answer. */
   explicit?: boolean;
 };
@@ -204,7 +204,6 @@ export const DOSSIER_SCREENS: DossierScreen[] = [
       "companionName",
       "companionSurnames",
       "companionRelationship",
-      "otherCompanions",
       "groupTravel",
       "groupName",
     ],
@@ -212,9 +211,15 @@ export const DOSSIER_SCREENS: DossierScreen[] = [
       companionName: "Nombres",
       companionSurnames: "Apellidos",
       companionRelationship: "¿Qué es tuyo?",
-      otherCompanions: "¿Va alguien más? Escribe su nombre y qué es tuyo",
     },
     toggles: { groupTravel: { labelEs: "Voy en una excursión o grupo organizado", checked: "yes" } },
+  },
+  {
+    id: "companion-list",
+    chapter: "acompanantes",
+    titleEs: "Las personas que van contigo",
+    noteEs: "Si va alguien más, agrega a esa persona.",
+    fields: ["otherCompanions"],
   },
   {
     id: "us-history",
@@ -225,7 +230,6 @@ export const DOSSIER_SCREENS: DossierScreen[] = [
       "hadUsVisa",
       "lastArrivalDate",
       "lastStayDays",
-      "otherUsVisits",
       "usDriverLicense",
       "usDriverLicenseNumber",
       "usDriverLicenseState",
@@ -235,7 +239,6 @@ export const DOSSIER_SCREENS: DossierScreen[] = [
     labels: {
       lastArrivalDate: "¿Cuándo llegaste la última vez?",
       lastStayDays: "¿Cuántos días te quedaste?",
-      otherUsVisits: "¿Habías ido antes? Escribe cuándo llegaste y cuántos días te quedaste cada vez",
       usDriverLicenseNumber: "Número de la licencia",
       visaRefusedExplain: "¿Cuándo fue y qué te dijeron?",
     },
@@ -243,6 +246,13 @@ export const DOSSIER_SCREENS: DossierScreen[] = [
       usDriverLicense: { labelEs: "Tengo o tuve licencia de conducir de allá", checked: "yes" },
       visaRefused: { labelEs: "Me han negado la visa o la entrada", checked: "yes" },
     },
+  },
+  {
+    id: "visit-list",
+    chapter: "viajes-anteriores",
+    titleEs: "Tus viajes a Estados Unidos",
+    noteEs: "Agrega los otros viajes que hayas hecho. Con los últimos 5 basta.",
+    fields: ["otherUsVisits"],
   },
   {
     id: "past-visa",
@@ -385,14 +395,20 @@ export const DOSSIER_SCREENS: DossierScreen[] = [
     id: "former-marriage",
     chapter: "familia",
     titleEs: "Tu matrimonio anterior",
-    fields: ["marriageDate", "marriageEndDate", "marriageEndCountry", "otherFormerSpouses"],
+    fields: ["marriageDate", "marriageEndDate", "marriageEndCountry"],
     labels: {
       marriageDate: "¿Cuándo se casaron?",
       marriageEndDate: "¿Cuándo se divorciaron?",
       marriageEndCountry: "¿En qué país se divorciaron?",
-      otherFormerSpouses: "¿Tuviste otro matrimonio? Escribe con quién y las fechas",
     },
     defaults: { marriageEndCountry: "COL" },
+  },
+  {
+    id: "marriage-list",
+    chapter: "familia",
+    titleEs: "Tus matrimonios",
+    noteEs: "Si tuviste otro matrimonio que ya terminó, agrégalo.",
+    fields: ["otherFormerSpouses"],
   },
   {
     id: "relatives",
@@ -405,15 +421,20 @@ export const DOSSIER_SCREENS: DossierScreen[] = [
       "relativeSurnames",
       "relativeRelationship",
       "relativeStatus",
-      "otherImmediateRelatives",
     ],
     labels: {
       relativeName: "Nombres",
       relativeSurnames: "Apellidos",
       relativeRelationship: "¿Qué es tuyo?",
       relativeStatus: "¿Qué papeles tiene allá?",
-      otherImmediateRelatives: "¿Hay alguien más? Escribe su nombre, qué es tuyo y qué papeles tiene",
     },
+  },
+  {
+    id: "relative-list",
+    chapter: "familia",
+    titleEs: "Tu familia en Estados Unidos",
+    noteEs: "Si tienes pareja, otro hijo o hermano allá, agrégalo.",
+    fields: ["otherImmediateRelatives"],
   },
   {
     id: "work-status",
@@ -493,7 +514,6 @@ export const DOSSIER_SCREENS: DossierScreen[] = [
       "previousJobDuties",
       "previousJobStart",
       "previousJobEnd",
-      "otherPreviousJobs",
     ],
     labels: {
       previousEmployer: "Empresa",
@@ -501,7 +521,6 @@ export const DOSSIER_SCREENS: DossierScreen[] = [
       previousJobDuties: "¿Qué hacías?",
       previousJobStart: "¿Cuándo empezaste?",
       previousJobEnd: "¿Cuándo terminaste?",
-      otherPreviousJobs: "¿Tuviste otro más? Escribe la empresa, tu cargo y las fechas",
     },
     hints: {
       previousJobDuties: "Cuéntalo en una frase",
@@ -529,6 +548,13 @@ export const DOSSIER_SCREENS: DossierScreen[] = [
       previousSupervisor: "Nombres de tu jefe",
       previousSupervisorSurnames: "Apellidos de tu jefe",
     },
+  },
+  {
+    id: "job-list",
+    chapter: "trabajo-estudios",
+    titleEs: "Tus trabajos anteriores",
+    noteEs: "Agrega los otros trabajos de los últimos 5 años. El actual no va aquí.",
+    fields: ["otherPreviousJobs"],
   },
   {
     id: "school",
@@ -565,14 +591,19 @@ export const DOSSIER_SCREENS: DossierScreen[] = [
       "schoolStreet",
       "schoolCity",
       "schoolState",
-      "otherSchools",
     ],
     labels: {
       schoolCountry: "País",
       schoolStreet: "Dirección",
       schoolCity: "Ciudad",
-      otherSchools: "¿Estudiaste en otro lugar desde el bachillerato? Escribe el nombre, la ciudad, qué estudiaste y las fechas",
     },
+  },
+  {
+    id: "school-list",
+    chapter: "trabajo-estudios",
+    titleEs: "Lo que has estudiado",
+    noteEs: "Agrega los otros lugares donde estudiaste desde el bachillerato.",
+    fields: ["otherSchools"],
   },
   {
     id: "travel-languages",

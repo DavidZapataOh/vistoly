@@ -1201,3 +1201,39 @@
   .ex-form-grid { grid-template-columns: minmax(0, 1fr); }
   .ex-nav-actions .ex-btn-primary { flex: 1; }
 }
+
+.ex-repeat { display: flex; flex-direction: column; gap: 16px; }
+.ex-entries { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.ex-entry {
+  padding: 16px 18px 6px;
+  border: 1.5px solid var(--ex-linea);
+  border-radius: var(--ex-r-card);
+  background: var(--ex-blanco);
+}
+.ex-entry.pending { border-color: var(--ex-riesgo); }
+.ex-entry p { margin: 0; overflow-wrap: anywhere; }
+.ex-entry-title { font-family: var(--font-display); font-size: 17px; font-weight: 600; }
+.ex-entry-detail { font-size: 15px; line-height: 1.45; color: var(--ex-tinta-2); }
+.ex-entry-actions { display: flex; gap: 20px; margin-top: 4px; }
+.ex-entry-actions button {
+  min-height: 48px;
+  min-width: 48px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ex-petroleo);
+  font-size: 16px;
+  font-weight: 700;
+  text-align: left;
+}
+.ex-entry-actions button.quiet { color: var(--ex-tinta-2); font-weight: 500; }
+.ex-add-entry {
+  min-height: 52px;
+  padding: 0 18px;
+  border: 1.5px solid var(--ex-petroleo);
+  border-radius: var(--ex-r-pill);
+  background: var(--ex-blanco);
+  color: var(--ex-petroleo);
+  font-size: 16px;
+  font-weight: 600;
+}

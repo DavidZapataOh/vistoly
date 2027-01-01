@@ -16,6 +16,7 @@ export type Ds160ChapterId = (typeof DS160_CHAPTER_IDS)[number];
 export type Ds160FieldType =
   | "text"
   | "textarea"
+  | "repeat"
   | "date"
   | "select"
   | "yesno"

@@ -1,4 +1,5 @@
 import { boxRule, boxText } from "@/lib/ds160/limits";
+import { entryAnswers, entryFieldId, plainFieldId, readEntries, repeatGroup } from "@/lib/visa-engine/ds160/repeat";
 import { reviewModel } from "@/lib/visa-engine/ai-review/review";
 import type { Ds160Answers, Ds160Field, Ds160Schema } from "@/lib/visa-engine/ds160/types";
 import { isDoesNotApplyValue, isDoNotKnowValue } from "@/lib/visa-engine/ds160/validate";
@@ -41,16 +42,26 @@ export function spanishText(field: Ds160Field, answers: Ds160Answers): string {
 }
 
 /** The saved English version, or null when there is none or the Spanish text changed since. */
-export function englishText(field: Ds160Field, answers: Ds160Answers): string | null {
-  const saved = readTranslations(answers)[field.id];
+export function englishText(field: Ds160Field, answers: Ds160Answers, key = field.id): string | null {
+  const saved = readTranslations(answers)[key];
   return saved && saved.es === spanishText(field, answers) && typeof saved.en === "string" ? saved.en : null;
 }
 
 export function pendingTexts(schema: Ds160Schema, answers: Ds160Answers): Record<string, string> {
   return Object.fromEntries(
     schema.fields
-      .filter((field) => isFieldVisible(field, answers) && spanishText(field, answers) && englishText(field, answers) === null)
-      .map((field) => [field.id, spanishText(field, answers)]),
+      .filter((field) => isFieldVisible(field, answers))
+      .flatMap((field) => {
+        const group = repeatGroup(field.id);
+        if (!group) return [{ field, key: field.id, answers }];
+        return readEntries(group, answers[field.id]).flatMap((entry, index) =>
+          schema.fields
+            .filter((item) => group.fields.includes(item.id))
+            .map((item) => ({ field: item, key: entryFieldId(item.id, index), answers: entryAnswers(group, answers, entry) })),
+        );
+      })
+      .filter((item) => spanishText(item.field, item.answers) && englishText(item.field, item.answers, item.key) === null)
+      .map((item) => [item.key, spanishText(item.field, item.answers)]),
   );
 }
 
@@ -63,8 +74,9 @@ export function withTranslations(answers: Ds160Answers, source: Record<string, s
 /** A wrong date or a missing text would become a false statement, so that text stays untranslated. */
 function acceptable(id: string, es: string, en: unknown): en is string {
   if (typeof en !== "string" || !en.trim() || en.length > es.length * 3 + 200) return false;
-  const rule = boxRule(id);
-  if (rule && boxText(id, en).length > rule.max) return false;
+  const fieldId = plainFieldId(id);
+  const rule = boxRule(fieldId);
+  if (rule && boxText(fieldId, en).length > rule.max) return false;
   return (es.match(/\d{4}/g) ?? []).every((number) => en.includes(number));
 }
 

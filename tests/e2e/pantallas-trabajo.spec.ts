@@ -55,6 +55,10 @@ test("someone who works from home answers the whole section", async ({ page }) =
   await page.getByRole("option", { name: "Bogotá, D.C." }).click();
   await next.click();
 
+  await expect(page.getByRole("heading", { name: "Lo que has estudiado" })).toBeVisible();
+  await expect(page.locator(".ex-entry")).toContainText("SENA");
+  await next.click();
+
   await expect(page.getByRole("heading", { name: "Tus viajes y tus idiomas" })).toBeVisible();
   await next.click();
   await expect(page.locator("#countriesVisited-error")).toContainText("Agrega un país");

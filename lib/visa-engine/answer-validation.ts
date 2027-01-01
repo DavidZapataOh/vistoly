@@ -36,6 +36,7 @@ export function fieldIssue(field: Ds160Field, value: Ds160AnswerValue | undefine
   if ((field.doesNotApply || field.doesNotKnow) && isBlank(value)) {
     return field.doesNotKnow ? "Completa este dato o elige No lo sé." : `Completa este dato o elige ${field.doesNotApplyEs ?? "No aplica"}.`;
   }
+  if (field.type === "repeat") return "Hay algo sin terminar. Complétalo o quítalo.";
   const typed = typeof value === "string" ? value.trim() : "";
   if (typed.length > Math.min(field.maxLength || MAX_ANSWER_LENGTH, MAX_ANSWER_LENGTH)) return "Está muy largo. Cuéntalo más corto.";
   if (tooLongFor(field.id, typed)) {

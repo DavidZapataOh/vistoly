@@ -12,7 +12,7 @@ export type FormProblem = { code: string; box: string; value: string };
 type Kind =
   | "yesno" | "name" | "organization" | "street" | "city" | "state" | "usState" | "postal" | "country" | "countries"
   | "phone" | "email" | "past" | "future" | "text" | "explain" | "number" | "year" | "any" | readonly string[];
-type Box = { id: string; kind: Kind; notApply?: boolean; notKnow?: boolean; optional?: boolean; source?: string };
+type Box = { id: string; kind: Kind; notApply?: boolean; notKnow?: boolean; optional?: boolean; source?: string; entry?: Ds160Answers };
 
 const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 const COUNTRIES = new Set(Object.values(countryNames as Record<string, string>).map((name) => name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase()));
@@ -77,13 +77,13 @@ function boxesFor(a: Ds160Answers): Box[] {
   if (yes("travelingWithOthers")) {
     add({ id: "groupTravel", kind: "yesno" });
     if (yes("groupTravel")) add({ id: "groupName", kind: "organization" });
-    else add({ id: "companionSurnames", kind: "name" }, { id: "companionName", kind: "name" }, { id: "companionRelationship", kind: PERSON_RELATION }, { id: "otherCompanions", kind: "explain", optional: true });
+    else add({ id: "companionSurnames", kind: "name" }, { id: "companionName", kind: "name" }, { id: "companionRelationship", kind: PERSON_RELATION });
   }
 
   // Previous travel
   add({ id: "beenToUs", kind: "yesno" });
   if (yes("beenToUs")) {
-    add({ id: "lastArrivalDate", kind: "past" }, { id: "lastStayDays", kind: "number" }, { id: "lastStayPeriod", kind: ["DAY(S)"] }, { id: "otherUsVisits", kind: "explain", optional: true }, { id: "usDriverLicense", kind: "yesno" });
+    add({ id: "lastArrivalDate", kind: "past" }, { id: "lastStayDays", kind: "number" }, { id: "lastStayPeriod", kind: ["DAY(S)"] }, { id: "usDriverLicense", kind: "yesno" });
     when(yes("usDriverLicense"), { id: "usDriverLicenseNumber", kind: "text", notKnow: true }, { id: "usDriverLicenseState", kind: "usState" });
   }
   add({ id: "hadUsVisa", kind: "yesno" });
@@ -117,7 +117,7 @@ function boxesFor(a: Ds160Answers): Box[] {
     when(yes(`${parent}InUs`), { id: `${parent}Status`, kind: STATUS });
   }
   add({ id: "immediateRelativesInUs", kind: "yesno" });
-  if (yes("immediateRelativesInUs")) add({ id: "relativeSurnames", kind: "name" }, { id: "relativeName", kind: "name" }, { id: "relativeRelationship", kind: ["SPOUSE", "FIANCÉ/FIANCÉE", "CHILD", "SIBLING"] }, { id: "relativeStatus", kind: STATUS }, { id: "otherImmediateRelatives", kind: "explain", optional: true });
+  if (yes("immediateRelativesInUs")) add({ id: "relativeSurnames", kind: "name" }, { id: "relativeName", kind: "name" }, { id: "relativeRelationship", kind: ["SPOUSE", "FIANCÉ/FIANCÉE", "CHILD", "SIBLING"] }, { id: "relativeStatus", kind: STATUS });
   else add({ id: "otherRelativesInUs", kind: "yesno" });
   const status = String(a.maritalStatus);
   if (["married", "common_law", "widowed"].includes(status)) {
@@ -129,7 +129,7 @@ function boxesFor(a: Ds160Answers): Box[] {
   }
   if (["divorced", "separated"].includes(status)) {
     add({ id: "formerSpouseCount", kind: "number" }, { id: "formerSpouseSurnames", kind: "name" }, { id: "formerSpouseGivenNames", kind: "name" }, { id: "formerSpouseBirthDate", kind: "past" }, { id: "formerSpouseNationality", kind: "country" }, { id: "formerSpouseBirthCity", kind: "city" }, { id: "formerSpouseBirthCountry", kind: "country" });
-    add({ id: "marriageDate", kind: "past" }, { id: "marriageEndDate", kind: "past" }, { id: "marriageEndHow", kind: "explain" }, { id: "marriageEndCountry", kind: "country" }, { id: "otherFormerSpouses", kind: "explain", optional: true });
+    add({ id: "marriageDate", kind: "past" }, { id: "marriageEndDate", kind: "past" }, { id: "marriageEndHow", kind: "explain" }, { id: "marriageEndCountry", kind: "country" });
   }
 
   // Work and education
@@ -145,12 +145,12 @@ function boxesFor(a: Ds160Answers): Box[] {
   add({ id: "previouslyEmployed", kind: "yesno" });
   if (yes("previouslyEmployed")) {
     add({ id: "previousEmployer", kind: "organization" }, ...address({ street: "previousEmployerStreet", city: "previousEmployerCity", state: "previousEmployerState", postal: "previousEmployerPostal", country: "previousEmployerCountry" }));
-    add({ id: "previousEmployerPhone", kind: "phone" }, { id: "previousJobTitle", kind: "text" }, { id: "previousSupervisorSurnames", kind: "name", notKnow: true }, { id: "previousSupervisor", kind: "name", notKnow: true }, { id: "previousJobStart", kind: "past" }, { id: "previousJobEnd", kind: "past" }, { id: "previousJobDuties", kind: "explain" }, { id: "otherPreviousJobs", kind: "explain", optional: true });
+    add({ id: "previousEmployerPhone", kind: "phone" }, { id: "previousJobTitle", kind: "text" }, { id: "previousSupervisorSurnames", kind: "name", notKnow: true }, { id: "previousSupervisor", kind: "name", notKnow: true }, { id: "previousJobStart", kind: "past" }, { id: "previousJobEnd", kind: "past" }, { id: "previousJobDuties", kind: "explain" });
   }
   add({ id: "attendedSchool", kind: "yesno" });
   if (yes("attendedSchool")) {
     add({ id: "schoolName", kind: "organization" }, ...address({ street: "schoolStreet", city: "schoolCity", state: "schoolState", postal: "schoolPostal", country: "schoolCountry" }));
-    add({ id: "schoolCourse", kind: "text" }, { id: "schoolStart", kind: "past" }, { id: "schoolEnd", kind: "past" }, { id: "otherSchools", kind: "explain", optional: true });
+    add({ id: "schoolCourse", kind: "text" }, { id: "schoolStart", kind: "past" }, { id: "schoolEnd", kind: "past" });
   }
   add({ id: "clanMember", kind: "yesno" }, { id: "languages", kind: "text" }, { id: "traveledAbroad", kind: "yesno" }, { id: "organizationMember", kind: "yesno" }, { id: "specialSkills", kind: "yesno" }, { id: "militaryService", kind: "yesno" }, { id: "paramilitary", kind: "yesno" });
   when(yes("clanMember"), { id: "clanName", kind: "organization" });
@@ -165,6 +165,18 @@ function boxesFor(a: Ds160Answers): Box[] {
   for (const id of ["specialSkills", "paramilitary", ...boxes.filter((box) => box.kind === "yesno").map((box) => box.id)]) {
     if (yes(id) && `${id}Explain` in a && !boxes.some((box) => box.id === `${id}Explain`)) add({ id: `${id}Explain`, kind: "explain" });
   }
+  // "Add Another" opens the same boxes again.
+  const again = (list: string, ids: RegExp, isOpen: boolean) => {
+    const entries = isOpen && a[list] ? (JSON.parse(String(a[list])) as Ds160Answers[]) : [];
+    const first = boxes.filter((box) => ids.test(box.id));
+    entries.forEach((entry, index) => add(...first.map((box) => ({ ...box, id: `${box.id}~${index + 2}`, source: box.id, entry }))));
+  };
+  again("otherCompanions", /^companion/, yes("travelingWithOthers") && !yes("groupTravel"));
+  again("otherUsVisits", /^last(Arrival|Stay)/, yes("beenToUs"));
+  again("otherImmediateRelatives", /^relative(Surnames|Name|Relationship|Status)$/, yes("immediateRelativesInUs"));
+  again("otherFormerSpouses", /^(formerSpouse(?!Count)|marriage)/, ["divorced", "separated"].includes(status));
+  again("otherPreviousJobs", /^previous(?!lyEmployed)/, yes("previouslyEmployed"));
+  again("otherSchools", /^school/, yes("attendedSchool"));
   add({ id: "preparerAssisted", kind: ["YES"] }, { id: "preparerOrganization", kind: "organization" }, { id: "preparerRelationship", kind: "any" });
   return boxes;
 }
@@ -197,13 +209,15 @@ function wrong(box: Box, value: string): string | null {
     case "number": return /^\d{1,15}$/.test(value) ? null : "format";
     case "year": return /^(19|20)\d{2}$/.test(value) ? null : "format";
     case "text": return /^[A-Z0-9 .,'-]+$/.test(value) ? null : "characters";
-    case "explain": return value.length > (box.optional ? 4000 : 250) ? "over 250" : /^[A-Z0-9$?.',\- ]+$/.test(value) ? null : "characters";
+    case "explain": return value.length > 250 ? "over 250" : /^[A-Z0-9$?.',\- ]+$/.test(value) ? null : "characters";
     default: return null;
   }
 }
 
 const letters = (value: string) => value.normalize("NFKD").toUpperCase().replace(/\bINSTITUCIO\u0301?N EDUCATIVA\b/g, "IE").replace(/\bUNIVERSIDAD\b/g, "UNIV").replace(/SS/g, "S").replace(/&| AND /g, " ").replace(/[^A-Z0-9]/g, "");
 const PLAIN: Record<string, string> = { ß: "ss", ø: "o", Ø: "O", ł: "l", Ł: "L" };
+
+const secondLine = (id: string) => id.replace(/(~\d+)?$/, "2$1");
 
 /** Fills the stand-in with the copy guide and returns everything it would refuse, miss, or not know where to put. */
 export function fillForm(pages: CeacPagePayload[], answers: Ds160Answers): FormProblem[] {
@@ -214,27 +228,28 @@ export function fillForm(pages: CeacPagePayload[], answers: Ds160Answers): FormP
     rows.set(row.id, row.valueEn);
   }
   const boxes = boxesFor(answers);
-  const known = new Set(boxes.flatMap((box) => (box.kind === "street" ? [box.id, `${box.id}2`] : [box.id])));
+  const known = new Set(boxes.flatMap((box) => (box.kind === "street" ? [box.id, secondLine(box.id)] : [box.id])));
   for (const [id, value] of rows) if (!known.has(id)) problems.push({ code: "no such box", box: id, value });
   for (const box of boxes) {
     const value = rows.get(box.id);
-    const source = box.id === "usContactOrganization" ? "usContactName" : box.id;
+    const source = box.id === "usContactOrganization" ? "usContactName" : (box.source ?? box.id);
+    const given = box.entry ?? answers;
     if (value === undefined || value === "") {
-      if (!box.optional) problems.push({ code: value === undefined ? "missing" : "empty", box: box.id, value: String(answers[box.id] ?? "") });
+      if (!box.optional) problems.push({ code: value === undefined ? "missing" : "empty", box: box.id, value: String(given[source] ?? "") });
       continue;
     }
     if (value === "DOES NOT APPLY" ? box.notApply : value === "DO NOT KNOW" && box.notKnow) continue;
-    const second = rows.get(`${box.id}2`);
+    const second = rows.get(secondLine(box.id));
     for (const part of box.kind === "street" && second ? [value, second] : [value]) {
       const reason = wrong(box, part);
       if (reason) problems.push({ code: reason, box: box.id, value: part });
     }
-    if (["name", "street", "organization"].includes(String(box.kind)) && typeof answers[source] === "string") {
-      const whole = String(answers[source]).replace(/°/g, "o").replace(/[ßøØłŁ]/g, (char) => PLAIN[char]!);
+    if (["name", "street", "organization"].includes(String(box.kind)) && typeof given[source] === "string") {
+      const whole = String(given[source]).replace(/°/g, "o").replace(/[ßøØłŁ]/g, (char) => PLAIN[char]!);
       const typed = letters(whole);
-      const given = letters(value + (second ?? ""));
+      const copied = letters(value + (second ?? ""));
       // A name over 33 letters goes in up to where it fits.
-      if (box.kind === "name" && value.length > 30 ? !typed.startsWith(given) : typed !== given) problems.push({ code: "letters lost", box: box.id, value: `${answers[box.id]} -> ${value}` });
+      if (box.kind === "name" && value.length > 30 ? !typed.startsWith(copied) : typed !== copied) problems.push({ code: "letters lost", box: box.id, value: `${given[source]} -> ${value}` });
     }
   }
   return problems;

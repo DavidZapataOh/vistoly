@@ -6,6 +6,7 @@ import { boxFor, boxRule, boxText, withoutDots } from "@/lib/ds160/limits";
 import { englishText, spanishText } from "@/lib/ds160/translate";
 import countryNamesEn from "@/lib/geo/country-names-en.json";
 import { LANGUAGES } from "@/lib/geo/languages";
+import { entryAnswers, entryFieldId, readEntries, repeatGroup } from "@/lib/visa-engine/ds160/repeat";
 import { US_B1B2_DS160_SCHEMA } from "@/lib/visa-engine/ds160/schema";
 import type { Ds160Answers, Ds160Field, Ds160Schema } from "@/lib/visa-engine/ds160/types";
 import { isDoesNotApplyValue, isDoNotKnowValue } from "@/lib/visa-engine/ds160/validate";
@@ -127,16 +128,7 @@ const PREVIOUS_WORK_FIELD_IDS = new Set([
   "paramilitaryExplain",
 ]);
 
-const OPTIONAL_FIELD_IDS = new Set([
-  "arrivalFlight",
-  "departureFlight",
-  "otherCompanions",
-  "otherUsVisits",
-  "otherFormerSpouses",
-  "otherImmediateRelatives",
-  "otherPreviousJobs",
-  "otherSchools",
-]);
+const OPTIONAL_FIELD_IDS = new Set(["arrivalFlight", "departureFlight"]);
 
 const SCHEMA_PAGE_TO_CEAC: Record<string, CeacPageId> = {
   "personal-1": "personal-1",
@@ -372,14 +364,14 @@ function longNameHelp(field: Ds160Field, answers: Ds160Answers): string | null {
   return "El nombre no cabe completo en el formulario. Escríbelo hasta donde alcance.";
 }
 
-function rowForField(field: Ds160Field, pageId: CeacPageId, answers: Ds160Answers): CeacFieldRow {
+function rowForField(field: Ds160Field, pageId: CeacPageId, answers: Ds160Answers, key = field.id): CeacFieldRow {
   const sourceEs = spanishText(field, answers);
   return {
     id: field.id,
     ceacPageId: pageId,
     ceacLabelEn: field.mapsTo.ds160,
     helperEs: longNameHelp(field, answers) ?? socialLinkHelp(field.id, answers) ?? field.helpEs,
-    valueEn: sourceEs ? boxText(field.id, englishText(field, answers) ?? "") : ceacValueForField(field, answers),
+    valueEn: sourceEs ? boxText(field.id, englishText(field, answers, key) ?? "") : ceacValueForField(field, answers),
     copiedHintEs: COPIED_HINT_ES,
     ...(sourceEs ? { sourceEs } : {}),
   };
@@ -455,14 +447,13 @@ function extraRows(fieldId: string, answers: Ds160Answers): { before?: ExtraRow[
         ],
       };
     case "formerSpouseSurnames": {
-      const more = Boolean(String(answers.otherFormerSpouses ?? "").trim());
+      const count = 1 + readEntries(repeatGroup("otherFormerSpouses")!, answers.otherFormerSpouses).length;
       return {
         before: [
           {
             id: "formerSpouseCount",
             label: "Number of Former Spouses",
-            value: more ? "2" : "1",
-            helperEs: more ? "Si fueron más de dos, escribe cuántos." : "",
+            value: String(count),
           },
         ],
       };
@@ -491,6 +482,37 @@ function isUnusedRow(field: Ds160Field, answers: Ds160Answers): boolean {
   return SOCIAL_FIELD_IDS.includes(field.id) && !String(answers[field.id] ?? "").trim();
 }
 
+function extraFieldRows(pageId: CeacPageId, rows: ExtraRow[] = []): CeacFieldRow[] {
+  return rows.map((item) => ({
+    id: item.id,
+    ceacPageId: pageId,
+    ceacLabelEn: item.label,
+    helperEs: item.helperEs ?? "",
+    valueEn: item.value,
+    copiedHintEs: COPIED_HINT_ES,
+  }));
+}
+
+/** The same boxes again for the second job, trip, or person on. */
+function repeatedRows(list: Ds160Field, pageId: CeacPageId, answers: Ds160Answers, schema: Ds160Schema): CeacFieldRow[] {
+  const group = repeatGroup(list.id);
+  if (!group) return [];
+  const fields = schema.fields.filter((field) => group.fields.includes(field.id));
+  return readEntries(group, answers[list.id]).flatMap((entry, index) => {
+    const own = entryAnswers(group, answers, entry);
+    const rows = fields.flatMap((field) => [
+      rowForField(field, pageId, own, entryFieldId(field.id, index)),
+      ...extraFieldRows(pageId, extraRows(field.id, own).after),
+    ]);
+    return rows.map((row, position) => ({
+      ...row,
+      id: entryFieldId(row.id, index),
+      ceacLabelEn: `${row.ceacLabelEn} (${index + 2})`,
+      helperEs: position === 0 ? "Oprime “Add Another” para abrir estas casillas." : row.helperEs,
+    }));
+  });
+}
+
 export function buildCeacPages(
   answers: Ds160Answers,
   schema: Ds160Schema = US_B1B2_DS160_SCHEMA,
@@ -502,16 +524,12 @@ export function buildCeacPages(
     if (!isFieldVisible(field, answers) || isUnusedRow(field, answers)) continue;
     const pageId = resolveCeacPageId(field);
     if (!pageId) continue;
+    if (field.type === "repeat") {
+      buckets.get(pageId)?.push(...repeatedRows(field, pageId, answers, schema));
+      continue;
+    }
     const row = rowForField(field, pageId, answers);
-    const extra = (rows: ExtraRow[] = []) =>
-      rows.map((item) => ({
-        id: item.id,
-        ceacPageId: pageId,
-        ceacLabelEn: item.label,
-        helperEs: item.helperEs ?? "",
-        valueEn: item.value,
-        copiedHintEs: COPIED_HINT_ES,
-      }));
+    const extra = (rows?: ExtraRow[]) => extraFieldRows(pageId, rows);
     const { before, after } = extraRows(field.id, answers);
     if (field.id === (answers.usContactRelationship === "hotel" ? "usContactName" : "usContactSurnames") && (row.valueEn || answers.usContactName)) {
       // CEAC separates people from organizations: a hotel goes in the organization box.

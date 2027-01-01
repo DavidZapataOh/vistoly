@@ -1,5 +1,7 @@
 import { formatCeacPhone, formatCeacPlace, formatCeacStreet, formatCeacText } from "@/lib/ds160/format";
 import { boxRule, boxText, EMAIL_LENGTH, LISTED_PLACE_LENGTH, withoutDots } from "@/lib/ds160/limits";
+import { MAX_LIST_LENGTH, readEntries, repeatGroup } from "./repeat";
+import { ds160FieldById } from "./schema";
 import type { Ds160AnswerValue, Ds160Field } from "./types";
 
 export const DOES_NOT_APPLY = "DOES_NOT_APPLY";
@@ -86,6 +88,16 @@ export function isAnswerValid(field: Ds160Field, value: Ds160AnswerValue | undef
   if (isBlank(value)) return false;
 
   if (field.type === "checkbox") return value === true;
+
+  const group = repeatGroup(field.id);
+  if (group) {
+    const entries = readEntries(group, value);
+    return (
+      String(value).length <= MAX_LIST_LENGTH &&
+      entries.length <= group.max &&
+      entries.every((entry) => group.fields.every((id) => isAnswerComplete(ds160FieldById(id)!, entry[id])))
+    );
+  }
 
   if (field.type === "yesno" || field.type === "select") {
     return typeof value === "string" && optionValues(field).has(value);

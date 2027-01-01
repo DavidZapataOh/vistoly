@@ -8,6 +8,7 @@ import { ExpedienteShell } from "@/components/app/expediente-shell";
 import { COUNTRY_FIELD_IDS, CountryField } from "@/components/app/country-field";
 import { LIST_FIELD_IDS, ListField } from "@/components/app/list-field";
 import { PLACE_GROUPS, PlaceFields, placeGroupForField, type PlaceGroup } from "@/components/app/place-fields";
+import { RepeatList } from "@/components/app/repeat-list";
 import { VkIcon } from "@/components/app/visual-kit";
 import { clientChapters, clientFieldsForChapter, clientProgress } from "@/lib/expediente/client-schema";
 import {
@@ -45,6 +46,7 @@ import {
   workLabels,
   workTitle,
 } from "@/lib/expediente/work";
+import { entryFields, isEntryBlank, repeatUi } from "@/lib/expediente/repeat-screens";
 import { changePatch, hiddenScreenFields, screenAnswers, screenIssues, wizardSteps } from "@/lib/expediente/wizard";
 import { countryLabel, loadCountries, type CountryOption } from "@/lib/geo/places";
 import { withViajero } from "@/lib/expediente/viajero";
@@ -53,6 +55,7 @@ import { US_STATES } from "@/lib/geo/us-states";
 import { DOES_NOT_APPLY, DO_NOT_KNOW, stepIssues } from "@/lib/visa-engine/answer-validation";
 import { boxRule } from "@/lib/ds160/limits";
 import { MAX_ANSWER_LENGTH } from "@/lib/visa-engine/ds160/validate";
+import { entryAnswers, readEntries, repeatGroup, writeEntries, type RepeatEntry } from "@/lib/visa-engine/ds160/repeat";
 import type { Ds160Answers, Ds160AnswerValue, Ds160Field } from "@/lib/visa-engine/ds160/types";
 import "@/app/(app)/expediente/expediente.css";
 
@@ -114,6 +117,8 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
   const [loaded, setLoaded] = useState(false);
   // The passport opens as a list to confirm. Once the traveler edits it, it stays a form.
   const [formOpen, setFormOpen] = useState(Boolean(requestedQuestion));
+  // Another job, trip, or person being written, and which of its screens is open.
+  const [entry, setEntry] = useState<{ listId: string; index: number; part: number } | null>(null);
   const [saves] = useState(() => createSaveQueue(sendAnswers, setAutosave));
 
   const fields = clientFieldsForChapter(chapter.id, answers);
@@ -127,6 +132,11 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
     setFormOpen(false);
   };
   const current = steps[Math.min(step, Math.max(steps.length - 1, 0))];
+  const entryGroup = entry ? repeatGroup(entry.listId)! : null;
+  const entries = entry && entryGroup ? readEntries(entryGroup, answers[entry.listId]) : [];
+  const entryScreens = entry ? repeatUi(entry.listId).screens : [];
+  const entryScreen = entry ? entryScreens[entry.part] : undefined;
+  const openEntry = entry && entryGroup ? entryAnswers(entryGroup, answers, entries[entry.index] ?? {}) : null;
   const viajeroId = travelerId ?? requestedViajero;
   const confirming =
     current?.screen.confirm === true &&
@@ -205,30 +215,67 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
     if (travelerId && canEdit) saves.add(travelerId, patch);
   }
 
+  function withEntry(change: Ds160Answers): string {
+    const next: RepeatEntry[] = [...entries];
+    next[entry!.index] = { ...next[entry!.index], ...change };
+    return writeEntries(next);
+  }
+
+  function showIssues(issues: Array<{ id: string; message: string }>, messageFor = (issue: { id: string; message: string }) => issue.message) {
+    setErrors(Object.fromEntries(issues.map((issue) => [issue.id, messageFor(issue)])));
+    const first = document.getElementById(issues[0]!.id);
+    first?.scrollIntoView({ block: "center" });
+    first?.focus();
+  }
+
+  function goToEntry(next: typeof entry) {
+    setErrors({});
+    setEntry(next);
+    window.scrollTo(0, 0);
+  }
+
+  function nextOfEntry() {
+    if (!entry || !entryScreen || !openEntry) return;
+    const merged = screenAnswers(entryScreen, entryFields(entryScreen), openEntry);
+    const issues = screenIssues(entryFields(entryScreen), merged);
+    if (issues.length > 0) {
+      showIssues(issues, (issue) => (PARENT_NAME_FIELDS.has(issue.id) ? "Completa este dato." : issue.message));
+      return;
+    }
+    updatePatch({ [entry.listId]: withEntry(Object.fromEntries(entryScreen.fields.map((id) => [id, merged[id] ?? ""]))) });
+    goToEntry(entry.part + 1 < entryScreens.length ? { ...entry, part: entry.part + 1 } : null);
+  }
+
+  function backFromEntry() {
+    if (!entry) return;
+    if (entry.part > 0) {
+      goToEntry({ ...entry, part: entry.part - 1 });
+      return;
+    }
+    // Opening it by mistake leaves nothing behind.
+    const open = entries[entry.index];
+    if (open && isEntryBlank(open)) updatePatch({ [entry.listId]: writeEntries(entries.filter((_, index) => index !== entry.index)) });
+    goToEntry(null);
+  }
+
   async function goNext() {
     const stepFields = current?.fields ?? [];
     const merged = current ? screenAnswers(current.screen, stepFields, answers) : answers;
     const issues = screenIssues(stepFields, merged);
     if (issues.length > 0) {
-      const nextErrors: Record<string, string> = {};
       const none = current?.screen.checklistNone;
       const listed = new Set(none ? checklistItems(stepFields).map((item) => item.id) : []);
-      for (const issue of issues) {
-        nextErrors[issue.id] =
-          listed.has(issue.id)
-            ? `Marca lo que sea tu caso o elige “${none}”.`
-            : issue.id === "usesSocialMedia"
+      showIssues(issues, (issue) =>
+        listed.has(issue.id)
+          ? `Marca lo que sea tu caso o elige “${none}”.`
+          : issue.id === "usesSocialMedia"
             ? "Escribe al menos una red o marca que no usas."
             : issue.id === "countriesVisited"
               ? "Agrega un país o marca que no has salido de Colombia."
               : PARENT_NAME_FIELDS.has(issue.id) || (issue.id === "monthlyIncome" && !isStudent(merged))
-              ? "Completa este dato."
-              : issue.message;
-      }
-      setErrors(nextErrors);
-      const first = document.getElementById(issues[0]!.id);
-      first?.scrollIntoView({ block: "center" });
-      first?.focus();
+                ? "Completa este dato."
+                : issue.message,
+      );
       return;
     }
     if (merged !== answers) setAnswers(merged);
@@ -334,7 +381,23 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
                 <span key={item.screen.id} className={stepIssues(item.fields, answers).length === 0 ? "on" : ""} />
               ))}
             </div>
-            {current ? (
+            {entry && entryScreen && openEntry ? (
+              <>
+                <h1 className="ex-title">{entryScreen.titleEs}</h1>
+                {entryScreen.noteEs ? <p className="ex-screen-note">{entryScreen.noteEs}</p> : null}
+                <ScreenFields
+                  key={`${entry.index}-${entryScreen.id}`}
+                  screen={entryScreen}
+                  fields={entryFields(entryScreen)}
+                  answers={openEntry}
+                  errors={errors}
+                  onPatch={(change) => {
+                    updatePatch({ [entry.listId]: withEntry(change) });
+                    setErrors((shown) => Object.fromEntries(Object.entries(shown).filter(([id]) => !(id in change))));
+                  }}
+                />
+              </>
+            ) : current ? (
               <>
                 <h1 className="ex-title">
                   {current.screen.id === "partner"
@@ -357,6 +420,13 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
                     errors={errors}
                     onPatch={updatePatch}
                     scanHref={current.screen.id === "passport" && canScan ? "/pasaporte" : undefined}
+                    onOpenEntry={(listId, index) => goToEntry({ listId, index, part: 0 })}
+                    onOpenFirst={(listId) => {
+                      const ids = repeatGroup(listId)!.fields;
+                      setErrors({});
+                      setStep(steps.findIndex((item) => item.fields.some((itemField) => ids.includes(itemField.id))));
+                      window.scrollTo(0, 0);
+                    }}
                   />
                 )}
                 {confirming && current.screen.id === "passport" && proposedIssueDate(answers) ? (
@@ -385,7 +455,7 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
                   Corregir
                 </button>
               ) : (
-                <button type="button" className="ex-btn-back" onClick={goBack}>
+                <button type="button" className="ex-btn-back" onClick={entry ? backFromEntry : goBack}>
                   Anterior
                 </button>
               )}
@@ -393,9 +463,9 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
                 type="button"
                 className="ex-btn-primary"
                 disabled={!loaded}
-                onClick={() => void goNext()}
+                onClick={() => (entry ? nextOfEntry() : void goNext())}
               >
-                {confirming ? "Está bien" : "Continuar"}
+                {confirming ? "Está bien" : entry && entry.part + 1 === entryScreens.length ? "Guardar" : "Continuar"}
               </button>
             </div>
             <p className="ex-privacy-note">Se guarda cifrado.</p>
@@ -472,6 +542,8 @@ function ScreenFields({
   errors,
   onPatch,
   scanHref,
+  onOpenEntry,
+  onOpenFirst,
 }: {
   screen: DossierScreen;
   fields: Ds160Field[];
@@ -479,6 +551,8 @@ function ScreenFields({
   errors: Record<string, string>;
   onPatch: (patch: Ds160Answers) => void;
   scanHref?: string;
+  onOpenEntry?: (listId: string, index: number) => void;
+  onOpenFirst?: (listId: string) => void;
 }) {
   const hidden = hiddenScreenFields(screen.id, answers);
   const labels = { ...screen.labels, ...workLabels(answers), ...tripLabels(answers), ...separatedLabels(answers) };
@@ -599,6 +673,19 @@ function ScreenFields({
         </>
       ) : null}
       {labelled.map((field) => {
+        if (field.type === "repeat") {
+          return (
+            <RepeatList
+              key={field.id}
+              listId={field.id}
+              answers={answers}
+              error={errors[field.id]}
+              onPatch={onPatch}
+              onOpen={(index) => onOpenEntry?.(field.id, index)}
+              onOpenFirst={() => onOpenFirst?.(field.id)}
+            />
+          );
+        }
         const group = placeGroupForField(field.id);
         if (group) return group.id !== "mailing" && group.countryId === field.id ? place(group) : null;
         const toggle = screen.toggles?.[field.id];
