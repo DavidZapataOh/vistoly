@@ -137,7 +137,11 @@ export function getMissingRequiredFields(
   answers: Ds160Answers,
 ): MissingRequiredField[] {
   return schema.fields
-    .filter((field) => mustAnswerField(field) && isFieldVisible(field, answers) && !isAnswerComplete(field, answers[field.id]))
+    .filter(
+      (field) =>
+        // Nobody has to add more entries, but one that was started has to be finished.
+        (mustAnswerField(field) || field.type === "repeat") && isFieldVisible(field, answers) && !isAnswerComplete(field, answers[field.id]),
+    )
     .map((field) => ({
       id: field.id,
       chapter: field.chapter,

@@ -1509,7 +1509,7 @@
       "id": "otherCompanions",
       "chapter": "acompanantes",
       "labelEs": "Otras personas que viajan contigo",
-      "type": "textarea",
+      "type": "repeat",
       "showIf": {
         "field": "groupTravel",
         "notEquals": "yes"
@@ -1627,7 +1627,7 @@
       "id": "otherUsVisits",
       "chapter": "viajes-anteriores",
       "labelEs": "Otras visitas a Estados Unidos",
-      "type": "textarea",
+      "type": "repeat",
       "showIf": {
         "field": "beenToUs",
         "equals": "yes"
@@ -2825,7 +2825,7 @@
       "id": "otherFormerSpouses",
       "chapter": "familia",
       "labelEs": "Otros matrimonios anteriores",
-      "type": "textarea",
+      "type": "repeat",
       "showIf": {
         "field": "maritalStatus",
         "in": [
@@ -2972,7 +2972,7 @@
       "id": "otherImmediateRelatives",
       "chapter": "familia",
       "labelEs": "Otros familiares cercanos en Estados Unidos",
-      "type": "textarea",
+      "type": "repeat",
       "showIf": {
         "field": "immediateRelativesInUs",
         "equals": "yes"
@@ -3733,7 +3733,7 @@
       "id": "otherPreviousJobs",
       "chapter": "trabajo-estudios",
       "labelEs": "Otros trabajos de los últimos cinco años",
-      "type": "textarea",
+      "type": "repeat",
       "showIf": {
         "field": "previouslyEmployed",
         "equals": "yes"
@@ -3930,7 +3930,7 @@
       "id": "otherSchools",
       "chapter": "trabajo-estudios",
       "labelEs": "Otros lugares donde estudiaste",
-      "type": "textarea",
+      "type": "repeat",
       "showIf": {
         "field": "attendedSchool",
         "notEquals": "no"

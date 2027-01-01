@@ -2,6 +2,7 @@ import { PLACE_GROUPS } from "@/components/app/place-fields";
 import { clientChapters, clientFieldsForChapter } from "@/lib/expediente/client-schema";
 import { parentForScreen, parentUnknownAnswers, RELATIVES_OPTIONS } from "@/lib/expediente/family";
 import { checklistItems, checklistPatch, type DossierScreen } from "@/lib/expediente/screens";
+import { entryFields, repeatUi } from "@/lib/expediente/repeat-screens";
 import { contactSourceAllowed, US_HISTORY_OPTIONS } from "@/lib/expediente/trip";
 import { isStudent, supervisorUnknownAnswers } from "@/lib/expediente/work";
 import { changePatch, hiddenScreenFields, screenAnswers, screenIssues, wizardSteps, type WizardStep } from "@/lib/expediente/wizard";
@@ -11,6 +12,7 @@ import { LANGUAGES } from "@/lib/geo/languages";
 import { cityValueForPlace } from "@/lib/geo/places";
 import { US_STATES } from "@/lib/geo/us-states";
 import { US_B1B2_DS160_SCHEMA } from "@/lib/visa-engine/ds160/schema";
+import { entryAnswers, repeatGroup, writeEntries, type RepeatEntry } from "@/lib/visa-engine/ds160/repeat";
 import type { Ds160Answers, Ds160AnswerValue, Ds160Field } from "@/lib/visa-engine/ds160/types";
 import { DO_NOT_KNOW, DOES_NOT_APPLY } from "@/lib/visa-engine/ds160/validate";
 import { getMissingRequiredFields, mergeAnswers, prefillFromMrz, prefillFromScanner } from "@/lib/visa-engine/mapping";
@@ -177,9 +179,42 @@ class Traveler {
     if (has(group.streetId)) this.change({ [group.streetId!]: r.pick(STREETS) });
   }
 
+  /** Adds other jobs, trips, or people, or takes them all out. */
+  private repeat(listId: string) {
+    const { r } = this;
+    const group = repeatGroup(listId)!;
+    const entries: RepeatEntry[] = [];
+    for (let count = r.chance(0.5) ? r.int(1, Math.min(3, group.max)) : 0; count > 0; count -= 1) {
+      const other = new Traveler(r);
+      other.birth = this.birth;
+      other.answers = entryAnswers(group, this.answers, {});
+      for (const screen of repeatUi(listId).screens) {
+        const fields = entryFields(screen);
+        for (const field of fields) if (!hiddenScreenFields(screen.id, other.answers).has(field.id)) other.answer(screen, field, fields, false);
+        if (screen.id === "previous-workplace" && r.chance(0.2)) other.change(supervisorUnknownAnswers(true));
+        for (let attempt = 0; attempt < 8; attempt += 1) {
+          const merged = screenAnswers(screen, fields, other.answers);
+          const issues = screenIssues(fields, merged);
+          other.answers = merged;
+          if (issues.length === 0) break;
+          if (attempt === 7) this.stuck.push(`${listId} ${issues[0]!.id}: ${issues[0]!.message}`);
+          for (const { id } of issues) {
+            if (String(merged[id] ?? "").trim()) this.rejected.push({ id, value: merged[id]! });
+            const place = PLACE_GROUPS.find((item) => [item.cityId, item.stateId, item.streetId].includes(id));
+            if (place) other.place(place.id, fields);
+            else other.answer(screen, fields.find((field) => field.id === id)!, fields, true);
+          }
+        }
+      }
+      entries.push(Object.fromEntries(group.fields.filter((id) => id in other.saved || String(other.answers[id] ?? "")).map((id) => [id, other.answers[id] ?? ""])));
+    }
+    this.change({ [listId]: writeEntries(entries) });
+  }
+
   /** One control of the screen. Returns false when there is nothing to do on it. */
   private answer(screen: DossierScreen, field: Ds160Field, fields: Ds160Field[], safe: boolean) {
     const { r } = this;
+    if (field.type === "repeat") return this.repeat(field.id);
     const group = PLACE_GROUPS.find((item) => item.countryId === field.id);
     if (group) return this.place(group.id, fields);
     if (PLACE_GROUPS.some((item) => [item.cityId, item.stateId, item.streetId].includes(field.id))) return;

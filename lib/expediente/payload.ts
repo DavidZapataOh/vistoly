@@ -1,10 +1,16 @@
 import { z } from "zod";
+import { MAX_LIST_LENGTH, repeatGroup } from "@/lib/visa-engine/ds160/repeat";
+import { MAX_ANSWER_LENGTH } from "@/lib/visa-engine/ds160/validate";
 import { isUuid } from "@/lib/vault/consent";
 
-const answerValue = z.union([z.string().max(2000), z.number(), z.boolean(), z.null()]);
+const answerValue = z.union([z.string().max(MAX_LIST_LENGTH), z.number(), z.boolean(), z.null()]);
 
 export const answersPayloadSchema = z.object({
-  answers: z.record(z.string().min(1).max(80), answerValue),
+  answers: z
+    .record(z.string().min(1).max(80), answerValue)
+    .refine((answers) =>
+      Object.entries(answers).every(([id, value]) => typeof value !== "string" || value.length <= MAX_ANSWER_LENGTH || repeatGroup(id) !== undefined),
+    ),
 });
 
 export const addMemberSchema = z.object({

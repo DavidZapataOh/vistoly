@@ -4,12 +4,14 @@ import { PLACE_GROUPS } from "@/components/app/place-fields";
 import { clientChapters, clientFieldsForChapter } from "@/lib/expediente/client-schema";
 import { isParentUnknown, parentForScreen, relativesInUs, RELATIVES_OPTIONS } from "@/lib/expediente/family";
 import { checklistItems, type DossierScreen } from "@/lib/expediente/screens";
+import { entryFields, repeatUi } from "@/lib/expediente/repeat-screens";
 import { contactSourceAllowed, US_HISTORY_OPTIONS, usHistory } from "@/lib/expediente/trip";
 import { isSupervisorUnknown } from "@/lib/expediente/work";
 import { hiddenScreenFields, wizardSteps } from "@/lib/expediente/wizard";
 import countries from "@/lib/geo/countries.json";
 import divipola from "@/lib/geo/divipola-places.json";
 import { cityValueForPlace, placeLabel } from "@/lib/geo/places";
+import { entryAnswers, readEntries, repeatGroup } from "@/lib/visa-engine/ds160/repeat";
 import type { Ds160Answers, Ds160AnswerValue, Ds160Field } from "@/lib/visa-engine/ds160/types";
 import { DO_NOT_KNOW, DOES_NOT_APPLY } from "@/lib/visa-engine/ds160/validate";
 
@@ -61,8 +63,42 @@ export class BrowserTraveler {
     }
   }
 
+  private async repeat(listId: string) {
+    const { page } = this;
+    const group = repeatGroup(listId)!;
+    for (const [index, entry] of readEntries(group, this.wanted[listId]).entries()) {
+      await page.getByRole("button", { name: `+ ${repeatUi(listId).addEs}` }).click();
+      // What the page has sent so far for this entry, read like the plain answers.
+      const saved = new Proxy({} as Ds160Answers, {
+        get: (_, id: string) => readEntries(group, this.saved[listId])[index]?.[id] ?? (group.fields.includes(id) ? undefined : this.saved[id]),
+      });
+      const wanted = entryAnswers(group, this.wanted, entry);
+      const other = new BrowserTraveler(page, wanted, saved);
+      const { screens } = repeatUi(listId);
+      for (const [part, screen] of screens.entries()) {
+        await expect(page.getByRole("heading", { level: 1, name: screen.titleEs })).toBeVisible();
+        const fields = entryFields(screen);
+        if (screen.id === "previous-workplace" && isSupervisorUnknown(wanted)) {
+          await page.getByLabel("No recuerdo a mi jefe").check();
+          await other.savedAs("previousSupervisor");
+        }
+        const placed = new Set<string>();
+        for (const field of fields) {
+          const place = PLACE_GROUPS.find((item) => [item.countryId, item.cityId, item.stateId, item.streetId].includes(field.id));
+          if (place ? placed.has(place.id) : text(wanted[field.id]) === "" || text(saved[field.id]) === text(wanted[field.id])) continue;
+          if (place) placed.add(place.id);
+          await other.answer(screen, field, fields);
+        }
+        await page.getByRole("button", { name: part + 1 === screens.length ? "Guardar" : "Continuar", exact: true }).click();
+      }
+      await expect(page.locator(".ex-entry")).toHaveCount(index + 2);
+    }
+    await expect(page.locator(".ex-entry.pending")).toHaveCount(0);
+  }
+
   private async answer(screen: DossierScreen, field: Ds160Field, fields: Ds160Field[]) {
     const { page, wanted } = this;
+    if (field.type === "repeat") return this.repeat(field.id);
     const group = PLACE_GROUPS.find((item) => [item.countryId, item.cityId, item.stateId, item.streetId].includes(field.id));
     if (group) return this.place(group.id, fields);
     const value = wanted[field.id];
