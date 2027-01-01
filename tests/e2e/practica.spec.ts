@@ -109,7 +109,7 @@ test("typed and silent practice modes work with mocked cards", async ({ page }) 
   await expect(page.getByRole("heading", { name: CARDS[0].promptEs })).toBeVisible();
   await page.getByLabel("Escribe tu respuesta").fill("Voy de turismo.");
   await page.getByRole("button", { name: "Revisar respuesta" }).click();
-  await expect(page.getByRole("status")).toContainText("Clara");
+  await expect(page.getByRole("main").getByRole("status")).toContainText("Clara");
 
   await page.getByRole("button", { name: "Practicar en silencio" }).click();
   await page.getByRole("button", { name: "Ver el dato de tu DS-160" }).click();

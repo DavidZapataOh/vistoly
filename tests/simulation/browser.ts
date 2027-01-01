@@ -25,7 +25,7 @@ export class BrowserTraveler {
   ) {}
 
   private async savedAs(id: string) {
-    await expect.poll(() => text(this.saved[id]), { message: id }).toBe(text(this.wanted[id]));
+    await expect.poll(() => text(this.saved[id]), { message: id, intervals: [100] }).toBe(text(this.wanted[id]));
   }
 
   private async choose(input: string, query: string, option: string) {
@@ -38,7 +38,7 @@ export class BrowserTraveler {
     const group = PLACE_GROUPS.find((item) => item.id === groupId)!;
     const box = page.locator(".ex-place").filter({ has: page.locator(`[id="${group.cityId}"], [id="${group.streetId}"]`) });
     const country = text(wanted[group.countryId]);
-    await expect.poll(() => text(this.saved[group.countryId])).not.toBe("");
+    await expect.poll(() => text(this.saved[group.countryId]), { intervals: [100] }).not.toBe("");
     if (this.saved[group.countryId] !== country) {
       await box.getByRole("button", { name: "Cambiar" }).click();
       await this.choose(`${group.id}-country`, countryName(country), countryName(country));
@@ -102,11 +102,20 @@ export class BrowserTraveler {
         screen.id === "us-history" ? (["beenToUs", US_HISTORY_OPTIONS, usHistory(wanted)] as const) : (["immediateRelativesInUs", RELATIVES_OPTIONS, relativesInUs(wanted)] as const);
       await page.locator(`[id="${id}"]`).getByRole("button").nth(options.findIndex((option) => option.value === selected)).click();
       await this.savedAs(id);
-      if (selected === "been" && wanted.hadUsVisa === "no") await page.getByLabel("Entré sin visa").check();
+      if (selected === "been" && wanted.hadUsVisa === "no") {
+        await page.getByLabel("Entré sin visa").check();
+        await this.savedAs("hadUsVisa");
+      }
     }
     const parent = parentForScreen(screen.id);
-    if (parent && isParentUnknown(parent, wanted)) await page.getByLabel(/^No sé nada de/).check();
-    if (screen.id === "previous-workplace" && isSupervisorUnknown(wanted)) await page.getByLabel("No recuerdo a mi jefe").check();
+    if (parent && isParentUnknown(parent, wanted)) {
+      await page.getByLabel(/^No sé nada de/).check();
+      await this.savedAs(`${parent}GivenNames`);
+    }
+    if (screen.id === "previous-workplace" && isSupervisorUnknown(wanted)) {
+      await page.getByLabel("No recuerdo a mi jefe").check();
+      await this.savedAs("previousSupervisor");
+    }
     if (screen.id === "home" && wanted.mailingSame === "no") {
       await page.getByLabel("Esta es también mi dirección de correspondencia").uncheck();
       await this.savedAs("mailingSame");
