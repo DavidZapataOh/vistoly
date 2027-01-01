@@ -77,7 +77,7 @@ export class BrowserTraveler {
       const other = new BrowserTraveler(page, wanted, saved);
       const { screens } = repeatUi(listId);
       for (const [part, screen] of screens.entries()) {
-        await expect(page.getByRole("heading", { level: 1, name: entryTitle(screen, wanted) })).toBeVisible();
+        await expect(page.getByRole("heading", { level: 1, name: part === 0 ? screen.titleEs : entryTitle(screen, wanted) })).toBeVisible();
         const fields = entryFields(listId, screen, wanted);
         if (screen.id === "previous-workplace" && wanted.previousJobKind === "employed" && isSupervisorUnknown(wanted)) {
           await page.getByLabel("No recuerdo a mi jefe").check();
