@@ -437,8 +437,8 @@ export function PassportApp() {
           <h1 className="pp-title">Pasaporte guardado</h1>
           <p className="pp-subtitle">Quedó cifrado en tu expediente.</p>
           <div className="pp-actions">
-            <Link href="/cuenta" className="pp-btn-primary">
-              Ir a mi cuenta
+            <Link href="/expediente/pasaporte-personal" className="pp-btn-primary">
+              Seguir con mi expediente
             </Link>
           </div>
         </div>

@@ -1,3 +1,4 @@
+import COUNTRIES from "@/lib/geo/countries.json";
 import type { PassportFields } from "@/lib/vault/passport-payload";
 import type { ScanAnswers } from "@/lib/visa-engine/types";
 import { ds160FieldById, US_B1B2_DS160_SCHEMA } from "@/lib/visa-engine/ds160/schema";
@@ -46,13 +47,23 @@ export function visibleFields(schema: Ds160Schema, answers: Ds160Answers): Ds160
   return schema.fields.filter((field) => isFieldVisible(field, answers));
 }
 
+const plainText = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+
+/** The passport screen says "Colombiana"; the dossier keeps the country code. Unknown words are asked again. */
+function nationalityCode(value: string): string | null {
+  const typed = plainText(value);
+  if (/^colombian[oa]$/.test(typed)) return "COL";
+  return COUNTRIES.find(([code, name]) => code!.toLowerCase() === typed || plainText(name!) === typed)?.[0] ?? null;
+}
+
 export function prefillFromMrz(passportFields: Partial<PassportFields> | null | undefined): Ds160Answers {
   if (!passportFields) return {};
   const next: Ds160Answers = {};
   if (passportFields.surnames) next.surnames = passportFields.surnames;
   if (passportFields.givenNames) next.givenNames = passportFields.givenNames;
   if (passportFields.passportNumber) next.passportNumber = passportFields.passportNumber;
-  if (passportFields.nationality) next.nationality = passportFields.nationality;
+  const nationality = nationalityCode(passportFields.nationality ?? "");
+  if (nationality) next.nationality = nationality;
   if (passportFields.birthDate) next.birthDate = passportFields.birthDate;
   // A passport may carry X or no marker; the DS-160 only accepts M or F, so the traveler answers it.
   if (passportFields.sex === "M" || passportFields.sex === "F") next.sex = passportFields.sex;
