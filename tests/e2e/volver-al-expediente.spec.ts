@@ -10,11 +10,14 @@ test("someone signed in goes back to the dossier from the home page", async ({ p
   await expect(page).toHaveURL(/\/expediente$/, { timeout: 15_000 });
 });
 
-test("someone signed out is asked for the email and keeps the destination", async ({ page }) => {
+test("someone signed out is asked for the email, or can start with the diagnosis", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("banner").getByRole("link", enter).click();
-  await expect(page).toHaveURL(/\/cuenta\?next=%2Fexpediente$/, { timeout: 15_000 });
+  await expect(page).toHaveURL(/\/cuenta\?next=%2Fentrar$/, { timeout: 15_000 });
+  await expect(page.getByRole("heading", { name: "Entra a tu cuenta" })).toBeVisible();
   await expect(page.getByLabel(/correo/i).first()).toBeVisible();
+  await page.getByRole("link", { name: /hacer el diagnóstico gratis/ }).click();
+  await expect(page).toHaveURL(/\/escaner$/, { timeout: 15_000 });
 });
 
 test("the header fits a small phone", async ({ page }) => {

@@ -12,7 +12,7 @@ import {
   startGoogleSignIn,
 } from "@/lib/auth/google-sign-in";
 import { continuesPaidJourney } from "@/lib/auth/journey";
-import { readOptionalNextPath, sanitizeNextPath } from "@/lib/auth/next-path";
+import { ENTER_PATH, readOptionalNextPath, sanitizeNextPath } from "@/lib/auth/next-path";
 import { TURNSTILE_ACCOUNT_ACTION } from "@/lib/security/turnstile-client";
 import { TurnstileWidget } from "@/components/app/turnstile-widget";
 import { ensureAnonymousSession } from "@/lib/scan/session";
@@ -67,7 +67,8 @@ export function AccountForm({
   const continueHref = useMemo(() => sanitizeNextPath(nextPath), [nextPath]);
   const explicitNext = Boolean(nextPath?.trim());
   const journey = continuesPaidJourney(continueHref);
-  const skipHref = journey ? "/resultado" : continueHref;
+  const entering = continueHref === ENTER_PATH;
+  const skipHref = entering ? "/escaner" : journey ? "/resultado" : continueHref;
   const resendLink = errorCode === "expired" || errorCode === "invalid" || errorCode === "missing";
   const hasDiagnosis = useSyncExternalStore(
     () => () => undefined,
@@ -89,7 +90,7 @@ export function AccountForm({
     ? "Pedir otro enlace"
     : journey
       ? "Continuar a mi expediente"
-      : diagnosisContext
+      : diagnosisContext && !entering
         ? "Guardar mi diagnóstico"
         : "Recibir enlace de acceso";
 
@@ -312,7 +313,7 @@ export function AccountForm({
         href={skipHref}
         className="mt-4 inline-flex min-h-[48px] w-full items-center justify-center text-[15px] font-medium text-petroleo underline underline-offset-4"
       >
-        Seguir sin guardar
+        {entering ? "No tengo cuenta, hacer el diagnóstico gratis" : "Seguir sin guardar"}
       </Link>
     </div>
   );

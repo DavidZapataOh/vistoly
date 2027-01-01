@@ -13,6 +13,7 @@ const PRECACHE_URLS = [
 const EXCLUDED_PREFIXES = [
   "/api/",
   "/cuenta",
+  "/entrar",
   "/pasaporte",
   "/expediente",
   "/ds160",

@@ -94,8 +94,8 @@ export function Nav() {
           <Link href="/agencias" className="inline-flex min-h-[44px] items-center hover:text-niebla">Agencias</Link>
         </nav>
         <div className="flex items-center gap-1 sm:gap-3">
-          {/* The dossier asks for the email first when nobody is signed in. */}
-          <Link href="/expediente" prefetch={false} className="inline-flex min-h-[48px] items-center px-3 text-[15px] font-semibold text-niebla hover:text-white">
+          {/* Asks for the email first when nobody is signed in. */}
+          <Link href="/entrar" prefetch={false} className="inline-flex min-h-[48px] items-center px-3 text-[15px] font-semibold text-niebla hover:text-white">
             Entrar
           </Link>
           <Link href="/escaner" className="inline-flex min-h-[48px] items-center whitespace-nowrap rounded-sm bg-mango px-3 text-[14px] font-semibold text-tinta hover:bg-[#FFC266] min-[380px]:px-4">

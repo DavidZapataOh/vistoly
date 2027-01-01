@@ -37,6 +37,7 @@ export function createMemoryAdmin(seed?: {
   travelers?: Row[];
   documents?: Row[];
   applications?: Row[];
+  members?: Row[];
   consents?: Row[];
   profiles?: Row[];
   failOn?: MemoryAdminFailure[];
@@ -45,7 +46,7 @@ export function createMemoryAdmin(seed?: {
     profiles: seed?.profiles ? [...seed.profiles] : [],
     travelers: seed?.travelers ? [...seed.travelers] : [],
     travel_groups: [],
-    group_members: [],
+    group_members: seed?.members ? [...seed.members] : [],
     visa_schemas: [],
     vault_documents: seed?.documents ? [...seed.documents] : [],
     applications: seed?.applications ? [...seed.applications] : [],

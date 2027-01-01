@@ -1,3 +1,6 @@
+/** Sends a signed-in person to where they left off. */
+export const ENTER_PATH = "/entrar";
+
 const FALLBACK_PATH = "/escaner";
 const FALLBACK_ORIGIN = "https://vistoly.local";
 

@@ -13,13 +13,13 @@ test("opening /escaner does not ask for personal data", async ({ page }) => {
 
 test("expired magic link shows a clear error and a resend action", async ({ page }) => {
   await page.goto("/cuenta?error=expired");
-  await expect(page.getByRole("status")).toContainText("venció");
+  await expect(page.getByRole("main").getByRole("status")).toContainText("venció");
   await expect(page.getByRole("button", { name: /pedir otro enlace/i })).toBeVisible();
 });
 
 test("Google sign-in failure keeps a Spanish recovery message", async ({ page }) => {
   await page.goto("/cuenta?error=google&next=/expediente");
-  await expect(page.getByRole("status")).toContainText(
+  await expect(page.getByRole("main").getByRole("status")).toContainText(
     "No pudimos abrir Google. Puedes guardar el progreso con tu correo.",
   );
 });
@@ -91,7 +91,7 @@ test("account save stays local until the Ley 1581 checkbox is checked", async ({
   });
   await page.getByRole("checkbox", { name: /Autorizo a Vistoly/ }).check();
   await page.getByRole("button", { name: "Guardar mi diagnóstico" }).click();
-  await expect(page.getByRole("status")).toContainText("Te enviamos un enlace al correo");
+  await expect(page.getByRole("main").getByRole("status")).toContainText("Te enviamos un enlace al correo");
 
   expect(consentBodies.join("\n")).toContain('"purpose":"datos_personales"');
   expect(consentBodies.join("\n")).toContain('"granted":true');
@@ -214,8 +214,8 @@ test("returning customers with an anonymous session can request a magic link", a
   await page.getByLabel("Tu correo").fill("laura@correo.com");
   await page.getByRole("button", { name: "Guardar mi diagnóstico" }).click();
 
-  await expect(page.getByRole("status")).toContainText("Te enviamos un enlace al correo");
-  await expect(page.getByRole("status")).not.toContainText("No pudimos enviar el enlace");
+  await expect(page.getByRole("main").getByRole("status")).toContainText("Te enviamos un enlace al correo");
+  await expect(page.getByRole("main").getByRole("status")).not.toContainText("No pudimos enviar el enlace");
   await expect(page.getByText(/ya existe|already registered|email_exists/i)).toHaveCount(0);
 
   const updateCall = calls.find((call) => call.method === "PUT" && call.path.endsWith("/auth/v1/user"));
@@ -243,7 +243,7 @@ test("email rate limits show a clear Spanish recovery message", async ({ page })
   await page.goto("/cuenta?next=/resultado");
   await page.getByLabel("Tu correo").fill("laura@correo.com");
   await page.getByRole("button", { name: "Guardar mi diagnóstico" }).click();
-  await expect(page.getByRole("status")).toContainText(
+  await expect(page.getByRole("main").getByRole("status")).toContainText(
     "Pediste demasiados enlaces. Espera un momento e inténtalo de nuevo.",
   );
 });
