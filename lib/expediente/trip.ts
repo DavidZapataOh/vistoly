@@ -121,7 +121,16 @@ export function tripTitle(screenId: string, answers: Ds160Answers): string | nul
 }
 
 export function tripLabels(answers: Ds160Answers): Record<string, string> {
-  return answers.payer === "company" ? { payerName: "Nombre de la empresa" } : {};
+  return {
+    ...(answers.payer === "company" ? { payerName: "Nombre de la empresa" } : {}),
+    ...(answers.contactSource === "hotel" ? { usContactPhone: "Teléfono del hotel donde te quedas" } : {}),
+  };
+}
+
+export function tripNotes(answers: Ds160Answers): Record<string, string> {
+  return answers.contactSource === "hotel"
+    ? { usContactPhone: "El formulario pide un contacto allá, entonces ponemos tu hotel." }
+    : {};
 }
 
 /** Fields of a trip screen that are answered for the traveler or make no sense yet. */

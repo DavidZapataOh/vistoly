@@ -30,6 +30,7 @@ import {
   contactSourceAllowed,
   returnDate,
   tripLabels,
+  tripNotes,
   tripTitle,
   US_HISTORY_OPTIONS,
   usHistory,
@@ -534,6 +535,7 @@ function ScreenFields({
       value={answers[field.id] || screen.defaults?.[field.id] || answers[field.id]}
       error={errors[field.id]}
       hint={hints[field.id]}
+      note={tripNotes(answers)[field.id]}
       onChange={(value) => onPatch({ [field.id]: value })}
     />
   );
@@ -739,10 +741,12 @@ function FieldControl({
   value,
   error,
   hint,
+  note,
   onChange,
 }: {
   field: Ds160Field;
   hint?: string;
+  note?: string;
   value: Ds160AnswerValue | undefined;
   error?: string;
   onChange: (value: Ds160AnswerValue) => void;
@@ -937,6 +941,7 @@ function FieldControl({
         }
       />
       {field.id === "homePostal" ? <p className="ex-field-note">Si no lo sabes, déjalo en blanco.</p> : null}
+      {note ? <p className="ex-field-note">{note}</p> : null}
       {dna}
       {error ? (
         <p id={`${field.id}-error`} className="ex-field-error" role="alert">
