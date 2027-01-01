@@ -73,17 +73,6 @@ test("wizard navigation moves between screens", async ({ page }) => {
   await assertNoHorizontalOverflow(page);
 });
 
-test("consul helper is a disclosure with a large tap target", async ({ page }) => {
-  await page.goto("/expediente/antecedentes");
-  const summary = page.locator("details.vk-disclosure summary", { hasText: "cónsul" });
-  await expect(summary).toHaveAttribute("aria-expanded", "false");
-  const box = await summary.boundingBox();
-  expect(box?.height ?? 0).toBeGreaterThanOrEqual(48);
-  await summary.click();
-  await expect(summary).toHaveAttribute("aria-expanded", "true");
-  await expect(page.locator("details.vk-disclosure[open] .vk-disclosure-panel")).toBeVisible();
-});
-
 test("continuar rejects a future birth date, a bad passport, and a bad email", async ({ page }) => {
   await page.goto("/expediente/pasaporte-personal?pregunta=birthDate");
   await expect(page.locator("#birthDate")).toBeVisible();

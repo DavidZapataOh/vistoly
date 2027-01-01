@@ -55,7 +55,6 @@ describe("DS-160 mapping", () => {
       occupation: "employed",
       payer: "self",
       visaRefused: "yes",
-      priorRefusalConfirm: "yes",
     });
   });
 

@@ -16,7 +16,7 @@ describe("DS-160 schema integrity", () => {
       "Contacto en EE. UU.",
       "Familia",
       "Trabajo y estudios",
-      "Antecedentes",
+      "Últimas preguntas",
       "Foto",
     ]);
   });

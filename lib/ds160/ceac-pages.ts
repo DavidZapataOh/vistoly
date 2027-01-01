@@ -69,6 +69,8 @@ const PERSONAL_2_FIELD_IDS = new Set([
   "hasOtherNationality",
   "otherNationality",
   "nationalId",
+  "permanentResidentElsewhere",
+  "permanentResidenceCountry",
 ]);
 
 const PREVIOUS_WORK_FIELD_IDS = new Set([
@@ -100,6 +102,21 @@ const PREVIOUS_WORK_FIELD_IDS = new Set([
   "traveledAbroad",
   "countriesVisited",
   "languages",
+  "militaryService",
+  "militaryCountry",
+  "militaryBranch",
+  "militaryRank",
+  "militarySpecialty",
+  "militaryStart",
+  "militaryEnd",
+  "organizationMember",
+  "organizationNames",
+  "clanMember",
+  "clanName",
+  "specialSkills",
+  "specialSkillsExplain",
+  "paramilitary",
+  "paramilitaryExplain",
 ]);
 
 const OPTIONAL_FIELD_IDS = new Set([
@@ -124,6 +141,7 @@ const SCHEMA_PAGE_TO_CEAC: Record<string, CeacPageId> = {
   "work-education": "present-work",
   "security-1": "security",
   "security-2": "security",
+  "security-3": "security",
   "security-4": "security",
   "security-5": "security",
 };
@@ -196,6 +214,14 @@ export const CEAC_OPTION_EN: Record<string, Record<string, string>> = {
     retired: "RETIRED",
     homemaker: "HOMEMAKER",
     unemployed: "NOT EMPLOYED",
+  },
+  militaryBranch: {
+    army: "ARMY",
+    navy: "NAVY",
+    marines: "MARINE CORPS",
+    air_force: "AIR FORCE",
+    police: "NATIONAL POLICE",
+    other: "OTHER",
   },
   occupationArea: {
     business: "BUSINESS",

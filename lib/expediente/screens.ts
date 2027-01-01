@@ -24,6 +24,8 @@ export type DossierScreen = {
   labels?: Record<string, string>;
   hints?: Record<string, string>;
   toggles?: Record<string, ScreenToggle>;
+  /** Show the yes/no questions as a list to mark. This is the button that answers no to all of them. */
+  checklistNone?: string;
   /** The usual answer, shown until the traveler gives another one and saved when they continue. */
   defaults?: Record<string, string>;
   /** The title already asks this question, so it is not repeated above the options. */
@@ -553,6 +555,164 @@ export const DOSSIER_SCREENS: DossierScreen[] = [
       traveledAbroad: { labelEs: "No he salido de Colombia", checked: "no" },
     },
   },
+  {
+    id: "cases",
+    chapter: "antecedentes",
+    titleEs: "¿Algo de esto es tu caso?",
+    checklistNone: "Nada de esto",
+    fields: [
+      "usedOtherName",
+      "otherNames",
+      "permanentResidentElsewhere",
+      "permanentResidenceCountry",
+      "lostPassport",
+      "lostPassportCountry",
+      "lostPassportNumber",
+      "lostPassportExplain",
+      "militaryService",
+      "militaryCountry",
+      "militaryBranch",
+      "militaryRank",
+      "militarySpecialty",
+      "militaryStart",
+      "militaryEnd",
+      "organizationMember",
+      "organizationNames",
+      "clanMember",
+      "clanName",
+      "specialSkills",
+      "specialSkillsExplain",
+      "immigrantPetition",
+      "immigrantPetitionExplain",
+      "estaDenied",
+      "estaDeniedExplain",
+    ],
+    hints: { militaryRank: "Soldado", militarySpecialty: "Infantería" },
+    defaults: { lostPassportCountry: "COL", militaryCountry: "COL" },
+  },
+  {
+    id: "health",
+    chapter: "antecedentes",
+    titleEs: "Tu salud",
+    checklistNone: "Ninguna me aplica",
+    fields: [
+      "communicableDisease",
+      "communicableDiseaseExplain",
+      "mentalDisorder",
+      "mentalDisorderExplain",
+      "drugAbuse",
+      "drugAbuseExplain",
+    ],
+  },
+  {
+    id: "justice",
+    chapter: "antecedentes",
+    titleEs: "Problemas con la justicia",
+    checklistNone: "Ninguna me aplica",
+    fields: [
+      "arrested",
+      "arrestedExplain",
+      "controlledSubstances",
+      "controlledSubstancesExplain",
+      "prostitution",
+      "prostitutionExplain",
+      "moneyLaundering",
+      "moneyLaunderingExplain",
+      "humanTrafficking",
+      "humanTraffickingExplain",
+      "aidedTrafficking",
+      "aidedTraffickingExplain",
+      "relativeTrafficking",
+      "relativeTraffickingExplain",
+    ],
+  },
+  {
+    id: "armed-groups",
+    chapter: "antecedentes",
+    titleEs: "Grupos armados y terrorismo",
+    noteEs: "Se las hacen a todo el mundo.",
+    checklistNone: "Ninguna me aplica",
+    fields: [
+      "paramilitary",
+      "paramilitaryExplain",
+      "espionage",
+      "espionageExplain",
+      "terrorism",
+      "terrorismExplain",
+      "terrorismSupport",
+      "terrorismSupportExplain",
+      "terrorismMember",
+      "terrorismMemberExplain",
+      "relativeTerrorism",
+      "relativeTerrorismExplain",
+    ],
+  },
+  {
+    id: "violence",
+    chapter: "antecedentes",
+    titleEs: "Violencia y abusos",
+    noteEs: "Se las hacen a todo el mundo.",
+    checklistNone: "Ninguna me aplica",
+    fields: [
+      "genocide",
+      "genocideExplain",
+      "torture",
+      "tortureExplain",
+      "politicalKillings",
+      "politicalKillingsExplain",
+      "childSoldiers",
+      "childSoldiersExplain",
+      "religiousFreedom",
+      "religiousFreedomExplain",
+      "populationControl",
+      "populationControlExplain",
+      "organTransplant",
+      "organTransplantExplain",
+    ],
+  },
+  {
+    id: "immigration",
+    chapter: "antecedentes",
+    titleEs: "Problemas con migración",
+    checklistNone: "Ninguna me aplica",
+    fields: [
+      "deportationHearing",
+      "deportationHearingExplain",
+      "visaFraud",
+      "visaFraudExplain",
+      "missedHearing",
+      "missedHearingExplain",
+      "overstayed",
+      "overstayedExplain",
+      "removedFromUs",
+      "removedFromUsExplain",
+    ],
+  },
+  {
+    id: "us-rare",
+    chapter: "antecedentes",
+    titleEs: "Otros casos en Estados Unidos",
+    checklistNone: "Ninguna me aplica",
+    fields: [
+      "childCustody",
+      "childCustodyExplain",
+      "illegalVoting",
+      "illegalVotingExplain",
+      "renouncedCitizenship",
+      "renouncedCitizenshipExplain",
+      "exchangeResidence",
+      "exchangeResidenceExplain",
+      "publicSchool",
+      "publicSchoolExplain",
+    ],
+  },
+  {
+    id: "photo",
+    chapter: "foto",
+    titleEs: "Tu foto",
+    noteEs: "Revisa que tu foto cumpla todo.",
+    fields: ["photoRecent", "photoWhiteBackground", "photoFaceVisible", "photoNoGlasses"],
+  },
 ];
 
 export function screensForChapter(chapterId: string): DossierScreen[] {
@@ -573,6 +733,17 @@ export function socialMediaAnswer(answers: Ds160Answers): "yes" | "no" | "" {
   return answers.usesSocialMedia === "no" ? "no" : "";
 }
 
+export function checklistItems(fields: Ds160Field[]): Ds160Field[] {
+  return fields.filter((field) => field.type === "yesno");
+}
+
+/** Marking a case. Without any case left the list is unanswered again, never a silent no. */
+export function checklistPatch(items: Ds160Field[], answers: Ds160Answers, id: string, marked: boolean): Ds160Answers {
+  if (marked) return { [id]: "yes" };
+  const others = items.some((field) => field.id !== id && answers[field.id] === "yes");
+  return others ? { [id]: "no" } : Object.fromEntries(items.map((field) => [field.id, ""]));
+}
+
 /** Usual answers and unchecked boxes on a screen, written down when the traveler continues. */
 export function impliedAnswers(screen: DossierScreen, fields: Ds160Field[], answers: Ds160Answers): Ds160Answers {
   const patch: Ds160Answers = {};
@@ -581,6 +752,11 @@ export function impliedAnswers(screen: DossierScreen, fields: Ds160Field[], answ
     if (usual && !filled(answers[field.id])) patch[field.id] = usual;
     const toggle = screen.toggles?.[field.id];
     if (toggle && !toggle.explicit && !filled(answers[field.id])) patch[field.id] = toggleValue(toggle, false);
+  }
+  // Someone who marked one case has read the list, so the rest are a no. Without any mark they still have to say it.
+  const items = screen.checklistNone ? checklistItems(fields) : [];
+  if (items.some((field) => answers[field.id] === "yes")) {
+    for (const field of items) if (answers[field.id] !== "yes") patch[field.id] = "no";
   }
   return patch;
 }

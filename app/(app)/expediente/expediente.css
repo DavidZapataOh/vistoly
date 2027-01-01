@@ -752,6 +752,26 @@
   border-color: var(--ex-petroleo);
   background: var(--ex-petroleo-50);
 }
+.ex-checklist {
+  margin: 0;
+  padding: 0 16px;
+  border: 1.5px solid var(--ex-linea);
+  border-radius: var(--ex-r-md);
+  background: var(--ex-blanco);
+  list-style: none;
+}
+.ex-checklist li + li { border-top: 1px solid var(--ex-linea); }
+.ex-checklist label:has(> input[type="checkbox"]) {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  min-height: 48px;
+  padding: 13px 0;
+  line-height: 1.4;
+}
+.ex-checklist input[type="checkbox"] { width: 22px; height: 22px; min-height: 0; accent-color: var(--ex-petroleo); }
+.ex-checklist-more { display: flex; flex-direction: column; gap: 16px; padding: 4px 0 16px; }
 .ex-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .ex-chips button {
   display: inline-flex;

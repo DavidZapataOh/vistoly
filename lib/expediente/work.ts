@@ -89,6 +89,7 @@ export function workHints(answers: Ds160Answers): Record<string, string> {
 const DATE_PAIRS = [
   ["previousJobStart", "previousJobEnd"],
   ["schoolStart", "schoolEnd"],
+  ["militaryStart", "militaryEnd"],
 ] as const;
 
 /** End dates that come before their start date. */

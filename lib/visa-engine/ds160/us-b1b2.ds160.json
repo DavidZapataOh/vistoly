@@ -46,8 +46,8 @@
     },
     {
       "id": "antecedentes",
-      "labelEs": "Antecedentes",
-      "helpEs": "Preguntas de sí o no del DS-160. Responde con la verdad."
+      "labelEs": "Últimas preguntas",
+      "helpEs": "Preguntas que el DS-160 le hace a todo el mundo."
     },
     {
       "id": "foto",
@@ -3610,10 +3610,516 @@
     {
       "required": true,
       "helpEs": "",
-      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "usedOtherName",
+      "chapter": "antecedentes",
+      "labelEs": "He usado otro nombre o apellido",
+      "type": "yesno",
+      "options": [
+        {
+          "value": "yes",
+          "labelEs": "Sí"
+        },
+        {
+          "value": "no",
+          "labelEs": "No"
+        }
+      ],
+      "mapsTo": {
+        "ds160": "Have you ever used other names (i.e., maiden, religious, professional, alias, etc.)?",
+        "ceacPage": "personal-1"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "otherNames",
+      "chapter": "antecedentes",
+      "labelEs": "¿Qué otros nombres o apellidos has usado?",
+      "type": "text",
+      "showIf": {
+        "field": "usedOtherName",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Other Surnames and Given Names Used",
+        "ceacPage": "personal-1"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "permanentResidentElsewhere",
+      "chapter": "antecedentes",
+      "labelEs": "Tengo residencia en otro país",
+      "type": "yesno",
+      "options": [
+        {
+          "value": "yes",
+          "labelEs": "Sí"
+        },
+        {
+          "value": "no",
+          "labelEs": "No"
+        }
+      ],
+      "mapsTo": {
+        "ds160": "Are you a permanent resident of a country/region other than your country/region of origin (nationality)?",
+        "ceacPage": "personal-1"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "permanentResidenceCountry",
+      "chapter": "antecedentes",
+      "labelEs": "¿En qué país?",
+      "type": "text",
+      "showIf": {
+        "field": "permanentResidentElsewhere",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Country/Region of Permanent Residence",
+        "ceacPage": "personal-1"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "lostPassport",
+      "chapter": "antecedentes",
+      "labelEs": "Se me perdió o me robaron un pasaporte",
+      "type": "yesno",
+      "options": [
+        {
+          "value": "yes",
+          "labelEs": "Sí"
+        },
+        {
+          "value": "no",
+          "labelEs": "No"
+        }
+      ],
+      "mapsTo": {
+        "ds160": "Have you ever lost a passport or had one stolen?",
+        "ceacPage": "passport"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "lostPassportCountry",
+      "chapter": "antecedentes",
+      "labelEs": "¿Qué país lo expidió?",
+      "type": "text",
+      "showIf": {
+        "field": "lostPassport",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Country/Authority that Issued Passport",
+        "ceacPage": "passport"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "lostPassportNumber",
+      "chapter": "antecedentes",
+      "labelEs": "Número de ese pasaporte",
+      "type": "text",
+      "showIf": {
+        "field": "lostPassport",
+        "equals": "yes"
+      },
+      "doesNotKnow": true,
+      "mapsTo": {
+        "ds160": "Lost Passport Number",
+        "ceacPage": "passport"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "lostPassportExplain",
+      "chapter": "antecedentes",
+      "labelEs": "¿Qué pasó?",
+      "type": "textarea",
+      "showIf": {
+        "field": "lostPassport",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Explain (lost or stolen passport)",
+        "ceacPage": "passport"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "militaryService",
+      "chapter": "antecedentes",
+      "labelEs": "Presté servicio militar",
+      "type": "yesno",
+      "options": [
+        {
+          "value": "yes",
+          "labelEs": "Sí"
+        },
+        {
+          "value": "no",
+          "labelEs": "No"
+        }
+      ],
+      "mapsTo": {
+        "ds160": "Have you ever served in the military?",
+        "ceacPage": "work-education"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "militaryCountry",
+      "chapter": "antecedentes",
+      "labelEs": "¿En qué país?",
+      "type": "text",
+      "showIf": {
+        "field": "militaryService",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Name of Country/Region",
+        "ceacPage": "work-education"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "militaryBranch",
+      "chapter": "antecedentes",
+      "labelEs": "¿En qué fuerza?",
+      "type": "select",
+      "showIf": {
+        "field": "militaryService",
+        "equals": "yes"
+      },
+      "options": [
+        {
+          "value": "army",
+          "labelEs": "Ejército"
+        },
+        {
+          "value": "navy",
+          "labelEs": "Armada"
+        },
+        {
+          "value": "marines",
+          "labelEs": "Infantería de Marina"
+        },
+        {
+          "value": "air_force",
+          "labelEs": "Fuerza Aérea"
+        },
+        {
+          "value": "police",
+          "labelEs": "Policía"
+        },
+        {
+          "value": "other",
+          "labelEs": "Otra"
+        }
+      ],
+      "mapsTo": {
+        "ds160": "Branch of Service",
+        "ceacPage": "work-education"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "militaryRank",
+      "chapter": "antecedentes",
+      "labelEs": "Rango",
+      "type": "text",
+      "showIf": {
+        "field": "militaryService",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Rank/Position",
+        "ceacPage": "work-education"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "militarySpecialty",
+      "chapter": "antecedentes",
+      "labelEs": "¿Qué hacías?",
+      "type": "text",
+      "showIf": {
+        "field": "militaryService",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Military Specialty",
+        "ceacPage": "work-education"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "militaryStart",
+      "chapter": "antecedentes",
+      "labelEs": "¿Cuándo empezaste?",
+      "type": "date",
+      "showIf": {
+        "field": "militaryService",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Date of Service From",
+        "ceacPage": "work-education"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "militaryEnd",
+      "chapter": "antecedentes",
+      "labelEs": "¿Cuándo terminaste?",
+      "type": "date",
+      "showIf": {
+        "field": "militaryService",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Date of Service To",
+        "ceacPage": "work-education"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "organizationMember",
+      "chapter": "antecedentes",
+      "labelEs": "Pertenezco o ayudé a una fundación, gremio u organización",
+      "type": "yesno",
+      "options": [
+        {
+          "value": "yes",
+          "labelEs": "Sí"
+        },
+        {
+          "value": "no",
+          "labelEs": "No"
+        }
+      ],
+      "mapsTo": {
+        "ds160": "Have you belonged to, contributed to, or worked for any professional, social, or charitable organization?",
+        "ceacPage": "work-education"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "organizationNames",
+      "chapter": "antecedentes",
+      "labelEs": "¿Cuáles?",
+      "type": "text",
+      "showIf": {
+        "field": "organizationMember",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Organization Name",
+        "ceacPage": "work-education"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "clanMember",
+      "chapter": "antecedentes",
+      "labelEs": "Pertenezco a un clan o comunidad indígena",
+      "type": "yesno",
+      "options": [
+        {
+          "value": "yes",
+          "labelEs": "Sí"
+        },
+        {
+          "value": "no",
+          "labelEs": "No"
+        }
+      ],
+      "mapsTo": {
+        "ds160": "Do you belong to a clan or tribe?",
+        "ceacPage": "work-education"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "clanName",
+      "chapter": "antecedentes",
+      "labelEs": "¿Cuál?",
+      "type": "text",
+      "showIf": {
+        "field": "clanMember",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Clan or Tribe Name",
+        "ceacPage": "work-education"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "specialSkills",
+      "chapter": "antecedentes",
+      "labelEs": "Tengo entrenamiento en armas, explosivos o material químico, biológico o nuclear",
+      "type": "yesno",
+      "options": [
+        {
+          "value": "yes",
+          "labelEs": "Sí"
+        },
+        {
+          "value": "no",
+          "labelEs": "No"
+        }
+      ],
+      "mapsTo": {
+        "ds160": "Do you have any specialized skills or training, such as firearms, explosives, nuclear, biological, or chemical experience?",
+        "ceacPage": "work-education"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "specialSkillsExplain",
+      "chapter": "antecedentes",
+      "labelEs": "¿Qué entrenamiento tienes?",
+      "type": "textarea",
+      "showIf": {
+        "field": "specialSkills",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Explain",
+        "ceacPage": "work-education"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "immigrantPetition",
+      "chapter": "antecedentes",
+      "labelEs": "Alguien pidió la residencia de Estados Unidos para mí",
+      "type": "yesno",
+      "options": [
+        {
+          "value": "yes",
+          "labelEs": "Sí"
+        },
+        {
+          "value": "no",
+          "labelEs": "No"
+        }
+      ],
+      "mapsTo": {
+        "ds160": "Has anyone ever filed an immigrant petition on your behalf with the United States Citizenship and Immigration Services?",
+        "ceacPage": "previous-us-travel"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "immigrantPetitionExplain",
+      "chapter": "antecedentes",
+      "labelEs": "¿Qué pasó?",
+      "type": "textarea",
+      "showIf": {
+        "field": "immigrantPetition",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Explain",
+        "ceacPage": "previous-us-travel"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "estaDenied",
+      "chapter": "antecedentes",
+      "labelEs": "Me negaron una ESTA, el permiso para viajar a Estados Unidos sin visa",
+      "type": "yesno",
+      "options": [
+        {
+          "value": "yes",
+          "labelEs": "Sí"
+        },
+        {
+          "value": "no",
+          "labelEs": "No"
+        }
+      ],
+      "mapsTo": {
+        "ds160": "Have you ever been denied travel authorization through the Electronic System for Travel Authorization (ESTA)?",
+        "ceacPage": "previous-us-travel"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "estaDeniedExplain",
+      "chapter": "antecedentes",
+      "labelEs": "¿Qué pasó?",
+      "type": "textarea",
+      "showIf": {
+        "field": "estaDenied",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Explain",
+        "ceacPage": "previous-us-travel"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
       "id": "communicableDisease",
       "chapter": "antecedentes",
-      "labelEs": "¿Tienes una enfermedad contagiosa de importancia para la salud pública?",
+      "labelEs": "Tengo una enfermedad contagiosa grave, como tuberculosis activa",
       "type": "yesno",
       "options": [
         {
@@ -3626,17 +4132,34 @@
         }
       ],
       "mapsTo": {
-        "ds160": "Communicable Disease",
+        "ds160": "Do you have a communicable disease of public health significance?",
         "ceacPage": "security-1"
       }
     },
     {
       "required": true,
       "helpEs": "",
-      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "communicableDiseaseExplain",
+      "chapter": "antecedentes",
+      "labelEs": "¿Qué pasó?",
+      "type": "textarea",
+      "showIf": {
+        "field": "communicableDisease",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Explain",
+        "ceacPage": "security-1"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
       "id": "mentalDisorder",
       "chapter": "antecedentes",
-      "labelEs": "¿Tienes un trastorno mental o físico que represente una amenaza?",
+      "labelEs": "Tengo un trastorno físico o mental que puede ponerme en peligro a mí o a otros",
       "type": "yesno",
       "options": [
         {
@@ -3649,17 +4172,34 @@
         }
       ],
       "mapsTo": {
-        "ds160": "Mental or Physical Disorder",
+        "ds160": "Do you have a mental or physical disorder that poses or is likely to pose a threat to the safety or welfare of yourself or others?",
         "ceacPage": "security-1"
       }
     },
     {
       "required": true,
       "helpEs": "",
-      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "mentalDisorderExplain",
+      "chapter": "antecedentes",
+      "labelEs": "¿Qué pasó?",
+      "type": "textarea",
+      "showIf": {
+        "field": "mentalDisorder",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Explain",
+        "ceacPage": "security-1"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
       "id": "drugAbuse",
       "chapter": "antecedentes",
-      "labelEs": "¿Eres o fuiste consumidor de drogas?",
+      "labelEs": "Soy o he sido adicto a las drogas",
       "type": "yesno",
       "options": [
         {
@@ -3672,17 +4212,34 @@
         }
       ],
       "mapsTo": {
-        "ds160": "Drug Abuser or Addict",
+        "ds160": "Are you or have you ever been a drug abuser or addict?",
         "ceacPage": "security-1"
       }
     },
     {
       "required": true,
       "helpEs": "",
-      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "drugAbuseExplain",
+      "chapter": "antecedentes",
+      "labelEs": "¿Qué pasó?",
+      "type": "textarea",
+      "showIf": {
+        "field": "drugAbuse",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Explain",
+        "ceacPage": "security-1"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
       "id": "arrested",
       "chapter": "antecedentes",
-      "labelEs": "¿Has sido arrestado o condenado por algún delito?",
+      "labelEs": "Me han arrestado o condenado, aunque ya esté perdonado",
       "type": "yesno",
       "options": [
         {
@@ -3695,17 +4252,34 @@
         }
       ],
       "mapsTo": {
-        "ds160": "Arrested or Convicted",
+        "ds160": "Have you ever been arrested or convicted for any offense or crime, even though subject of a pardon, amnesty, or other similar action?",
         "ceacPage": "security-2"
       }
     },
     {
       "required": true,
       "helpEs": "",
-      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "arrestedExplain",
+      "chapter": "antecedentes",
+      "labelEs": "¿Qué pasó?",
+      "type": "textarea",
+      "showIf": {
+        "field": "arrested",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Explain",
+        "ceacPage": "security-2"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
       "id": "controlledSubstances",
       "chapter": "antecedentes",
-      "labelEs": "¿Has violado leyes sobre sustancias controladas?",
+      "labelEs": "He violado leyes sobre drogas o ayudé a hacerlo",
       "type": "yesno",
       "options": [
         {
@@ -3718,17 +4292,34 @@
         }
       ],
       "mapsTo": {
-        "ds160": "Controlled Substances Violation",
+        "ds160": "Have you ever violated, or engaged in a conspiracy to violate, any law relating to controlled substances?",
         "ceacPage": "security-2"
       }
     },
     {
       "required": true,
       "helpEs": "",
-      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
-      "id": "visaFraud",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "controlledSubstancesExplain",
       "chapter": "antecedentes",
-      "labelEs": "¿Has buscado una visa o ingreso a EE. UU. con fraude o información falsa?",
+      "labelEs": "¿Qué pasó?",
+      "type": "textarea",
+      "showIf": {
+        "field": "controlledSubstances",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Explain",
+        "ceacPage": "security-2"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "prostitution",
+      "chapter": "antecedentes",
+      "labelEs": "He ejercido o promovido la prostitución en los últimos 10 años, o voy a eso",
       "type": "yesno",
       "options": [
         {
@@ -3741,17 +4332,754 @@
         }
       ],
       "mapsTo": {
-        "ds160": "Fraud or Misrepresentation",
+        "ds160": "Are you coming to the United States to engage in prostitution or unlawful commercialized vice or have you been engaged in prostitution or procuring prostitutes within the past 10 years?",
+        "ceacPage": "security-2"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "prostitutionExplain",
+      "chapter": "antecedentes",
+      "labelEs": "¿Qué pasó?",
+      "type": "textarea",
+      "showIf": {
+        "field": "prostitution",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Explain",
+        "ceacPage": "security-2"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "moneyLaundering",
+      "chapter": "antecedentes",
+      "labelEs": "He lavado dinero o pienso hacerlo",
+      "type": "yesno",
+      "options": [
+        {
+          "value": "yes",
+          "labelEs": "Sí"
+        },
+        {
+          "value": "no",
+          "labelEs": "No"
+        }
+      ],
+      "mapsTo": {
+        "ds160": "Have you ever been involved in, or do you seek to engage in, money laundering?",
+        "ceacPage": "security-2"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "moneyLaunderingExplain",
+      "chapter": "antecedentes",
+      "labelEs": "¿Qué pasó?",
+      "type": "textarea",
+      "showIf": {
+        "field": "moneyLaundering",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Explain",
+        "ceacPage": "security-2"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "humanTrafficking",
+      "chapter": "antecedentes",
+      "labelEs": "He participado en trata de personas",
+      "type": "yesno",
+      "options": [
+        {
+          "value": "yes",
+          "labelEs": "Sí"
+        },
+        {
+          "value": "no",
+          "labelEs": "No"
+        }
+      ],
+      "mapsTo": {
+        "ds160": "Have you ever committed or conspired to commit a human trafficking offense in the United States or outside the United States?",
+        "ceacPage": "security-2"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "humanTraffickingExplain",
+      "chapter": "antecedentes",
+      "labelEs": "¿Qué pasó?",
+      "type": "textarea",
+      "showIf": {
+        "field": "humanTrafficking",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Explain",
+        "ceacPage": "security-2"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "aidedTrafficking",
+      "chapter": "antecedentes",
+      "labelEs": "He ayudado a alguien que cometió trata de personas",
+      "type": "yesno",
+      "options": [
+        {
+          "value": "yes",
+          "labelEs": "Sí"
+        },
+        {
+          "value": "no",
+          "labelEs": "No"
+        }
+      ],
+      "mapsTo": {
+        "ds160": "Have you ever knowingly aided, abetted, assisted or colluded with an individual who has committed, or conspired to commit a severe human trafficking offense?",
+        "ceacPage": "security-2"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "aidedTraffickingExplain",
+      "chapter": "antecedentes",
+      "labelEs": "¿Qué pasó?",
+      "type": "textarea",
+      "showIf": {
+        "field": "aidedTrafficking",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Explain",
+        "ceacPage": "security-2"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "relativeTrafficking",
+      "chapter": "antecedentes",
+      "labelEs": "Mi pareja, papá o mamá cometió trata de personas y me beneficié en los últimos 5 años",
+      "type": "yesno",
+      "options": [
+        {
+          "value": "yes",
+          "labelEs": "Sí"
+        },
+        {
+          "value": "no",
+          "labelEs": "No"
+        }
+      ],
+      "mapsTo": {
+        "ds160": "Are you the spouse, son, or daughter of an individual who has committed or conspired to commit a human trafficking offense and have you within the last five years, knowingly benefited from the trafficking activities?",
+        "ceacPage": "security-2"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "relativeTraffickingExplain",
+      "chapter": "antecedentes",
+      "labelEs": "¿Qué pasó?",
+      "type": "textarea",
+      "showIf": {
+        "field": "relativeTrafficking",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Explain",
+        "ceacPage": "security-2"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "paramilitary",
+      "chapter": "antecedentes",
+      "labelEs": "Estuve en una guerrilla, grupo paramilitar u otro grupo armado",
+      "type": "yesno",
+      "options": [
+        {
+          "value": "yes",
+          "labelEs": "Sí"
+        },
+        {
+          "value": "no",
+          "labelEs": "No"
+        }
+      ],
+      "mapsTo": {
+        "ds160": "Have you ever served in, been a member of, or been involved with a paramilitary unit, vigilante unit, rebel group, guerrilla group, or insurgent organization?",
+        "ceacPage": "work-education"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "paramilitaryExplain",
+      "chapter": "antecedentes",
+      "labelEs": "¿Qué pasó?",
+      "type": "textarea",
+      "showIf": {
+        "field": "paramilitary",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Explain",
+        "ceacPage": "work-education"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "espionage",
+      "chapter": "antecedentes",
+      "labelEs": "Voy a hacer espionaje, sabotaje u otra actividad ilegal",
+      "type": "yesno",
+      "options": [
+        {
+          "value": "yes",
+          "labelEs": "Sí"
+        },
+        {
+          "value": "no",
+          "labelEs": "No"
+        }
+      ],
+      "mapsTo": {
+        "ds160": "Do you seek to engage in espionage, sabotage, export control violations, or any other illegal activity while in the United States?",
+        "ceacPage": "security-3"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "espionageExplain",
+      "chapter": "antecedentes",
+      "labelEs": "¿Qué pasó?",
+      "type": "textarea",
+      "showIf": {
+        "field": "espionage",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Explain",
+        "ceacPage": "security-3"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "terrorism",
+      "chapter": "antecedentes",
+      "labelEs": "He participado en terrorismo o pienso hacerlo",
+      "type": "yesno",
+      "options": [
+        {
+          "value": "yes",
+          "labelEs": "Sí"
+        },
+        {
+          "value": "no",
+          "labelEs": "No"
+        }
+      ],
+      "mapsTo": {
+        "ds160": "Do you seek to engage in terrorist activities while in the United States or have you ever engaged in terrorist activities?",
+        "ceacPage": "security-3"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "terrorismExplain",
+      "chapter": "antecedentes",
+      "labelEs": "¿Qué pasó?",
+      "type": "textarea",
+      "showIf": {
+        "field": "terrorism",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Explain",
+        "ceacPage": "security-3"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "terrorismSupport",
+      "chapter": "antecedentes",
+      "labelEs": "He dado plata o apoyo a terroristas, o pienso hacerlo",
+      "type": "yesno",
+      "options": [
+        {
+          "value": "yes",
+          "labelEs": "Sí"
+        },
+        {
+          "value": "no",
+          "labelEs": "No"
+        }
+      ],
+      "mapsTo": {
+        "ds160": "Have you ever or do you intend to provide financial assistance or other support to terrorists or terrorist organizations?",
+        "ceacPage": "security-3"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "terrorismSupportExplain",
+      "chapter": "antecedentes",
+      "labelEs": "¿Qué pasó?",
+      "type": "textarea",
+      "showIf": {
+        "field": "terrorismSupport",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Explain",
+        "ceacPage": "security-3"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "terrorismMember",
+      "chapter": "antecedentes",
+      "labelEs": "Soy parte de un grupo terrorista",
+      "type": "yesno",
+      "options": [
+        {
+          "value": "yes",
+          "labelEs": "Sí"
+        },
+        {
+          "value": "no",
+          "labelEs": "No"
+        }
+      ],
+      "mapsTo": {
+        "ds160": "Are you a member or representative of a terrorist organization?",
+        "ceacPage": "security-3"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "terrorismMemberExplain",
+      "chapter": "antecedentes",
+      "labelEs": "¿Qué pasó?",
+      "type": "textarea",
+      "showIf": {
+        "field": "terrorismMember",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Explain",
+        "ceacPage": "security-3"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "relativeTerrorism",
+      "chapter": "antecedentes",
+      "labelEs": "Mi pareja, papá o mamá participó en terrorismo en los últimos 5 años",
+      "type": "yesno",
+      "options": [
+        {
+          "value": "yes",
+          "labelEs": "Sí"
+        },
+        {
+          "value": "no",
+          "labelEs": "No"
+        }
+      ],
+      "mapsTo": {
+        "ds160": "Are you the spouse, son, or daughter of an individual who has engaged in terrorist activity in the last five years?",
+        "ceacPage": "security-3"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "relativeTerrorismExplain",
+      "chapter": "antecedentes",
+      "labelEs": "¿Qué pasó?",
+      "type": "textarea",
+      "showIf": {
+        "field": "relativeTerrorism",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Explain",
+        "ceacPage": "security-3"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "genocide",
+      "chapter": "antecedentes",
+      "labelEs": "He participado en genocidio",
+      "type": "yesno",
+      "options": [
+        {
+          "value": "yes",
+          "labelEs": "Sí"
+        },
+        {
+          "value": "no",
+          "labelEs": "No"
+        }
+      ],
+      "mapsTo": {
+        "ds160": "Have you ever ordered, incited, committed, assisted, or otherwise participated in genocide?",
+        "ceacPage": "security-3"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "genocideExplain",
+      "chapter": "antecedentes",
+      "labelEs": "¿Qué pasó?",
+      "type": "textarea",
+      "showIf": {
+        "field": "genocide",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Explain",
+        "ceacPage": "security-3"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "torture",
+      "chapter": "antecedentes",
+      "labelEs": "He participado en tortura",
+      "type": "yesno",
+      "options": [
+        {
+          "value": "yes",
+          "labelEs": "Sí"
+        },
+        {
+          "value": "no",
+          "labelEs": "No"
+        }
+      ],
+      "mapsTo": {
+        "ds160": "Have you ever committed, ordered, incited, assisted, or otherwise participated in torture?",
+        "ceacPage": "security-3"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "tortureExplain",
+      "chapter": "antecedentes",
+      "labelEs": "¿Qué pasó?",
+      "type": "textarea",
+      "showIf": {
+        "field": "torture",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Explain",
+        "ceacPage": "security-3"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "politicalKillings",
+      "chapter": "antecedentes",
+      "labelEs": "He participado en asesinatos políticos u otros actos de violencia",
+      "type": "yesno",
+      "options": [
+        {
+          "value": "yes",
+          "labelEs": "Sí"
+        },
+        {
+          "value": "no",
+          "labelEs": "No"
+        }
+      ],
+      "mapsTo": {
+        "ds160": "Have you committed, ordered, incited, assisted, or otherwise participated in extrajudicial killings, political killings, or other acts of violence?",
+        "ceacPage": "security-3"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "politicalKillingsExplain",
+      "chapter": "antecedentes",
+      "labelEs": "¿Qué pasó?",
+      "type": "textarea",
+      "showIf": {
+        "field": "politicalKillings",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Explain",
+        "ceacPage": "security-3"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "childSoldiers",
+      "chapter": "antecedentes",
+      "labelEs": "He reclutado o usado niños soldados",
+      "type": "yesno",
+      "options": [
+        {
+          "value": "yes",
+          "labelEs": "Sí"
+        },
+        {
+          "value": "no",
+          "labelEs": "No"
+        }
+      ],
+      "mapsTo": {
+        "ds160": "Have you ever engaged in the recruitment or the use of child soldiers?",
+        "ceacPage": "security-3"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "childSoldiersExplain",
+      "chapter": "antecedentes",
+      "labelEs": "¿Qué pasó?",
+      "type": "textarea",
+      "showIf": {
+        "field": "childSoldiers",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Explain",
+        "ceacPage": "security-3"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "religiousFreedom",
+      "chapter": "antecedentes",
+      "labelEs": "Como funcionario, violé gravemente la libertad religiosa",
+      "type": "yesno",
+      "options": [
+        {
+          "value": "yes",
+          "labelEs": "Sí"
+        },
+        {
+          "value": "no",
+          "labelEs": "No"
+        }
+      ],
+      "mapsTo": {
+        "ds160": "Have you, while serving as a government official, been responsible for or directly carried out, at any time, particularly severe violations of religious freedom?",
+        "ceacPage": "security-3"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "religiousFreedomExplain",
+      "chapter": "antecedentes",
+      "labelEs": "¿Qué pasó?",
+      "type": "textarea",
+      "showIf": {
+        "field": "religiousFreedom",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Explain",
+        "ceacPage": "security-3"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "populationControl",
+      "chapter": "antecedentes",
+      "labelEs": "He obligado a alguien a abortar o a esterilizarse",
+      "type": "yesno",
+      "options": [
+        {
+          "value": "yes",
+          "labelEs": "Sí"
+        },
+        {
+          "value": "no",
+          "labelEs": "No"
+        }
+      ],
+      "mapsTo": {
+        "ds160": "Have you ever been directly involved in the establishment or enforcement of population controls forcing a woman to undergo an abortion or a man or a woman to undergo sterilization?",
+        "ceacPage": "security-3"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "populationControlExplain",
+      "chapter": "antecedentes",
+      "labelEs": "¿Qué pasó?",
+      "type": "textarea",
+      "showIf": {
+        "field": "populationControl",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Explain",
+        "ceacPage": "security-3"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "organTransplant",
+      "chapter": "antecedentes",
+      "labelEs": "He participado en trasplantes de órganos forzados",
+      "type": "yesno",
+      "options": [
+        {
+          "value": "yes",
+          "labelEs": "Sí"
+        },
+        {
+          "value": "no",
+          "labelEs": "No"
+        }
+      ],
+      "mapsTo": {
+        "ds160": "Have you ever been directly involved in the coercive transplantation of human organs or bodily tissue?",
+        "ceacPage": "security-3"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "organTransplantExplain",
+      "chapter": "antecedentes",
+      "labelEs": "¿Qué pasó?",
+      "type": "textarea",
+      "showIf": {
+        "field": "organTransplant",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Explain",
+        "ceacPage": "security-3"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "deportationHearing",
+      "chapter": "antecedentes",
+      "labelEs": "He tenido un proceso de deportación",
+      "type": "yesno",
+      "options": [
+        {
+          "value": "yes",
+          "labelEs": "Sí"
+        },
+        {
+          "value": "no",
+          "labelEs": "No"
+        }
+      ],
+      "mapsTo": {
+        "ds160": "Have you ever been the subject of a removal or deportation hearing?",
         "ceacPage": "security-4"
       }
     },
     {
       "required": true,
       "helpEs": "",
-      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
-      "id": "removedFromUs",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "deportationHearingExplain",
       "chapter": "antecedentes",
-      "labelEs": "¿Has sido deportado o removido de Estados Unidos?",
+      "labelEs": "¿Qué pasó?",
+      "type": "textarea",
+      "showIf": {
+        "field": "deportationHearing",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Explain",
+        "ceacPage": "security-4"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "visaFraud",
+      "chapter": "antecedentes",
+      "labelEs": "He mentido o usado datos falsos para una visa o para entrar a Estados Unidos, o ayudé a otro a hacerlo",
       "type": "yesno",
       "options": [
         {
@@ -3764,17 +5092,194 @@
         }
       ],
       "mapsTo": {
-        "ds160": "Removed or Deported",
+        "ds160": "Have you ever sought to obtain or assist others to obtain a visa, entry into the United States, or any other United States immigration benefit by fraud or willful misrepresentation or other unlawful means?",
+        "ceacPage": "security-4"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "visaFraudExplain",
+      "chapter": "antecedentes",
+      "labelEs": "¿Qué pasó?",
+      "type": "textarea",
+      "showIf": {
+        "field": "visaFraud",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Explain",
+        "ceacPage": "security-4"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "missedHearing",
+      "chapter": "antecedentes",
+      "labelEs": "Falté a una audiencia de migración en los últimos 5 años",
+      "type": "yesno",
+      "options": [
+        {
+          "value": "yes",
+          "labelEs": "Sí"
+        },
+        {
+          "value": "no",
+          "labelEs": "No"
+        }
+      ],
+      "mapsTo": {
+        "ds160": "Have you failed to attend a hearing on removability or inadmissibility within the last five years?",
+        "ceacPage": "security-4"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "missedHearingExplain",
+      "chapter": "antecedentes",
+      "labelEs": "¿Qué pasó?",
+      "type": "textarea",
+      "showIf": {
+        "field": "missedHearing",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Explain",
+        "ceacPage": "security-4"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "overstayed",
+      "chapter": "antecedentes",
+      "labelEs": "Me quedé en Estados Unidos más tiempo del permitido o incumplí mi visa",
+      "type": "yesno",
+      "options": [
+        {
+          "value": "yes",
+          "labelEs": "Sí"
+        },
+        {
+          "value": "no",
+          "labelEs": "No"
+        }
+      ],
+      "mapsTo": {
+        "ds160": "Have you ever been unlawfully present, overstayed the amount of time granted by an immigration official or otherwise violated the terms of a U.S. visa?",
+        "ceacPage": "security-4"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "overstayedExplain",
+      "chapter": "antecedentes",
+      "labelEs": "¿Qué pasó?",
+      "type": "textarea",
+      "showIf": {
+        "field": "overstayed",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Explain",
+        "ceacPage": "security-4"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "removedFromUs",
+      "chapter": "antecedentes",
+      "labelEs": "Me han deportado de algún país",
+      "type": "yesno",
+      "options": [
+        {
+          "value": "yes",
+          "labelEs": "Sí"
+        },
+        {
+          "value": "no",
+          "labelEs": "No"
+        }
+      ],
+      "mapsTo": {
+        "ds160": "Have you ever been removed or deported from any country?",
+        "ceacPage": "security-4"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "removedFromUsExplain",
+      "chapter": "antecedentes",
+      "labelEs": "¿Qué pasó?",
+      "type": "textarea",
+      "showIf": {
+        "field": "removedFromUs",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Explain",
+        "ceacPage": "security-4"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "childCustody",
+      "chapter": "antecedentes",
+      "labelEs": "Retuve fuera de Estados Unidos a un niño estadounidense cuya custodia tenía otra persona",
+      "type": "yesno",
+      "options": [
+        {
+          "value": "yes",
+          "labelEs": "Sí"
+        },
+        {
+          "value": "no",
+          "labelEs": "No"
+        }
+      ],
+      "mapsTo": {
+        "ds160": "Have you ever withheld custody of a U.S. citizen child outside the United States from a person granted legal custody by a U.S. court?",
         "ceacPage": "security-5"
       }
     },
     {
       "required": true,
-      "helpEs": "Debe coincidir con lo que marcaste en viajes anteriores y en el diagnóstico.",
-      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
-      "id": "priorRefusalConfirm",
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "childCustodyExplain",
       "chapter": "antecedentes",
-      "labelEs": "Confirma si alguna vez te negaron la visa americana",
+      "labelEs": "¿Qué pasó?",
+      "type": "textarea",
+      "showIf": {
+        "field": "childCustody",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Explain",
+        "ceacPage": "security-5"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "illegalVoting",
+      "chapter": "antecedentes",
+      "labelEs": "Voté en Estados Unidos sin tener derecho",
       "type": "yesno",
       "options": [
         {
@@ -3787,8 +5292,169 @@
         }
       ],
       "mapsTo": {
-        "ds160": "Visa Refusal Confirmation",
+        "ds160": "Have you voted in the United States in violation of any law or regulation?",
         "ceacPage": "security-5"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "illegalVotingExplain",
+      "chapter": "antecedentes",
+      "labelEs": "¿Qué pasó?",
+      "type": "textarea",
+      "showIf": {
+        "field": "illegalVoting",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Explain",
+        "ceacPage": "security-5"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "renouncedCitizenship",
+      "chapter": "antecedentes",
+      "labelEs": "Renuncié a la ciudadanía de Estados Unidos para no pagar impuestos",
+      "type": "yesno",
+      "options": [
+        {
+          "value": "yes",
+          "labelEs": "Sí"
+        },
+        {
+          "value": "no",
+          "labelEs": "No"
+        }
+      ],
+      "mapsTo": {
+        "ds160": "Have you ever renounced United States citizenship for the purposes of avoiding taxation?",
+        "ceacPage": "security-5"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "renouncedCitizenshipExplain",
+      "chapter": "antecedentes",
+      "labelEs": "¿Qué pasó?",
+      "type": "textarea",
+      "showIf": {
+        "field": "renouncedCitizenship",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Explain",
+        "ceacPage": "security-5"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "exchangeResidence",
+      "chapter": "antecedentes",
+      "labelEs": "Tuve visa J de intercambio y no cumplí los 2 años fuera de Estados Unidos",
+      "type": "yesno",
+      "options": [
+        {
+          "value": "yes",
+          "labelEs": "Sí"
+        },
+        {
+          "value": "no",
+          "labelEs": "No"
+        }
+      ],
+      "mapsTo": {
+        "ds160": "Are you a former exchange visitor (J) who has not yet fulfilled the two-year foreign residence requirement?",
+        "ceacPage": "security-5"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "exchangeResidenceExplain",
+      "chapter": "antecedentes",
+      "labelEs": "¿Qué pasó?",
+      "type": "textarea",
+      "showIf": {
+        "field": "exchangeResidence",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Explain",
+        "ceacPage": "security-5"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "publicSchool",
+      "chapter": "antecedentes",
+      "labelEs": "Estudié en un colegio público de Estados Unidos con visa F y no lo pagué",
+      "type": "yesno",
+      "options": [
+        {
+          "value": "yes",
+          "labelEs": "Sí"
+        },
+        {
+          "value": "no",
+          "labelEs": "No"
+        }
+      ],
+      "mapsTo": {
+        "ds160": "Have you attended a public elementary school on student (F) status or a public secondary school after November 30, 1996 without reimbursing the school?",
+        "ceacPage": "security-5"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "publicSchoolExplain",
+      "chapter": "antecedentes",
+      "labelEs": "¿Qué pasó?",
+      "type": "textarea",
+      "showIf": {
+        "field": "publicSchool",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Explain",
+        "ceacPage": "security-5"
+      }
+    },
+    {
+      "required": false,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "hasTelecode",
+      "chapter": "antecedentes",
+      "labelEs": "¿Tienes un telecódigo?",
+      "type": "yesno",
+      "options": [
+        {
+          "value": "yes",
+          "labelEs": "Sí"
+        },
+        {
+          "value": "no",
+          "labelEs": "No"
+        }
+      ],
+      "assumed": "no",
+      "mapsTo": {
+        "ds160": "Do you have a telecode that represents your name?",
+        "ceacPage": "personal-1"
       }
     },
     {
@@ -3797,7 +5463,7 @@
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "photoRecent",
       "chapter": "foto",
-      "labelEs": "La foto es de los últimos 6 meses",
+      "labelEs": "Es de los últimos 6 meses",
       "type": "checkbox",
       "mapsTo": {
         "ds160": "Photo taken within 6 months",
@@ -3810,7 +5476,7 @@
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "photoWhiteBackground",
       "chapter": "foto",
-      "labelEs": "El fondo es blanco o casi blanco",
+      "labelEs": "El fondo es blanco",
       "type": "checkbox",
       "mapsTo": {
         "ds160": "Photo white background",
@@ -3823,7 +5489,7 @@
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "photoFaceVisible",
       "chapter": "foto",
-      "labelEs": "El rostro se ve de frente, sin gorra ni lentes oscuros",
+      "labelEs": "Miras de frente y se ve toda la cara",
       "type": "checkbox",
       "mapsTo": {
         "ds160": "Photo face visible",
@@ -3836,7 +5502,7 @@
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "photoNoGlasses",
       "chapter": "foto",
-      "labelEs": "No uso gafas en la foto, o las gafas no tapan los ojos",
+      "labelEs": "Sales sin gafas ni gorra",
       "type": "checkbox",
       "mapsTo": {
         "ds160": "Photo eyeglasses rule",

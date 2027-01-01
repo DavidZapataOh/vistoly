@@ -30,6 +30,11 @@ describe("dossier screens", () => {
       motherInUs: "yes",
       spouseSameAddress: "no",
       previouslyEmployed: "yes",
+      ...Object.fromEntries(
+        US_B1B2_DS160_SCHEMA.fields
+          .filter((field) => field.chapter === "antecedentes" && field.type === "yesno")
+          .map((field) => [field.id, "yes"]),
+      ),
     };
     for (const chapter of new Set(DOSSIER_SCREENS.map((screen) => screen.chapter))) {
       for (const maritalStatus of ["single", "married", "divorced"]) {

@@ -63,7 +63,6 @@ describe("deterministic DS-160 coherence rules", () => {
         payer: "employer",
         travelingWithOthers: "no",
         visaRefused: "no",
-        priorRefusalConfirm: "yes",
       },
       scanner: { funding: "self", companion: "family", visaHistory: "refused" },
       group: { memberCount: 3, companionNames: [] },
@@ -74,7 +73,6 @@ describe("deterministic DS-160 coherence rules", () => {
         "payer_mismatch_scanner",
         "companions_vs_group_members",
         "prior_denial_scanner_vs_ds160",
-        "prior_denial_antecedentes_only",
       ]),
     );
     expect(flags.every((flag) => flag.source === "regla")).toBe(true);

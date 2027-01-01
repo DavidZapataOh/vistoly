@@ -38,10 +38,6 @@ describe("trip answers", () => {
     expect(row(contact, "usContactOrganization")).toBe("DO NOT KNOW");
   });
 
-  it("repeat a refusal in the background section", () => {
-    expect(withTripAnswers({}, { visaRefused: "yes" }).priorRefusalConfirm).toBe("yes");
-  });
-
   it("read the travel history from the two saved answers", () => {
     expect(usHistory({})).toBeNull();
     expect(usHistory({ hadUsVisa: "no" })).toBe("first");

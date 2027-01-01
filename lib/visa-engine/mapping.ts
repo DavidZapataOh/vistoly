@@ -79,12 +79,10 @@ export function prefillFromScanner(scannerAnswers: ScanAnswers | null | undefine
   if (scannerAnswers.visaHistory === "first") next.hadUsVisa = "no";
   if (scannerAnswers.visaHistory === "refused") {
     next.visaRefused = "yes";
-    next.priorRefusalConfirm = "yes";
     next.hadUsVisa = "no";
   }
   if (scannerAnswers.visaHistory === "renewal" || scannerAnswers.visaHistory === "first") {
     next.visaRefused = "no";
-    next.priorRefusalConfirm = "no";
   }
   return next;
 }

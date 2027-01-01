@@ -73,8 +73,6 @@ export function withTripAnswers(answers: Ds160Answers, change: Ds160Answers): Ds
     }
   }
 
-  // The background section repeats this question, so both always say the same.
-  if ("visaRefused" in change) patch.priorRefusalConfirm = change.visaRefused ?? "";
   return patch;
 }
 

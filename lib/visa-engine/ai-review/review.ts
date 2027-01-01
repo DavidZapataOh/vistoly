@@ -65,6 +65,10 @@ const IDENTIFIER_FIELDS = new Set([
   "schoolStreet",
   "otherSchools",
   "visaNumber",
+  "otherNames",
+  "lostPassportNumber",
+  "organizationNames",
+  "clanName",
 ]);
 
 const DEFAULT_MODEL = "anthropic/claude-sonnet-4.5";
@@ -74,7 +78,8 @@ export function minimizeDs160ForAi(answers: Ds160Answers): Record<string, string
   const minimized: Record<string, string | number | boolean> = {};
   for (const [key, value] of Object.entries(answers)) {
     if (value === null || value === undefined) continue;
-    if (IDENTIFIER_FIELDS.has(key)) {
+    // Explanations tell private stories in free text: health, arrests, immigration.
+    if (IDENTIFIER_FIELDS.has(key) || key.endsWith("Explain")) {
       minimized[key] = typeof value === "string" && value.trim() ? "[redacted]" : "";
       continue;
     }

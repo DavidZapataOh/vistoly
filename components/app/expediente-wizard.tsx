@@ -2,20 +2,21 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ExpedienteShell } from "@/components/app/expediente-shell";
-import { Disclosure } from "@/components/app/disclosure";
 import { COUNTRY_FIELD_IDS, CountryField } from "@/components/app/country-field";
 import { LIST_FIELD_IDS, ListField } from "@/components/app/list-field";
 import { PLACE_GROUPS, PlaceFields, placeGroupForField, type PlaceGroup } from "@/components/app/place-fields";
 import { VkIcon } from "@/components/app/visual-kit";
-import { clientChapters, clientFieldsForChapter, clientProgress, CLIENT_DS160_SCHEMA } from "@/lib/expediente/client-schema";
+import { clientChapters, clientFieldsForChapter, clientProgress } from "@/lib/expediente/client-schema";
 import {
   proposedIssueDate,
   screensForChapter,
   SOCIAL_FIELD_IDS,
   socialMediaAnswer,
   toggleValue,
+  checklistItems,
+  checklistPatch,
   impliedAnswers,
   type DossierScreen,
 } from "@/lib/expediente/screens";
@@ -46,11 +47,10 @@ import {
   workTitle,
 } from "@/lib/expediente/work";
 import { countryLabel, loadCountries, type CountryOption } from "@/lib/geo/places";
-import { countsTowardProgress } from "@/lib/expediente/place-progress";
 import { withViajero } from "@/lib/expediente/viajero";
 import { redirectIfPersonalConsentRequired } from "@/lib/scan/server-consent";
 import { US_STATES } from "@/lib/geo/us-states";
-import { DOES_NOT_APPLY, DO_NOT_KNOW, isValidAnswer, stepIssues } from "@/lib/visa-engine/answer-validation";
+import { DOES_NOT_APPLY, DO_NOT_KNOW, stepIssues } from "@/lib/visa-engine/answer-validation";
 import type { Ds160Answers, Ds160AnswerValue, Ds160Field } from "@/lib/visa-engine/ds160/types";
 import "@/app/(app)/expediente/expediente.css";
 
@@ -68,6 +68,7 @@ const MENU_FIELDS = new Set([
   "fatherStatus",
   "motherStatus",
   "occupationArea",
+  "militaryBranch",
 ]);
 const US_STATE_FIELDS = new Set(["usState", "usContactState", "usDriverLicenseState"]);
 
@@ -80,7 +81,6 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
   const chapterIndex = Math.max(0, chapters.findIndex((chapter) => chapter.id === chapterId));
   const chapter = chapters[chapterIndex] ?? chapters[0];
   const [answers, setAnswers] = useState<Ds160Answers>({});
-  const [prefills, setPrefills] = useState<{ mrz: Ds160Answers; scanner: Ds160Answers }>({ mrz: {}, scanner: {} });
   const [manualStep, setManualStep] = useState<number | null>(null);
   const [travelerId, setTravelerId] = useState<string | null>(requestedViajero);
   const [canEdit, setCanEdit] = useState(true);
@@ -104,11 +104,9 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
     setFormOpen(false);
   };
   const current = steps[Math.min(step, Math.max(steps.length - 1, 0))];
-  const field = current?.kind === "field" ? current.field : undefined;
   const viajeroId = travelerId ?? requestedViajero;
   const confirming =
-    current?.kind === "screen" &&
-    current.screen.confirm === true &&
+    current?.screen.confirm === true &&
     loaded &&
     !formOpen &&
     stepIssues(current.fields, screenAnswers(current.screen, current.fields, answers)).length === 0;
@@ -131,13 +129,11 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
           active: {
             canReadAnswers: boolean;
             answers: Ds160Answers | null;
-            prefills: { mrz: Ds160Answers; scanner: Ds160Answers };
           } | null;
         };
         if (cancelled) return;
         setTravelerId(data.activeTravelerId);
         setCanEdit(data.active?.canReadAnswers !== false);
-        setPrefills(data.active?.prefills ?? { mrz: {}, scanner: {} });
         const saved = data.active?.answers ?? {};
         setAnswers(data.accountEmail && !saved.email ? { ...saved, email: data.accountEmail } : saved);
       } catch {
@@ -176,10 +172,6 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
     }
   }
 
-  function updateValue(id: string, value: Ds160AnswerValue) {
-    updatePatch({ [id]: value });
-  }
-
   function updatePatch(change: Ds160Answers) {
     const patch = withDerivedAnswers(answers, withSocialAnswer(answers, change));
     const next = { ...answers, ...patch };
@@ -199,7 +191,7 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
 
   async function goNext() {
     const stepFields = current?.fields ?? [];
-    const merged = current?.kind === "screen" ? screenAnswers(current.screen, stepFields, answers) : answers;
+    const merged = current ? screenAnswers(current.screen, stepFields, answers) : answers;
     const issues = stepIssues(stepFields, merged);
     if (merged.specificPlans === "yes" && stepFields.some((item) => item.id === "tripEndDate") && issues.length === 0) {
       if (String(merged.tripEndDate) <= String(merged.arrivalDate)) {
@@ -215,9 +207,13 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
     }
     if (issues.length > 0) {
       const nextErrors: Record<string, string> = {};
+      const none = current?.screen.checklistNone;
+      const listed = new Set(none ? checklistItems(stepFields).map((item) => item.id) : []);
       for (const issue of issues) {
         nextErrors[issue.id] =
-          issue.id === "usesSocialMedia"
+          listed.has(issue.id)
+            ? `Marca lo que sea tu caso o elige “${none}”.`
+            : issue.id === "usesSocialMedia"
             ? "Escribe al menos una red o marca que no usas."
             : issue.id === "countriesVisited"
               ? "Agrega un país o marca que no has salido de Colombia."
@@ -265,11 +261,6 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
     const previous = chapters[chapterIndex - 1];
     router.push(previous ? withViajero(`/expediente/${previous.id}`, viajeroId) : withViajero("/expediente", viajeroId));
   }
-
-  const prefilled =
-    field &&
-    ((field.prefillFrom === "mrz" && prefills.mrz[field.id] !== undefined) ||
-      (field.prefillFrom === "scanner" && prefills.scanner[field.id] !== undefined));
 
   const answeredProgress = clientProgress(answers);
   const answeredRequired = Object.values(answeredProgress.chapters).reduce((sum, chapterCount) => sum + chapterCount.done, 0);
@@ -332,15 +323,11 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
               {chapter.labelEs} · {Math.min(step + 1, steps.length)}/{steps.length}
             </p>
             <div className="ex-q-progress" aria-hidden="true">
-              {screensForChapter(chapter.id).length > 0
-                ? steps.map((item) => (
-                    <span key={item.fields[0]?.id} className={stepIssues(item.fields, answers).length === 0 ? "on" : ""} />
-                  ))
-                : fields.map((item) => (
-                    <span key={item.id} className={countsTowardProgress(CLIENT_DS160_SCHEMA, item, answers) ? "on" : ""} />
-                  ))}
+              {steps.map((item) => (
+                <span key={item.screen.id} className={stepIssues(item.fields, answers).length === 0 ? "on" : ""} />
+              ))}
             </div>
-            {current?.kind === "screen" ? (
+            {current ? (
               <>
                 <h1 className="ex-title">
                   {current.screen.id === "partner"
@@ -367,37 +354,6 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
                   <p className="ex-screen-note after">Calculamos la fecha de expedición. Compárala con tu pasaporte.</p>
                 ) : null}
               </>
-            ) : current?.kind === "place" ? (
-              <>
-                <h1 className="ex-title">{current.group.titleEs}</h1>
-                <PlaceFields
-                  group={current.group}
-                  fields={current.fields}
-                  answers={answers}
-                  errors={errors}
-                  onPatch={updatePatch}
-                />
-                {current.fields[0]?.consulWhyEs ? (
-                  <Disclosure summary="¿Por qué pregunta esto un cónsul?">{current.fields[0].consulWhyEs}</Disclosure>
-                ) : null}
-              </>
-            ) : field ? (
-              <>
-                <h1 className="ex-title">{field.labelEs}</h1>
-                {field.helpEs ? <Disclosure summary="Ayuda">{field.helpEs}</Disclosure> : null}
-                {prefilled ? (
-                  <p className="ex-prefill">
-                    {field.prefillFrom === "mrz" ? "Tomado de tu pasaporte" : "Tomado de tu diagnóstico"}
-                  </p>
-                ) : null}
-                <FieldControl
-                  field={field}
-                  value={answers[field.id]}
-                  error={errors[field.id]}
-                  onChange={(value) => updateValue(field.id, value)}
-                />
-                <Disclosure summary="¿Por qué pregunta esto un cónsul?">{field.consulWhyEs}</Disclosure>
-              </>
             ) : (
               <h1 className="ex-title">{chapter.labelEs}</h1>
             )}
@@ -408,7 +364,7 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
                   type="button"
                   className="ex-btn-back"
                   onClick={() => {
-                    if (current?.kind === "screen") setAnswers(screenAnswers(current.screen, current.fields, answers));
+                    if (current) setAnswers(screenAnswers(current.screen, current.fields, answers));
                     setFormOpen(true);
                   }}
                 >
@@ -422,7 +378,7 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
               <button
                 type="button"
                 className="ex-btn-primary"
-                disabled={current?.kind === "screen" && !loaded}
+                disabled={!loaded}
                 onClick={() => void goNext()}
               >
                 {confirming ? "Está bien" : "Continuar"}
@@ -573,6 +529,32 @@ function ScreenFields({
     />
   );
 
+  const control = (field: Ds160Field) => (
+    <FieldControl
+      field={field}
+      value={answers[field.id] || screen.defaults?.[field.id] || answers[field.id]}
+      error={errors[field.id]}
+      hint={hints[field.id]}
+      onChange={(value) => onPatch({ [field.id]: value })}
+    />
+  );
+
+  if (screen.checklistNone) {
+    return (
+      <div className="ex-screen">
+        <Checklist
+          noneLabel={screen.checklistNone}
+          title={screen.titleEs}
+          fields={labelled}
+          answers={answers}
+          errors={errors}
+          onPatch={onPatch}
+          control={control}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="ex-screen">
       {scanHref ? (
@@ -648,13 +630,7 @@ function ScreenFields({
             fields.length > 1 &&
             screen.titleAsks !== field.id &&
             !MENU_FIELDS.has(field.id) ? <p className="ex-group-label">{field.labelEs}</p> : null}
-            <FieldControl
-              field={field}
-              value={answers[field.id] || screen.defaults?.[field.id] || answers[field.id]}
-              error={errors[field.id]}
-              hint={hints[field.id]}
-              onChange={(value) => onPatch({ [field.id]: value })}
-            />
+            {control(field)}
             {field.id === "stayLengthDays" && back ? (
               <p className="ex-screen-note after">
                 Regresas el <strong>{shortDate(back)}</strong>
@@ -693,34 +669,78 @@ function ScreenFields({
   );
 }
 
-type WizardStep =
-  | { kind: "screen"; screen: DossierScreen; fields: Ds160Field[] }
-  | { kind: "field"; field: Ds160Field; fields: Ds160Field[] }
-  | { kind: "place"; group: PlaceGroup; fields: Ds160Field[] };
+type WizardStep = { screen: DossierScreen; fields: Ds160Field[] };
 
 function wizardSteps(chapterId: string, fields: Ds160Field[]): WizardStep[] {
-  const steps: WizardStep[] = [];
-  for (const screen of screensForChapter(chapterId)) {
-    const own = screen.fields.flatMap((id) => fields.filter((field) => field.id === id));
-    if (own.length > 0) steps.push({ kind: "screen", screen, fields: own });
-  }
-  if (steps.length > 0) return steps;
-  const seen = new Set<string>();
-  for (const field of fields) {
-    const group = placeGroupForField(field.id);
-    if (!group) {
-      steps.push({ kind: "field", field, fields: [field] });
-      continue;
-    }
-    if (seen.has(group.id)) continue;
-    seen.add(group.id);
-    steps.push({
-      kind: "place",
-      group,
-      fields: fields.filter((item) => placeGroupForField(item.id)?.id === group.id),
-    });
-  }
-  return steps;
+  return screensForChapter(chapterId)
+    .map((screen) => ({ screen, fields: screen.fields.flatMap((id) => fields.filter((field) => field.id === id)) }))
+    .filter((step) => step.fields.length > 0);
+}
+
+/** Yes/no questions to read as one list. The follow-up opens right under the case it belongs to. */
+function Checklist({
+  noneLabel,
+  title,
+  fields,
+  answers,
+  errors,
+  onPatch,
+  control,
+}: {
+  noneLabel: string;
+  title: string;
+  fields: Ds160Field[];
+  answers: Ds160Answers;
+  errors: Record<string, string>;
+  onPatch: (patch: Ds160Answers) => void;
+  control: (field: Ds160Field) => ReactNode;
+}) {
+  const items = checklistItems(fields);
+  const none = items.every((item) => answers[item.id] === "no");
+  const error = items.map((item) => errors[item.id]).find(Boolean);
+  return (
+    <>
+      <ul className="ex-checklist" aria-label={title}>
+        {items.map((item) => (
+          <li key={item.id}>
+            <label>
+              <input
+                id={item.id}
+                type="checkbox"
+                checked={answers[item.id] === "yes"}
+                aria-describedby={error ? "checklist-error" : undefined}
+                onChange={(event) => onPatch(checklistPatch(items, answers, item.id, event.target.checked))}
+              />
+              <span>{item.labelEs}</span>
+            </label>
+            {answers[item.id] === "yes" ? (
+              <div className="ex-checklist-more">
+                {fields
+                  .filter((field) => field.showIf?.field === item.id)
+                  .map((field) => (
+                    <div key={field.id}>{control(field)}</div>
+                  ))}
+              </div>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+      <button
+        type="button"
+        className="ex-option-row"
+        aria-pressed={none}
+        onClick={() => onPatch(Object.fromEntries(items.map((item) => [item.id, none ? "" : "no"])))}
+      >
+        <span className="ex-option-title">{noneLabel}</span>
+        <span aria-hidden="true">{none ? <VkIcon name="check" size={16} /> : null}</span>
+      </button>
+      {error ? (
+        <p id="checklist-error" className="ex-field-error" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </>
+  );
 }
 
 function FieldControl({
