@@ -56,9 +56,10 @@ test("the hotel can be the contact and only its phone is asked", async ({ page }
     usCity: "Miami",
     usState: "FL",
   });
-  await page.getByRole("button", { name: "No, usa mi hotel" }).click();
+  await page.getByRole("button", { name: "No conozco a nadie" }).click();
+  await expect(page.getByText("ponemos tu hotel")).toBeVisible();
   await expect(page.locator("#usContactName")).toHaveCount(0);
-  await page.getByLabel("Teléfono").fill("+1 305 555 0100");
+  await page.getByLabel("Teléfono del hotel donde te quedas").fill("+1 305 555 0100");
   await page.getByRole("button", { name: "Continuar" }).click();
   await expect(page).toHaveURL(/familia/);
   expect(saved).toMatchObject({
