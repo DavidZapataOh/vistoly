@@ -194,7 +194,7 @@ export function PassportScanner({
           return;
         }
         if (stopped) return;
-        const unchecked = result.ok && result.lines ? `${result.lines[0]}${result.fields?.sex}` : null;
+        const unchecked = result.ok && result.lines ? `${result.lines[0]}${result.fields?.sex}${result.fields?.nationality}` : null;
         if (unchecked && agree(unchecked) === unchecked) {
           await finish(result, cropCanvas(shot.source, shot.page));
           return;

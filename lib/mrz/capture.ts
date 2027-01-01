@@ -123,7 +123,7 @@ export function looksLikeCodes(text: string): boolean {
 }
 
 /**
- * Check digits do not cover the name or the sex. They are accepted when two verified
+ * Check digits do not cover the name, the sex or the country. They are accepted when two verified
  * frames agree, or by majority after four, so one misread letter is not saved.
  */
 export function createReadConsensus() {
