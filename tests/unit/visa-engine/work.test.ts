@@ -15,7 +15,7 @@ describe("work answers", () => {
     expect(row(worker, "occupationArea")).toBe("MEDICAL/HEALTH");
     expect(row(worker, "workStatus")).toBeUndefined();
     expect(row(worker, "jobTitle")).toBeUndefined();
-    expect(row({ ...worker, occupationArea: "other" }, "jobTitle")).toBe("ENFERMERA");
+    expect(row({ ...worker, occupationArea: "other" }, "jobTitle")).toBe("");
     expect(row({ workStatus: "retired", occupationArea: "medical" }, "workStatus")).toBe("RETIRED");
     expect(row({ workStatus: "retired", occupationArea: "medical" }, "occupationArea")).toBeUndefined();
     expect(row({ workStatus: "student", monthlyIncome: "DOES_NOT_APPLY" }, "monthlyIncome")).toBe("DOES NOT APPLY");

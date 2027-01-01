@@ -2,6 +2,7 @@ import { SOCIAL_FIELD_IDS } from "@/lib/expediente/screens";
 import { isWorking } from "@/lib/expediente/work";
 import { usStateName } from "@/lib/geo/us-states";
 import { formatCeacText, formatCeacValue } from "@/lib/ds160/format";
+import { englishText, spanishText } from "@/lib/ds160/translate";
 import countryNamesEn from "@/lib/geo/country-names-en.json";
 import { LANGUAGES } from "@/lib/geo/languages";
 import { US_B1B2_DS160_SCHEMA } from "@/lib/visa-engine/ds160/schema";
@@ -40,6 +41,8 @@ export interface CeacFieldRow {
   helperEs: string;
   valueEn: string;
   copiedHintEs: string;
+  /** What the traveler wrote. Without a value in English it still has to be translated. */
+  sourceEs?: string;
 }
 
 export interface CeacPagePayload {
@@ -278,6 +281,20 @@ function optionEnglish(field: Ds160Field, raw: string): string | null {
 const COUNTRY_NAMES_EN: Record<string, string> = countryNamesEn;
 /** Country answers are stored as codes; CEAC lists countries by their English name. */
 const COUNTRY_VALUE_FIELD = /(Country|ationality|countriesVisited)$/;
+/** Places Colombians write in Spanish. */
+const PLACE_VALUE_FIELD = /^(us|usContact|arrival|departure|payer|spouseAddress)(City|State)$|^visitPlaces$/;
+const PLACE_NAMES_EN: Array<[RegExp, string]> = [
+  [/\bNUEVA YORK\b/g, "NEW YORK"],
+  [/\bNUEVA JERSEY\b/g, "NEW JERSEY"],
+  [/\bNUEVA ORLEANS\b/g, "NEW ORLEANS"],
+  [/\bNUEVO MEXICO\b/g, "NEW MEXICO"],
+  [/\bFILADELFIA\b/g, "PHILADELPHIA"],
+  [/\bPENSILVANIA\b/g, "PENNSYLVANIA"],
+  [/\bCAROLINA DEL NORTE\b/g, "NORTH CAROLINA"],
+  [/\bCAROLINA DEL SUR\b/g, "SOUTH CAROLINA"],
+  [/\bLUISIANA\b/g, "LOUISIANA"],
+  [/\bHAWAI\b/g, "HAWAII"],
+];
 const US_STATE_VALUE_FIELDS = new Set(["usState", "usContactState", "usDriverLicenseState"]);
 
 export function ceacValueForField(field: Ds160Field, answers: Ds160Answers): string {
@@ -296,6 +313,9 @@ export function ceacValueForField(field: Ds160Field, answers: Ds160Answers): str
   }
   if (US_STATE_VALUE_FIELDS.has(field.id) && typeof raw === "string" && !isDoesNotApplyValue(raw) && !isDoNotKnowValue(raw)) {
     return formatCeacText(usStateName(raw));
+  }
+  if (PLACE_VALUE_FIELD.test(field.id) && typeof raw === "string" && !isDoesNotApplyValue(raw)) {
+    return PLACE_NAMES_EN.reduce((text, [spanish, english]) => text.replace(spanish, english), formatCeacText(raw));
   }
   // CEAC takes the place of a partner's address from a list that also has this choice.
   if (field.id === "spouseSameAddress" && raw === "no" && answers.spouseAddressUnknown === "yes") return "DO NOT KNOW";
@@ -328,13 +348,15 @@ function socialLinkHelp(fieldId: string, answers: Ds160Answers): string | null {
 }
 
 function rowForField(field: Ds160Field, pageId: CeacPageId, answers: Ds160Answers): CeacFieldRow {
+  const sourceEs = spanishText(field, answers);
   return {
     id: field.id,
     ceacPageId: pageId,
     ceacLabelEn: field.mapsTo.ds160,
     helperEs: socialLinkHelp(field.id, answers) ?? field.helpEs,
-    valueEn: ceacValueForField(field, answers),
+    valueEn: sourceEs ? formatCeacText(englishText(field, answers) ?? "", field.maxLength) : ceacValueForField(field, answers),
     copiedHintEs: COPIED_HINT_ES,
+    ...(sourceEs ? { sourceEs } : {}),
   };
 }
 

@@ -14,7 +14,7 @@ const BLOCKS: [string, string][] = [
   ],
   [
     "Para qué los usamos",
-    "Únicamente para operar la plataforma tecnológica de autoservicio en la nube, preparar tu DS-160, practicar tu entrevista, vigilar tu cita si lo pides y atenderte. Nunca vendemos tus datos.",
+    "Únicamente para operar la plataforma tecnológica de autoservicio en la nube, preparar tu DS-160, practicar tu entrevista, vigilar tu cita si lo pides y atenderte. Nunca vendemos tus datos. Cuando pides pasar tus textos a inglés, los traduce un proveedor de inteligencia artificial que recibe solo esos textos.",
   ],
   [
     "Autorización",

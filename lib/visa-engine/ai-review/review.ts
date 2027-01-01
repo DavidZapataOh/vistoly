@@ -15,6 +15,7 @@ const IDENTIFIER_FIELDS = new Set([
   "givenNames",
   "fullNameNative",
   "nationalId",
+  "translationsEn",
   "otherPassportNumber",
   "usSsn",
   "usTaxId",
@@ -102,7 +103,7 @@ function gatewayConfigured(): boolean {
   return Boolean(process.env.AI_GATEWAY_API_KEY?.trim());
 }
 
-function reviewModel(): string {
+export function reviewModel(): string {
   return process.env.AI_REVIEW_MODEL?.trim() || DEFAULT_MODEL;
 }
 

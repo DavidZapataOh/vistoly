@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ApplicationStatus, Database, Json } from "@/lib/db/types";
 import { buildCeacPages, type CeacPagePayload } from "@/lib/ds160/ceac-pages";
+import { pendingTexts, TRANSLATIONS_KEY, translateTexts, withTranslations } from "@/lib/ds160/translate";
 import { maskApplicationId, maskSecret, type CeacMeta } from "@/lib/ds160/ceac-meta";
 import { canReadTravelerAnswers, displayNameForMember, roleLabel } from "@/lib/expediente/access";
 import { decryptDs160Answers, decryptJson, decryptScannerAnswers, encryptJson } from "@/lib/expediente/crypto-answers";
@@ -375,6 +376,31 @@ export async function saveCeacMeta(
     securityQuestion: meta.securityQuestion,
     securityAnswerMasked: maskSecret(meta.securityAnswer),
   };
+}
+
+/** Translates the free texts the traveler asked for. What fails stays pending and can be tried again. */
+export async function translateDs160Texts(admin: AdminClient, userId: string, travelerId: string) {
+  const access = await requireReadableTraveler(admin, userId, travelerId);
+  if (!access.ok) return access;
+  if (!(await isCopilotUnlocked(admin, access.workspace.groupId, access.application.status))) {
+    return { ok: false as const, status: 409, error: "payment_required" };
+  }
+  const source = pendingTexts(US_B1B2_DS160_SCHEMA, await loadAnswers(admin, userId, travelerId, access.application));
+  const english = await translateTexts(source);
+  const pending = Object.keys(source).filter((id) => !english[id]).length;
+  if (Object.keys(english).length === 0) return { ok: true as const, pending };
+
+  // The answers may have changed while the texts were away.
+  const { data: fresh } = await admin.from("applications").select("ds160_enc").eq("id", access.application.id).maybeSingle();
+  const { dek, traveler } = await unwrapOwnedDek(admin, access.traveler);
+  const stored = decryptDs160Answers(fresh?.ds160_enc ?? access.application.ds160_enc, dek);
+  const next = { ...stored, [TRANSLATIONS_KEY]: withTranslations(stored, source, english) };
+  const { error } = await admin
+    .from("applications")
+    .update({ ds160_enc: encryptJson(next, dek, traveler.dek_version), last_activity_at: new Date().toISOString() })
+    .eq("id", access.application.id);
+  if (error) return { ok: false as const, status: 500, error: "No se pudo guardar" };
+  return { ok: true as const, pending };
 }
 
 export async function signDs160Application(admin: AdminClient, userId: string, travelerId: string) {
