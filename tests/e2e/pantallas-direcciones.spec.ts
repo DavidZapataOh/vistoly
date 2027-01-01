@@ -29,7 +29,7 @@ test("a company that pays is not asked as a person", async ({ page }) => {
 
 test("the address of a partner who lives apart can be unknown", async ({ page }) => {
   const saved = await openDossier(page, "familia?pregunta=spouseSurnames", {
-    maritalStatus: "separated",
+    maritalStatus: "married",
     spouseGivenNames: "Luis",
     spouseSurnames: "Gomez",
     spouseBirthDate: "1988-02-01",

@@ -1,0 +1,335 @@
+import { PLACE_GROUPS } from "@/components/app/place-fields";
+import { clientChapters, clientFieldsForChapter } from "@/lib/expediente/client-schema";
+import { parentForScreen, parentUnknownAnswers, RELATIVES_OPTIONS } from "@/lib/expediente/family";
+import { checklistItems, checklistPatch, type DossierScreen } from "@/lib/expediente/screens";
+import { contactSourceAllowed, US_HISTORY_OPTIONS } from "@/lib/expediente/trip";
+import { isStudent, supervisorUnknownAnswers } from "@/lib/expediente/work";
+import { changePatch, hiddenScreenFields, screenAnswers, screenIssues, wizardSteps, type WizardStep } from "@/lib/expediente/wizard";
+import countries from "@/lib/geo/countries.json";
+import divipola from "@/lib/geo/divipola-places.json";
+import { LANGUAGES } from "@/lib/geo/languages";
+import { cityValueForPlace } from "@/lib/geo/places";
+import { US_STATES } from "@/lib/geo/us-states";
+import { US_B1B2_DS160_SCHEMA } from "@/lib/visa-engine/ds160/schema";
+import type { Ds160Answers, Ds160AnswerValue, Ds160Field } from "@/lib/visa-engine/ds160/types";
+import { DO_NOT_KNOW, DOES_NOT_APPLY } from "@/lib/visa-engine/ds160/validate";
+import { getMissingRequiredFields, mergeAnswers, prefillFromMrz, prefillFromScanner } from "@/lib/visa-engine/mapping";
+import type { ScanAnswers } from "@/lib/visa-engine/types";
+
+/** Same seed, same traveler: a failure can be repeated. */
+export function random(seed: number) {
+  let state = (seed * 2654435761) >>> 0;
+  const next = () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const int = (min: number, max: number) => min + Math.floor(next() * (max - min + 1));
+  return { int, chance: (p: number) => next() < p, pick: <T,>(list: readonly T[]) => list[int(0, list.length - 1)]! };
+}
+type Random = ReturnType<typeof random>;
+
+const DAY = 86_400_000;
+const iso = (time: number) => new Date(time).toISOString().slice(0, 10);
+const daysFromNow = (days: number) => iso(Date.now() + days * DAY);
+
+const GIVEN = ["Ana María", "José Ángel", "Íñigo", "Yurledys", "Jean-Pierre", "D’Angelo", "Juan  Carlos ", "María del Pilar", "Zoë", "Brayan Estiven", "Luz", "Łukasz", "María Fernanda de los Ángeles Guadalupe"];
+const SURNAMES = ["Rodríguez Gómez", "Muñoz Ñáñez", "De la Hoz", "O’Brien", "D'Achiardi", "García-Peña", "Ruiz", "Güechá Ibáñez", "Fernández de Castro Villavicencio", "Strauß", "Sørensen"];
+const STREETS = [
+  "Calle 10 # 20-30",
+  "Cra. 43A #1 Sur-50 Torre 3 Apto 1204 Conjunto Residencial Los Almendros",
+  "Kilómetro 5 vía Las Palmas, Parcelación El Retiro, casa 14",
+  "Vereda El Salado, finca La Esperanza",
+  "Cl. 80 N° 12/14 (interior 2)",
+  "Diagonal 75B 6-110",
+  "Urbanización Ciudadela Nueva Villavicencio manzana 24 casa 15 etapa 2",
+];
+const US_STREETS = ["1500 Collins Ave", "8001 International Drive, Building 12, Apartment 4406", "350 5th Ave #2100", "9 W 53rd St"];
+const PHONES = ["3001234567", "300 123 4567", "+57 300 123 4567", "(604) 444 5566", "604-444-5566", "+1 (305) 555-0123", "57 3001234567", "604 444 5566 ext. 102"];
+const ORGANIZATIONS = ["Éxito S.A.", "H&M Colombia", "Ferretería “El Tornillo”", "Panadería Doña Ñoña", "Johnson & Johnson de Colombia S.A.S.", "I.E. San José / Sede B", "Universidad Pontificia Bolivariana seccional Bucaramanga", "Institución Educativa Técnica Agropecuaria Nuestra Señora de la Presentación"];
+const TEXTS = [
+  "Atiendo clientes y manejo la caja",
+  "Vendo ropa; también hago domicilios (50% del tiempo) & cobro cartera",
+  "Coordino 12/15 personas…\nReviso facturas: $2.000.000 al mes",
+  "Fue en 2019. Me dijeron “no califica” 🙁",
+  "Trabajo con niños ".repeat(13).trim(),
+];
+const FOREIGN_CITIES = ["Madrid", "Caracas", "Ciudad de México", "São Paulo", "Santiago de los Caballeros", "Zürich"];
+
+export type Simulation = {
+  seed: number;
+  scanner: ScanAnswers | null;
+  answers: Ds160Answers;
+  /** What the page saved, without what the passport and the diagnosis already said. */
+  saved: Ds160Answers;
+  /** Reasonable answers that a screen did not accept. */
+  rejected: Array<{ id: string; value: Ds160AnswerValue }>;
+  /** Screens with no way forward. */
+  stuck: string[];
+  screens: string[];
+};
+
+class Traveler {
+  answers: Ds160Answers = {};
+  saved: Ds160Answers = {};
+  rejected: Simulation["rejected"] = [];
+  stuck: string[] = [];
+  screens: string[] = [];
+  private birth: number;
+  constructor(private r: Random) {
+    this.birth = Date.now() - r.pick([r.int(300, 6000), r.int(6600, 25_000), r.int(8000, 20_000), r.int(25_000, 33_000)]) * DAY;
+  }
+
+  change(change: Ds160Answers) {
+    const patch = changePatch(this.answers, change);
+    this.answers = { ...this.answers, ...patch };
+    Object.assign(this.saved, patch);
+  }
+
+  private past(minDays: number, maxDays: number) {
+    const lived = Math.floor((Date.now() - this.birth) / DAY);
+    return daysFromNow(-Math.min(this.r.int(minDays, maxDays), Math.max(lived - 1, 1)));
+  }
+
+  private value(field: Ds160Field, safe: boolean): Ds160AnswerValue {
+    const { r } = this;
+    const id = field.id;
+    const after = (startId: string) => {
+      const start = Date.parse(String(this.answers[startId] ?? "")) || this.birth;
+      return iso(start + r.int(0, Math.max(0, Math.floor((Date.now() - start) / DAY) - 1)) * DAY);
+    };
+    if (field.type === "checkbox") return true;
+    if (field.type === "yesno") return r.chance(0.35) ? "yes" : "no";
+    if (field.type === "select") {
+      const options = (field.options ?? []).filter((option) =>
+        id === "contactSource" ? contactSourceAllowed(option.value, this.answers) : id === "usContactRelationship" ? option.value !== "hotel" : true,
+      );
+      return r.pick(options).value;
+    }
+    if (id === "monthlyIncome") return r.pick([0, 1_423_500, 3_500_000, 45_000_000.5]);
+    if (id === "stayLengthDays" || id === "lastStayDays") return r.pick([1, 7, 15, 30, 90, 180, 364]);
+    if (field.type === "date") {
+      if (id === "birthDate") return iso(this.birth);
+      if (id === "passportExpiryDate") return daysFromNow(r.int(200, 3600));
+      if (id === "passportIssueDate") return this.past(1, 3000);
+      if (id === "arrivalDate") return daysFromNow(r.int(20, 700));
+      if (id === "tripEndDate") return iso((Date.parse(String(this.answers.arrivalDate)) || Date.now()) + r.int(1, 180) * DAY);
+      if (id === "fatherBirthDate" || id === "motherBirthDate") return iso(this.birth - r.int(5800, 18_000) * DAY);
+      if (id === "spouseBirthDate" || id === "formerSpouseBirthDate") return daysFromNow(-r.int(6600, 30_000));
+      if (id === "marriageEndDate") return after("marriageDate");
+      if (id === "previousJobEnd") return after("previousJobStart");
+      if (id === "schoolEnd") return after("schoolStart");
+      if (id === "militaryEnd") return after("militaryStart");
+      return this.past(1, 9000);
+    }
+    if (field.type === "email") return r.pick(["ana.perez@correo.co", "JUAN_1@gmail.com", "maria+visa@empresa.com.co"]);
+    if (field.type === "tel" || id === "otherPhones") return safe ? "3001234567" : r.pick(PHONES);
+    if (id === "otherEmails") return "viejo.correo@hotmail.com";
+    if (/(Country|ationality)$/.test(id)) return r.chance(0.7) ? "COL" : r.pick(countries as string[][])[0]!;
+    if (id === "countriesVisited") return Array.from(new Set([1, 2, 3].map(() => r.pick(countries as string[][])[0]!))).filter((code) => code !== "COL").join(", ") || "PAN";
+    if (id === "languages") return r.chance(0.6) ? "Español" : Array.from(new Set(["Español", r.pick(LANGUAGES)[0], "Wayuunaiki"])).join(", ");
+    if (id.startsWith("social")) return r.pick(["@ana.perez", "ana_perez-1", "https://www.facebook.com/ana.perez", "Ana Pérez"]);
+    if (/State$/.test(id) && !/^(home|mailing|birth|payer|spouse|employer|previous|school)/.test(id)) return r.pick(US_STATES).code;
+    if (id === "passportNumber") return r.pick(["AO123456", "BA987654", "ao 123456"].slice(0, safe ? 2 : 3));
+    if (id === "nationalId") return safe ? "1020304050" : r.pick(["1020304050", "1.020.304.050", "1 020 304 050"]);
+    if (id === "visaNumber") return "L1234567";
+    if (/Postal$/.test(id)) return "050021";
+    if (id === "visaLostYear") return String(new Date().getUTCFullYear() - r.int(0, 8));
+    if (/(otherPassportNumber|lostPassportNumber|usDriverLicenseNumber)/.test(id)) return "X1234567";
+    if (id === "usSsn") return "123-45-6789";
+    if (id === "usTaxId") return "912-34-5678";
+    if (/Flight$/.test(id)) return "AV 9";
+    if (id === "visitPlaces") return r.pick(["Miami, Orlando", "Nueva York / Washington"]);
+    if (/^(us|usContact)Street$/.test(id)) return r.pick(US_STREETS);
+    if (/^(us|usContact|arrival|departure)City$/.test(id)) return r.pick(["Miami", "Nueva York", "Orlando", "Rancho Santa Margarita"]);
+    if (id === "payerCompanyRelationship") return r.pick(["Es la empresa de mi papá", "Me invitan a una feria / congreso"]);
+    if (field.type === "textarea" || /(Reason|CompanyRelationship)$/.test(id)) {
+      // A one-line box turns a line break into a space.
+      return field.type === "textarea" ? r.pick(TEXTS) : r.pick(TEXTS).replace(/\n/g, " ");
+    }
+    if (/Surnames$|^surnames$/.test(id) || id === "otherNames") return r.pick(SURNAMES);
+    if (id === "clanName") return "Nasa de Tierradentro";
+    const company = id === "payerName" && this.answers.payer === "company";
+    const hotel = id === "stayName" && this.answers.stayType === "hotel";
+    if (company || hotel || /^(employerName|previousEmployer|schoolName|groupName|organizationNames)$/.test(id)) return r.pick(ORGANIZATIONS);
+    if (/(Name|GivenNames|givenNames|previousSupervisor)$/.test(id)) return r.pick(GIVEN);
+    return r.pick(["Auxiliar contable", "Médica / cirujana", "Bachillerato"]);
+  }
+
+  private place(groupId: string, fields: Ds160Field[]) {
+    const group = PLACE_GROUPS.find((item) => item.id === groupId)!;
+    const has = (id?: string) => id !== undefined && fields.some((field) => field.id === id);
+    const { r } = this;
+    if (r.chance(0.75)) {
+      const place = r.pick(divipola.places);
+      this.change({
+        [group.countryId]: "COL",
+        [group.cityId]: cityValueForPlace(place),
+        ...(group.stateId ? { [group.stateId]: place.department } : {}),
+      });
+    } else {
+      this.change({ [group.countryId]: r.pick(countries as string[][])[0]!, [group.cityId]: "", ...(group.stateId ? { [group.stateId]: "" } : {}) });
+      this.change({ [group.cityId]: r.pick(FOREIGN_CITIES) });
+      if (has(group.stateId)) this.change({ [group.stateId!]: r.chance(0.5) ? DOES_NOT_APPLY : "Comunidad de Madrid" });
+    }
+    if (has(group.streetId)) this.change({ [group.streetId!]: r.pick(STREETS) });
+  }
+
+  /** One control of the screen. Returns false when there is nothing to do on it. */
+  private answer(screen: DossierScreen, field: Ds160Field, fields: Ds160Field[], safe: boolean) {
+    const { r } = this;
+    const group = PLACE_GROUPS.find((item) => item.countryId === field.id);
+    if (group) return this.place(group.id, fields);
+    if (PLACE_GROUPS.some((item) => [item.cityId, item.stateId, item.streetId].includes(field.id))) return;
+    const toggle = screen.toggles?.[field.id];
+    if (toggle) {
+      if (r.chance(0.3) || (toggle.explicit && safe)) this.change({ [field.id]: toggle.checked });
+      return;
+    }
+    const mayLeaveOut = field.id === "monthlyIncome" ? isStudent(this.answers) : field.doesNotApply;
+    if (!safe && field.doesNotKnow && !parentForScreen(screen.id) && screen.id !== "previous-workplace" && r.chance(0.25)) return this.change({ [field.id]: DO_NOT_KNOW });
+    if (!safe && mayLeaveOut && !field.blankDoesNotApply && r.chance(0.25)) return this.change({ [field.id]: DOES_NOT_APPLY });
+    if (!safe && !field.required && !field.doesNotApply && !field.doesNotKnow && r.chance(0.5)) return;
+    this.change({ [field.id]: this.value(field, safe) });
+  }
+
+  private choose(screen: DossierScreen, fields: Ds160Field[]) {
+    const { r } = this;
+    if (screen.id === "us-history") {
+      this.change(r.pick(US_HISTORY_OPTIONS).answers);
+      if (this.answers.beenToUs === "yes" && r.chance(0.1)) this.change({ hadUsVisa: "no" });
+    }
+    if (screen.id === "relatives") this.change(r.pick(RELATIVES_OPTIONS).answers);
+    if (screen.id === "home" && r.chance(0.2)) this.change({ mailingSame: "no" });
+    const parent = parentForScreen(screen.id);
+    if (parent && r.chance(0.1)) this.change(parentUnknownAnswers(parent, true));
+    if (screen.id === "previous-workplace" && r.chance(0.2)) this.change(supervisorUnknownAnswers(true));
+    if (screen.checklistNone) {
+      const items = checklistItems(fields);
+      if (r.chance(0.8)) this.change(Object.fromEntries(items.map((item) => [item.id, "no"])));
+      else for (let i = r.int(1, 3); i > 0; i -= 1) this.change(checklistPatch(items, this.answers, r.pick(items).id, true));
+    }
+  }
+
+  private step(chapterId: string, screenId: string): WizardStep | undefined {
+    return wizardSteps(chapterId, clientFieldsForChapter(chapterId, this.answers)).find((item) => item.screen.id === screenId);
+  }
+
+  /** Answers a screen and presses Continue until it lets the traveler go on. */
+  visit(chapterId: string, screenId: string, onlyMissing: boolean) {
+    const first = this.step(chapterId, screenId);
+    if (!first) return;
+    this.screens.push(screenId);
+    if (!onlyMissing) this.choose(first.screen, first.fields);
+    const asked = new Set<string>();
+    for (;;) {
+      const step = this.step(chapterId, screenId);
+      if (!step) return;
+      const hidden = hiddenScreenFields(screenId, this.answers);
+      const next = step.fields.find(
+        (field) =>
+          !asked.has(field.id) &&
+          !hidden.has(field.id) &&
+          !(step.screen.checklistNone && field.type === "yesno") &&
+          (!onlyMissing || !String(this.answers[field.id] ?? "").trim()),
+      );
+      if (!next) break;
+      asked.add(next.id);
+      this.answer(step.screen, next, step.fields, onlyMissing);
+    }
+    if (screenId === "home" && this.answers.mailingSame === "no" && (!onlyMissing || !this.answers.mailingStreet)) {
+      this.place("mailing", this.step(chapterId, screenId)!.fields);
+    }
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      const step = this.step(chapterId, screenId);
+      if (!step) return;
+      const merged = screenAnswers(step.screen, step.fields, this.answers);
+      const issues = screenIssues(step.fields, merged);
+      if (issues.length === 0) {
+        this.answers = merged;
+        Object.assign(this.saved, merged);
+        return;
+      }
+      const hidden = hiddenScreenFields(screenId, this.answers);
+      for (const { id } of issues) {
+        const value = this.answers[id];
+        if (value !== undefined && value !== null && String(value).trim()) this.rejected.push({ id, value });
+      }
+      for (const issue of issues) {
+        const field = step.fields.find((item) => item.id === issue.id)!;
+        if (attempt === 7) this.stuck.push(`${screenId}: ${issue.id} (${hidden.has(issue.id) ? "hidden" : issue.message})`);
+        if (screenId === "us-history" || screenId === "relatives") this.choose(step.screen, step.fields);
+        const group = PLACE_GROUPS.find((item) => [item.cityId, item.stateId, item.streetId, item.countryId].includes(issue.id));
+        if (group) this.place(group.id, step.fields);
+        else if (step.screen.checklistNone && field.type === "yesno") this.change({ [field.id]: "no" });
+        else this.answer(step.screen, field, step.fields, true);
+      }
+    }
+  }
+
+  all() {
+    return clientChapters().flatMap((chapter) => wizardSteps(chapter.id, clientFieldsForChapter(chapter.id, this.answers)).map((step) => [chapter.id, step.screen.id] as const));
+  }
+
+  walk() {
+    const done = new Set<string>();
+    for (;;) {
+      const next = this.all().find(([, screen]) => !done.has(screen));
+      if (!next) return;
+      done.add(next[1]);
+      this.visit(next[0], next[1], false);
+    }
+  }
+}
+
+export function simulateTraveler(seed: number): Simulation {
+  const r = random(seed);
+  const traveler = new Traveler(r);
+  const scanner: ScanAnswers | null = r.chance(0.7)
+    ? {
+        purpose: r.pick(["tourism", "family", "business", "shopping_med"] as const),
+        durationDays: r.pick([5, 12, 25, 60]),
+        companion: r.pick(["solo", "partner", "family"] as const),
+        occupation: r.pick(["employed", "freelance", "business", "student_other"] as const),
+        funding: r.pick(["self", "family_co", "employer", "host_us"] as const),
+        visaHistory: r.pick(["first", "renewal", "refused"] as const),
+      } as ScanAnswers
+    : null;
+  const passport = r.chance(0.6)
+    ? { surnames: "RODRIGUEZ GOMEZ", givenNames: "ANA MARIA", passportNumber: "AO123456", nationality: "COL", birthDate: "1990-04-12", sex: "F" as const, expiryDate: daysFromNow(r.int(200, 3600)), issuingState: "COL" }
+    : null;
+  const prefill = mergeAnswers(prefillFromMrz(passport), prefillFromScanner(scanner));
+  traveler.answers = { ...prefill };
+  traveler.walk();
+
+  // Going back to change an answer is where old answers get left behind.
+  for (let changes = r.chance(0.6) ? r.int(1, 5) : 0; changes > 0; changes -= 1) {
+    const [chapter, screen] = r.pick(traveler.all());
+    traveler.visit(chapter, screen, false);
+  }
+
+  // The review lists what is missing and links to each question.
+  for (let round = 0; round < 12; round += 1) {
+    const missing = getMissingRequiredFields(US_B1B2_DS160_SCHEMA, mergeAnswers(prefill, traveler.saved));
+    if (missing.length === 0) break;
+    const target = traveler
+      .all()
+      .find(([chapter, screen]) => wizardSteps(chapter, clientFieldsForChapter(chapter, traveler.answers)).find((step) => step.screen.id === screen)!.fields.some((field) => field.id === missing[0]!.id));
+    if (!target || round === 11) {
+      traveler.stuck.push(`review: ${missing[0]!.id} (${target ? "never settles" : "no screen"})`);
+      break;
+    }
+    traveler.visit(target[0], target[1], true);
+  }
+  return {
+    seed,
+    scanner,
+    answers: mergeAnswers(prefill, traveler.saved),
+    saved: traveler.saved,
+    rejected: traveler.rejected,
+    stuck: traveler.stuck,
+    screens: traveler.screens,
+  };
+}

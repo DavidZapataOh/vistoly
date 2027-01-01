@@ -195,5 +195,19 @@
   ["VAT", "Ciudad del Vaticano"],
   ["YEM", "Yemen"],
   ["ZMB", "Zambia"],
-  ["ZWE", "Zimbabue"]
+  ["ZWE", "Zimbabue"],
+  ["ABW", "Aruba"],
+  ["CUW", "Curazao"],
+  ["SXM", "San Martín (Sint Maarten)"],
+  ["BES", "Bonaire"],
+  ["CYM", "Islas Caimán"],
+  ["GLP", "Guadalupe"],
+  ["MTQ", "Martinica"],
+  ["GUF", "Guayana Francesa"],
+  ["VGB", "Islas Vírgenes Británicas"],
+  ["TCA", "Islas Turcas y Caicos"],
+  ["AIA", "Anguila"],
+  ["BMU", "Bermudas"],
+  ["XKX", "Kosovo"],
+  ["MAC", "Macao"]
 ]
