@@ -1,4 +1,5 @@
 import { photoBands } from "@/lib/mrz/capture";
+import { createCollector, type CollectedFields, type Collector } from "@/lib/mrz/collect";
 import { parseTd3, type Td3ParseResult } from "@/lib/mrz/parse";
 import { cropAndEnhance, type GuideCrop, type Recipe } from "@/lib/mrz/preprocess";
 
@@ -12,16 +13,44 @@ export type MrzReader = {
   close: () => Promise<void>;
 };
 
-const LOW_CONFIDENCE = 55;
+/** What a slow phone network needs for the 3 MB of the reader. After that, it is not coming. */
+const LOAD_LIMIT_MS = 45_000;
+const READ_LIMIT_MS = 15_000;
+
+class ReaderError extends Error {}
+
+/** The library leaves its promises open forever when a file does not arrive, so every wait has an end here. */
+function withLimit<T>(work: Promise<T>, ms: number, broken: Promise<never>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new ReaderError("timeout")), ms);
+  });
+  return Promise.race([work, limit, broken]).finally(() => clearTimeout(timer));
+}
 
 /** Keeps one worker alive for the whole scan. Every file is served by us, so nothing is fetched elsewhere. */
 export async function createMrzReader(): Promise<MrzReader> {
   const { createWorker } = await import("tesseract.js");
-  const worker = await createWorker("mrz", 1, {
+  let fail: (reason: unknown) => void = () => undefined;
+  const broken = new Promise<never>((_, reject) => {
+    fail = (reason) => reject(new ReaderError(String(reason)));
+  });
+  broken.catch(() => undefined);
+  const loading = createWorker("mrz", 1, {
     workerPath: "/ocr/worker.min.js",
     corePath: "/ocr/tesseract-core-simd-lstm.wasm.js",
     langPath: "/ocr",
+    // The browser already keeps the file. A second copy in its database can be damaged or locked.
+    cacheMethod: "none",
+    errorHandler: fail,
   });
+  let worker: Awaited<typeof loading>;
+  try {
+    worker = await withLimit(loading, LOAD_LIMIT_MS, broken);
+  } catch (error) {
+    void loading.then((late) => late.terminate()).catch(() => undefined);
+    throw error;
+  }
   await worker.setParameters({
     tessedit_char_whitelist: "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<",
     // One uniform block of text: the two code lines.
@@ -30,14 +59,11 @@ export async function createMrzReader(): Promise<MrzReader> {
   });
   return {
     async read(source, crop, recipe) {
-      const result = await worker.recognize(cropAndEnhance(source, crop, recipe));
+      const result = await withLimit(worker.recognize(cropAndEnhance(source, crop, recipe)), READ_LIMIT_MS, broken);
       const rawText = result.data.text ?? "";
       const confidence = typeof result.data.confidence === "number" ? result.data.confidence : 0;
-      const parsed = parseTd3(rawText);
-      if (parsed.ok && confidence < LOW_CONFIDENCE) {
-        return { ...parsed, ok: false, errors: ["OCR confidence is too low"], confidence, rawText };
-      }
-      return { ...parsed, confidence, rawText };
+      // The check digits say whether it was read well. The confidence of the reader also counts every stain around.
+      return { ...parseTd3(rawText), confidence, rawText };
     },
     async close() {
       await worker.terminate();
@@ -45,27 +71,35 @@ export async function createMrzReader(): Promise<MrzReader> {
   };
 }
 
-/** Reads photos of the same page: first the framed codes in each one, then the likely regions of the last. */
-export async function readPhoto(reader: MrzReader, photos: HTMLCanvasElement[], first?: GuideCrop): Promise<MrzOcrResult> {
-  let last: MrzOcrResult | null = null;
-  for (const recipe of first ? (["flat", "plain"] as const) : []) {
-    for (const photo of photos) {
-      last = await reader.read(photo, first, recipe);
-      if (last.ok) return last;
-    }
-  }
+/** Nobody waits longer than this for one photo. */
+const PHOTO_LIMIT_MS = 9_000;
+/** A photo from the gallery can have the page anywhere and in any direction. */
+const GALLERY_LIMIT_MS = 20_000;
+
+/** Reads photos of the same page and joins what each one shows: first the framed codes, then the likely regions of the last. */
+export async function readPhoto(reader: MrzReader, photos: HTMLCanvasElement[], first?: GuideCrop, collector: Collector = createCollector()): Promise<CollectedFields | null> {
+  const end = performance.now() + (first ? PHOTO_LIMIT_MS : GALLERY_LIMIT_MS);
   const photo = photos[photos.length - 1]!;
+  const tries: Array<() => [HTMLCanvasElement, GuideCrop, Recipe]> = [];
+  for (const recipe of first ? (["flat", "plain"] as const) : []) for (const shot of photos) tries.push(() => [shot, first!, recipe]);
   // The framed page is upright. A photo from the gallery may lie on its side or upside down.
-  for (const turns of first ? [0] : [0, 1, 3, 2]) {
-    const upright = turns === 0 ? photo : turned(photo, turns);
-    for (const crop of photoBands(upright.width, upright.height)) {
-      for (const recipe of ["flat", "plain"] as const) {
-        last = await reader.read(upright, crop, recipe);
-        if (last.ok) return last;
-      }
+  const sides = new Map<number, HTMLCanvasElement>();
+  const side = (turns: number) => {
+    if (!sides.has(turns)) sides.set(turns, turns === 0 ? photo : turned(photo, turns));
+    return sides.get(turns)!;
+  };
+  for (const recipe of ["flat", "plain"] as const) {
+    for (const turns of first ? [0] : [0, 1, 3, 2]) {
+      for (const band of [0, 1, 2]) tries.push(() => [side(turns), photoBands(side(turns).width, side(turns).height)[band]!, recipe]);
     }
   }
-  return last!;
+  for (const next of tries) {
+    collector.add(await reader.read(...next()));
+    const fields = collector.read();
+    if (fields) return fields;
+    if (performance.now() > end) break;
+  }
+  return collector.read(true);
 }
 
 function turned(source: HTMLCanvasElement, quarterTurns: number): HTMLCanvasElement {

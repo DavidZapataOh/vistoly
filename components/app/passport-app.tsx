@@ -9,7 +9,8 @@ import { Encaje } from "@/components/marketing/shared";
 import COUNTRIES from "@/lib/geo/countries.json";
 import { isCountryCode, type Td3Fields } from "@/lib/mrz/parse";
 import { redirectIfPersonalConsentRequired } from "@/lib/scan/server-consent";
-import type { MrzOcrResult } from "@/lib/mrz/ocr";
+import type { CollectedFields } from "@/lib/mrz/collect";
+import { createMrzReader, type MrzReader } from "@/lib/mrz/ocr";
 import "@/app/(app)/pasaporte/pasaporte.css";
 
 type Step = "consent" | "scan" | "review" | "manual" | "saved";
@@ -102,6 +103,8 @@ function canvasToJpeg(canvas: HTMLCanvasElement): string {
 export function PassportApp() {
   const lastCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
+  const readerRef = useRef<Promise<MrzReader> | null>(null);
+
   const [step, setStep] = useState<Step>("consent");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -110,9 +113,26 @@ export function PassportApp() {
   const [checksPassed, setChecksPassed] = useState(false);
   const [keepImage, setKeepImage] = useState(false);
   const [source, setSource] = useState<"mrz" | "manual" | "vision">("mrz");
-  const [mrzText, setMrzText] = useState<string | undefined>();
   const [visionAvailable, setVisionAvailable] = useState(false);
   const [consented, setConsented] = useState(false);
+
+  const getReader = useCallback(() => {
+    readerRef.current ??= createMrzReader().catch((error: unknown) => {
+      readerRef.current = null;
+      throw error;
+    });
+    return readerRef.current;
+  }, []);
+
+  // The reader weighs 3 MB. It loads while the traveler reads this screen, and only the program is downloaded here.
+  useEffect(() => {
+    void getReader().catch(() => undefined);
+    return () => {
+      const reader = readerRef.current;
+      readerRef.current = null;
+      void reader?.then((ready) => ready.close()).catch(() => undefined);
+    };
+  }, [getReader]);
 
   const badge = useMemo(() => {
     if (step === "consent") return "Pasaporte · Paso 1 de 3";
@@ -161,13 +181,11 @@ export function PassportApp() {
     }
   }
 
-  const onScanned = useCallback((result: MrzOcrResult, page: HTMLCanvasElement) => {
-    if (!result.fields) return;
+  const onScanned = useCallback((fields: CollectedFields, page: HTMLCanvasElement) => {
     lastCanvasRef.current = page;
-    setForm(fieldsFromMrz(result.fields));
+    setForm(fieldsFromMrz(fields));
     setChecksPassed(true);
     setSource("mrz");
-    setMrzText(result.lines?.join("\n"));
     setError(null);
     setStep("review");
   }, []);
@@ -196,7 +214,6 @@ export function PassportApp() {
       setForm(fieldsFromMrz(data.fields));
       setChecksPassed(true);
       setSource("vision");
-      setMrzText(undefined);
       setStep("review");
       return null;
     } catch {
@@ -221,7 +238,6 @@ export function PassportApp() {
         },
         checksPassed: nextSource === "manual" ? false : checksPassed,
         keepImage: keepImage && Boolean(lastCanvasRef.current),
-        mrz: mrzText,
       };
       if (keepImage && lastCanvasRef.current) {
         payload.imageBase64 = canvasToJpeg(lastCanvasRef.current);
@@ -288,6 +304,7 @@ export function PassportApp() {
 
       {step === "scan" ? (
         <PassportScanner
+          getReader={getReader}
           onRead={onScanned}
           onManual={() => setStep("manual")}
           onVision={visionAvailable ? runVisionFallback : undefined}

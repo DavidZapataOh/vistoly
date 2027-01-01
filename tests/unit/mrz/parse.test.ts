@@ -67,10 +67,11 @@ describe("TD3 parser", () => {
     expect(result.errors.join(" ")).toMatch(/check digit/i);
   });
 
-  it("rejects a mutated composite check digit", () => {
+  it("notices a mutated composite check digit, which covers the number nobody is asked for", () => {
     const mutated = `${ICAO_LINE_2.slice(0, 43)}9`;
     const result = parseTd3([ICAO_LINE_1, mutated], NOW);
-    expect(result.ok).toBe(false);
+    expect(result.ok).toBe(true);
+    expect(result.complete).toBe(false);
     expect(result.checks.composite).toBe(false);
   });
 

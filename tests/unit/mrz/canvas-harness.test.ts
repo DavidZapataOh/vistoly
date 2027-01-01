@@ -105,7 +105,7 @@ describe("MRZ canvas harness", () => {
     expect(result.confidence).toBe(91);
   });
 
-  it("rejects a low-confidence OCR read and builds canvases from video and files", async () => {
+  it("reads nothing from a photo without codes and builds canvases from video and files", async () => {
     vi.stubGlobal("ImageData", FakeImageData);
     vi.stubGlobal("document", {
       createElement: () => fixtureCanvas(80, 40),
@@ -120,8 +120,7 @@ describe("MRZ canvas harness", () => {
     }));
     const ocr = await import("@/lib/mrz/ocr");
     const low = await ocr.readPhoto(await ocr.createMrzReader(), [fixtureCanvas(400, 280) as unknown as HTMLCanvasElement]);
-    expect(low.ok).toBe(false);
-    expect(low.confidence).toBe(20);
+    expect(low).toBeNull();
 
     const video = { videoWidth: 640, videoHeight: 360 } as HTMLVideoElement;
     const fromVideo = ocr.canvasFromVideo(video);

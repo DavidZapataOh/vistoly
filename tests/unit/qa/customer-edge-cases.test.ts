@@ -139,6 +139,11 @@ describe("customer edge cases for fields, money, and legal copy", () => {
       ["P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<", "L898902C36UTO7408122F1204159ZE184226B<<<<<11"],
       new Date("2026-12-18T00:00:00.000Z"),
     );
-    expect(mismatch.ok).toBe(false);
+    expect(mismatch.complete).toBe(false);
+    const wrongDate = parseTd3(
+      ["P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<", "L898902C36UTO7408132F1204159ZE184226B<<<<<10"],
+      new Date("2026-12-18T00:00:00.000Z"),
+    );
+    expect(wrongDate.ok).toBe(false);
   });
 });
