@@ -10,7 +10,7 @@ import { Logo } from "@/components/marketing/shared";
 import { isAnonymousSession, isPermanentAccount, maskEmail, sessionEmail, sessionUserId } from "@/lib/auth/account-session";
 import { readE2eSession } from "@/lib/auth/e2e-session";
 import { canEnterPaidJourney, continuesPaidJourney } from "@/lib/auth/journey";
-import { sanitizeNextPath } from "@/lib/auth/next-path";
+import { ENTER_PATH, sanitizeNextPath } from "@/lib/auth/next-path";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { hasPersonalDataConsent } from "@/lib/vault/personal-consent";
@@ -77,6 +77,8 @@ export default async function CuentaPage({
   const userId = sessionUserId(claims);
   const consented = userId ? await loadPersonalConsent(userId) : false;
   const journey = continuesPaidJourney(nextPath);
+  const entering = nextPath === ENTER_PATH;
+  if (permanent && entering) redirect(ENTER_PATH);
 
   if (canEnterPaidJourney({ claims, consented, nextPath })) {
     redirect(nextPath);
@@ -105,7 +107,7 @@ export default async function CuentaPage({
         {showAccountForm ? (
           <>
             <h1 className="text-[32px] leading-[1.05] tracking-[-0.03em] md:text-[40px]">
-              {journey ? "Empieza tu trámite" : "Guarda tu progreso"}
+              {entering ? "Entra a tu cuenta" : journey ? "Empieza tu trámite" : "Guarda tu progreso"}
             </h1>
             {journey ? (
               <StepRail
@@ -118,7 +120,9 @@ export default async function CuentaPage({
               />
             ) : null}
             <p className="mt-3 max-w-[42ch] text-[17px] leading-relaxed text-tinta-2">
-              {consented
+              {entering
+                ? "Usa el mismo correo de siempre y sigue donde ibas."
+                : consented
                 ? journey
                   ? "Tu autorización ya quedó registrada. Entra con el correo o con Google para abrir tu expediente."
                   : "Tu autorización ya quedó registrada. Entra con el correo o con Google para guardar tu progreso."
