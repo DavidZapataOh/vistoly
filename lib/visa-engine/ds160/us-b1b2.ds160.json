@@ -2358,7 +2358,6 @@
         "in": [
           "married",
           "common_law",
-          "separated",
           "widowed"
         ]
       },
@@ -2380,7 +2379,6 @@
         "in": [
           "married",
           "common_law",
-          "separated",
           "widowed"
         ]
       },
@@ -2390,7 +2388,7 @@
       }
     },
     {
-      "required": false,
+      "required": true,
       "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "spouseBirthDate",
@@ -2402,15 +2400,13 @@
         "in": [
           "married",
           "common_law",
-          "separated",
           "widowed"
         ]
       },
       "mapsTo": {
         "ds160": "Spouse's Date of Birth",
         "ceacPage": "family"
-      },
-      "doesNotKnow": true
+      }
     },
     {
       "required": true,
@@ -2425,7 +2421,6 @@
         "in": [
           "married",
           "common_law",
-          "separated",
           "widowed"
         ]
       },
@@ -2447,7 +2442,6 @@
         "in": [
           "married",
           "common_law",
-          "separated",
           "widowed"
         ]
       },
@@ -2469,7 +2463,6 @@
         "in": [
           "married",
           "common_law",
-          "separated",
           "widowed"
         ]
       },
@@ -2500,8 +2493,7 @@
         "field": "maritalStatus",
         "in": [
           "married",
-          "common_law",
-          "separated"
+          "common_law"
         ]
       },
       "mapsTo": {
@@ -2635,7 +2627,10 @@
       "type": "text",
       "showIf": {
         "field": "maritalStatus",
-        "equals": "divorced"
+        "in": [
+          "divorced",
+          "separated"
+        ]
       },
       "mapsTo": {
         "ds160": "Former Spouse's Surnames",
@@ -2652,7 +2647,10 @@
       "type": "text",
       "showIf": {
         "field": "maritalStatus",
-        "equals": "divorced"
+        "in": [
+          "divorced",
+          "separated"
+        ]
       },
       "mapsTo": {
         "ds160": "Former Spouse's Given Names",
@@ -2669,7 +2667,10 @@
       "type": "date",
       "showIf": {
         "field": "maritalStatus",
-        "equals": "divorced"
+        "in": [
+          "divorced",
+          "separated"
+        ]
       },
       "mapsTo": {
         "ds160": "Former Spouse's Date of Birth",
@@ -2686,7 +2687,10 @@
       "type": "text",
       "showIf": {
         "field": "maritalStatus",
-        "equals": "divorced"
+        "in": [
+          "divorced",
+          "separated"
+        ]
       },
       "mapsTo": {
         "ds160": "Former Spouse's Country/Region of Origin (Nationality)",
@@ -2703,7 +2707,10 @@
       "type": "text",
       "showIf": {
         "field": "maritalStatus",
-        "equals": "divorced"
+        "in": [
+          "divorced",
+          "separated"
+        ]
       },
       "mapsTo": {
         "ds160": "Former Spouse's Country/Region of Birth",
@@ -2720,7 +2727,10 @@
       "type": "text",
       "showIf": {
         "field": "maritalStatus",
-        "equals": "divorced"
+        "in": [
+          "divorced",
+          "separated"
+        ]
       },
       "mapsTo": {
         "ds160": "Former Spouse's City of Birth",
@@ -2737,7 +2747,10 @@
       "type": "date",
       "showIf": {
         "field": "maritalStatus",
-        "equals": "divorced"
+        "in": [
+          "divorced",
+          "separated"
+        ]
       },
       "mapsTo": {
         "ds160": "Date of Marriage",
@@ -2754,7 +2767,10 @@
       "type": "date",
       "showIf": {
         "field": "maritalStatus",
-        "equals": "divorced"
+        "in": [
+          "divorced",
+          "separated"
+        ]
       },
       "mapsTo": {
         "ds160": "Date Marriage Ended",
@@ -2771,7 +2787,10 @@
       "type": "text",
       "showIf": {
         "field": "maritalStatus",
-        "equals": "divorced"
+        "in": [
+          "divorced",
+          "separated"
+        ]
       },
       "assumed": "Divorce",
       "mapsTo": {
@@ -2789,7 +2808,10 @@
       "type": "text",
       "showIf": {
         "field": "maritalStatus",
-        "equals": "divorced"
+        "in": [
+          "divorced",
+          "separated"
+        ]
       },
       "mapsTo": {
         "ds160": "Country/Region Marriage was Terminated",
@@ -2806,7 +2828,10 @@
       "type": "textarea",
       "showIf": {
         "field": "maritalStatus",
-        "equals": "divorced"
+        "in": [
+          "divorced",
+          "separated"
+        ]
       },
       "mapsTo": {
         "ds160": "Additional Former Spouses",

@@ -1,0 +1,237 @@
+import type { CeacPagePayload } from "@/lib/ds160/ceac-pages";
+import countryNames from "@/lib/geo/country-names-en.json";
+import { US_STATES } from "@/lib/geo/us-states";
+import type { Ds160Answers } from "@/lib/visa-engine/ds160/types";
+
+/**
+ * A stand-in for the DS-160, written from the official copies of the form and the messages it shows,
+ * and not from the dossier, so that both can disagree.
+ */
+export type FormProblem = { code: string; box: string; value: string };
+
+type Kind =
+  | "yesno" | "name" | "organization" | "street" | "city" | "state" | "usState" | "postal" | "country" | "countries"
+  | "phone" | "email" | "past" | "future" | "text" | "explain" | "number" | "year" | "any" | readonly string[];
+type Box = { id: string; kind: Kind; notApply?: boolean; notKnow?: boolean; optional?: boolean; source?: string };
+
+const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+const COUNTRIES = new Set(Object.values(countryNames as Record<string, string>).map((name) => name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase()));
+const STATES = new Set(US_STATES.map((state) => state.name.toUpperCase()));
+const PERSON_RELATION = ["SPOUSE", "CHILD", "PARENT", "OTHER RELATIVE", "FRIEND", "OTHER"] as const;
+const STATUS = ["U.S. CITIZEN", "U.S. LEGAL PERMANENT RESIDENT", "NONIMMIGRANT", "OTHER/I DON'T KNOW"] as const;
+const OCCUPATIONS = ["AGRICULTURE", "ARTIST/PERFORMER", "BUSINESS", "COMMUNICATIONS", "COMPUTER SCIENCE", "CULINARY/FOOD SERVICES", "EDUCATION", "ENGINEERING", "GOVERNMENT", "HOMEMAKER", "LEGAL PROFESSION", "MEDICAL/HEALTH", "MILITARY", "NATURAL SCIENCE", "NOT EMPLOYED", "PHYSICAL SCIENCES", "RELIGIOUS VOCATION", "RESEARCH", "RETIRED", "SOCIAL SCIENCE", "STUDENT", "OTHER"] as const;
+
+function address(prefix: { street: string; city: string; state: string; postal: string; country: string }): Box[] {
+  return [
+    { id: prefix.street, kind: "street" },
+    { id: prefix.city, kind: "city" },
+    { id: prefix.state, kind: "state", notApply: true },
+    { id: prefix.postal, kind: "postal", notApply: true },
+    { id: prefix.country, kind: "country" },
+  ];
+}
+
+/** The boxes the form shows to someone in this situation. */
+function boxesFor(a: Ds160Answers): Box[] {
+  const yes = (id: string) => a[id] === "yes";
+  const boxes: Box[] = [];
+  const add = (...items: Box[]) => boxes.push(...items);
+  const when = (condition: boolean, ...items: Box[]) => condition && add(...items);
+
+  // Personal 1 and 2
+  add({ id: "surnames", kind: "name" }, { id: "givenNames", kind: "name" }, { id: "fullNameNative", kind: "any", notApply: true });
+  add({ id: "usedOtherName", kind: "yesno" }, { id: "hasTelecode", kind: "yesno" });
+  when(yes("usedOtherName"), { id: "otherNames", kind: "name" });
+  add({ id: "sex", kind: ["MALE", "FEMALE"] }, { id: "maritalStatus", kind: ["MARRIED", "COMMON LAW MARRIAGE", "CIVIL UNION/DOMESTIC PARTNERSHIP", "SINGLE", "WIDOWED", "DIVORCED", "LEGALLY SEPARATED"] });
+  add({ id: "birthDate", kind: "past" }, { id: "birthCity", kind: "city" }, { id: "birthState", kind: "state", notApply: true }, { id: "birthCountry", kind: "country" });
+  add({ id: "nationality", kind: "country" }, { id: "hasOtherNationality", kind: "yesno" });
+  when(yes("hasOtherNationality"), { id: "otherNationality", kind: "country" }, { id: "otherPassport", kind: "yesno" });
+  when(yes("hasOtherNationality") && yes("otherPassport"), { id: "otherPassportNumber", kind: "text" });
+  add({ id: "permanentResidentElsewhere", kind: "yesno" });
+  when(yes("permanentResidentElsewhere"), { id: "permanentResidenceCountry", kind: "country" });
+  add({ id: "nationalId", kind: "text", notApply: true }, { id: "usSsn", kind: "number", notApply: true }, { id: "usTaxId", kind: "number", notApply: true });
+
+  // Travel
+  add({ id: "tripPurpose", kind: ["TEMP. BUSINESS OR PLEASURE VISITOR (B)"] }, { id: "tripPurposeVisa", kind: ["BUSINESS OR TOURISM (TEMPORARY VISITOR) (B1/B2)"] });
+  add({ id: "specificPlans", kind: "yesno" }, { id: "arrivalDate", kind: "future" });
+  if (yes("specificPlans")) {
+    add({ id: "arrivalCity", kind: "city" }, { id: "arrivalFlight", kind: "text", optional: true }, { id: "tripEndDate", kind: "future" });
+    add({ id: "departureCity", kind: "city" }, { id: "departureFlight", kind: "text", optional: true }, { id: "visitPlaces", kind: "text" });
+  } else {
+    add({ id: "stayLengthDays", kind: "number" }, { id: "stayLengthPeriod", kind: ["DAY(S)"] });
+  }
+  add({ id: "usStreet", kind: "street" }, { id: "usCity", kind: "city" }, { id: "usState", kind: "usState" });
+  add({ id: "payer", kind: ["SELF", "OTHER PERSON", "PRESENT EMPLOYER", "EMPLOYER IN THE U.S.", "OTHER COMPANY/ORGANIZATION"] });
+  const person = ["family_co", "host_us", "other"].includes(String(a.payer));
+  if (person) {
+    add({ id: "payerSurnames", kind: "name" }, { id: "payerName", kind: "name" }, { id: "payerPhone", kind: "phone" }, { id: "payerEmail", kind: "email", notApply: true });
+    add({ id: "payerRelationship", kind: PERSON_RELATION }, { id: "payerSameAddress", kind: "yesno" });
+  }
+  if (a.payer === "company") {
+    add({ id: "payerName", kind: "organization" }, { id: "payerPhone", kind: "phone" }, { id: "payerCompanyRelationship", kind: "explain" });
+  }
+  when(a.payer === "company" || (person && a.payerSameAddress === "no"), ...address({ street: "payerAddress", city: "payerCity", state: "payerState", postal: "payerPostal", country: "payerCountry" }));
+
+  // Companions
+  add({ id: "travelingWithOthers", kind: "yesno" });
+  if (yes("travelingWithOthers")) {
+    add({ id: "groupTravel", kind: "yesno" });
+    if (yes("groupTravel")) add({ id: "groupName", kind: "organization" });
+    else add({ id: "companionSurnames", kind: "name" }, { id: "companionName", kind: "name" }, { id: "companionRelationship", kind: PERSON_RELATION }, { id: "otherCompanions", kind: "explain", optional: true });
+  }
+
+  // Previous travel
+  add({ id: "beenToUs", kind: "yesno" });
+  if (yes("beenToUs")) {
+    add({ id: "lastArrivalDate", kind: "past" }, { id: "lastStayDays", kind: "number" }, { id: "lastStayPeriod", kind: ["DAY(S)"] }, { id: "otherUsVisits", kind: "explain", optional: true }, { id: "usDriverLicense", kind: "yesno" });
+    when(yes("usDriverLicense"), { id: "usDriverLicenseNumber", kind: "text", notKnow: true }, { id: "usDriverLicenseState", kind: "usState" });
+  }
+  add({ id: "hadUsVisa", kind: "yesno" });
+  if (yes("hadUsVisa")) {
+    add({ id: "visaIssueDate", kind: "past" }, { id: "visaNumber", kind: "text", notKnow: true }, { id: "visaSameType", kind: "yesno" }, { id: "visaSameCountry", kind: "yesno" }, { id: "visaTenPrinted", kind: "yesno" }, { id: "visaLost", kind: "yesno" }, { id: "visaCancelled", kind: "yesno" });
+    when(yes("visaLost"), { id: "visaLostYear", kind: "year" }, { id: "visaLostExplain", kind: "explain" });
+    when(yes("visaCancelled"), { id: "visaCancelledExplain", kind: "explain" });
+  }
+
+  // Address and phone, passport
+  add(...address({ street: "homeStreet", city: "homeCity", state: "homeState", postal: "homePostal", country: "homeCountry" }), { id: "mailingSame", kind: "yesno" });
+  when(a.mailingSame === "no", ...address({ street: "mailingStreet", city: "mailingCity", state: "mailingState", postal: "mailingPostal", country: "mailingCountry" }));
+  add({ id: "primaryPhone", kind: "phone" }, { id: "secondaryPhone", kind: "phone", notApply: true }, { id: "workPhone", kind: "phone", notApply: true }, { id: "usedOtherPhone", kind: "yesno" });
+  when(yes("usedOtherPhone"), { id: "otherPhones", kind: "phone" });
+  add({ id: "email", kind: "email" }, { id: "usedOtherEmail", kind: "yesno" });
+  when(yes("usedOtherEmail"), { id: "otherEmails", kind: "email" });
+  if (a.usesSocialMedia === "no") add({ id: "usesSocialMedia", kind: ["NONE"] });
+  else add(...["socialInstagram", "socialFacebook", "socialTikTok", "socialX", "socialOther"].filter((id) => String(a[id] ?? "").trim()).map((id): Box => ({ id, kind: "any" })));
+  add({ id: "passportType", kind: ["REGULAR"] }, { id: "passportNumber", kind: "text" }, { id: "passportBookNumber", kind: "text", notApply: true }, { id: "passportIssueCountry", kind: "country" }, { id: "passportIssueCity", kind: "city", notApply: true }, { id: "passportIssueDate", kind: "past" }, { id: "passportExpiryDate", kind: "future" }, { id: "lostPassport", kind: "yesno" });
+  when(yes("lostPassport"), { id: "lostPassportNumber", kind: "text", notKnow: true }, { id: "lostPassportCountry", kind: "country" }, { id: "lostPassportExplain", kind: "explain" });
+
+  // U.S. contact
+  // One "Do Not Know" covers both names.
+  when(a.usContactRelationship !== "hotel", { id: "usContactSurnames", kind: "name" });
+  add({ id: "usContactName", kind: "name", notKnow: true }, { id: "usContactOrganization", kind: "organization", notKnow: true });
+  add({ id: "usContactRelationship", kind: ["RELATIVE", "SPOUSE", "FRIEND", "BUSINESS ASSOCIATE", "EMPLOYER", "SCHOOL OFFICIAL", "OTHER"] }, { id: "usContactStreet", kind: "street" }, { id: "usContactCity", kind: "city" }, { id: "usContactState", kind: "usState" }, { id: "usContactPhone", kind: "phone" }, { id: "usContactEmail", kind: "email", notApply: true });
+
+  // Family
+  for (const parent of ["father", "mother"]) {
+    add({ id: `${parent}Surnames`, kind: "name", notKnow: true }, { id: `${parent}GivenNames`, kind: "name", notKnow: true }, { id: `${parent}BirthDate`, kind: "past", notKnow: true }, { id: `${parent}InUs`, kind: "yesno" });
+    when(yes(`${parent}InUs`), { id: `${parent}Status`, kind: STATUS });
+  }
+  add({ id: "immediateRelativesInUs", kind: "yesno" });
+  if (yes("immediateRelativesInUs")) add({ id: "relativeSurnames", kind: "name" }, { id: "relativeName", kind: "name" }, { id: "relativeRelationship", kind: ["SPOUSE", "FIANCÉ/FIANCÉE", "CHILD", "SIBLING"] }, { id: "relativeStatus", kind: STATUS }, { id: "otherImmediateRelatives", kind: "explain", optional: true });
+  else add({ id: "otherRelativesInUs", kind: "yesno" });
+  const status = String(a.maritalStatus);
+  if (["married", "common_law", "widowed"].includes(status)) {
+    add({ id: "spouseSurnames", kind: "name" }, { id: "spouseGivenNames", kind: "name" }, { id: "spouseBirthDate", kind: "past" }, { id: "spouseNationality", kind: "country" }, { id: "spouseBirthCity", kind: "city" }, { id: "spouseBirthCountry", kind: "country" });
+  }
+  if (["married", "common_law"].includes(status)) {
+    add({ id: "spouseSameAddress", kind: ["SAME AS HOME ADDRESS", "DO NOT KNOW", "OTHER (SPECIFY ADDRESS)"] });
+    when(a.spouseSameAddress === "no" && a.spouseAddressUnknown !== "yes", ...address({ street: "spouseAddress", city: "spouseAddressCity", state: "spouseAddressState", postal: "spouseAddressPostal", country: "spouseAddressCountry" }));
+  }
+  if (["divorced", "separated"].includes(status)) {
+    add({ id: "formerSpouseCount", kind: "number" }, { id: "formerSpouseSurnames", kind: "name" }, { id: "formerSpouseGivenNames", kind: "name" }, { id: "formerSpouseBirthDate", kind: "past" }, { id: "formerSpouseNationality", kind: "country" }, { id: "formerSpouseBirthCity", kind: "city" }, { id: "formerSpouseBirthCountry", kind: "country" });
+    add({ id: "marriageDate", kind: "past" }, { id: "marriageEndDate", kind: "past" }, { id: "marriageEndHow", kind: "explain" }, { id: "marriageEndCountry", kind: "country" }, { id: "otherFormerSpouses", kind: "explain", optional: true });
+  }
+
+  // Work and education
+  const work = String(a.workStatus);
+  const working = ["employed", "freelance", "business"].includes(work);
+  add({ id: working ? "occupationArea" : "workStatus", kind: OCCUPATIONS });
+  when(work === "unemployed", { id: "unemployedReason", kind: "explain" });
+  when(working && a.occupationArea === "other", { id: "jobTitle", kind: "text" });
+  if (working || work === "student") {
+    add({ id: "employerName", kind: "organization" }, ...address({ street: "employerStreet", city: "employerCity", state: "employerState", postal: "employerPostal", country: "employerCountry" }));
+    add({ id: "employerPhone", kind: "phone" }, { id: "jobStartDate", kind: "past" }, { id: "monthlyIncome", kind: "number", notApply: true }, { id: "jobDuties", kind: "explain" });
+  }
+  add({ id: "previouslyEmployed", kind: "yesno" });
+  if (yes("previouslyEmployed")) {
+    add({ id: "previousEmployer", kind: "organization" }, ...address({ street: "previousEmployerStreet", city: "previousEmployerCity", state: "previousEmployerState", postal: "previousEmployerPostal", country: "previousEmployerCountry" }));
+    add({ id: "previousEmployerPhone", kind: "phone" }, { id: "previousJobTitle", kind: "text" }, { id: "previousSupervisorSurnames", kind: "name", notKnow: true }, { id: "previousSupervisor", kind: "name", notKnow: true }, { id: "previousJobStart", kind: "past" }, { id: "previousJobEnd", kind: "past" }, { id: "previousJobDuties", kind: "explain" }, { id: "otherPreviousJobs", kind: "explain", optional: true });
+  }
+  add({ id: "attendedSchool", kind: "yesno" });
+  if (yes("attendedSchool")) {
+    add({ id: "schoolName", kind: "organization" }, ...address({ street: "schoolStreet", city: "schoolCity", state: "schoolState", postal: "schoolPostal", country: "schoolCountry" }));
+    add({ id: "schoolCourse", kind: "text" }, { id: "schoolStart", kind: "past" }, { id: "schoolEnd", kind: "past" }, { id: "otherSchools", kind: "explain", optional: true });
+  }
+  add({ id: "clanMember", kind: "yesno" }, { id: "languages", kind: "text" }, { id: "traveledAbroad", kind: "yesno" }, { id: "organizationMember", kind: "yesno" }, { id: "specialSkills", kind: "yesno" }, { id: "militaryService", kind: "yesno" }, { id: "paramilitary", kind: "yesno" });
+  when(yes("clanMember"), { id: "clanName", kind: "organization" });
+  when(yes("traveledAbroad"), { id: "countriesVisited", kind: "countries" });
+  when(yes("organizationMember"), { id: "organizationNames", kind: "organization" });
+  when(yes("militaryService"), { id: "militaryCountry", kind: "country" }, { id: "militaryBranch", kind: "text" }, { id: "militaryRank", kind: "text" }, { id: "militarySpecialty", kind: "text" }, { id: "militaryStart", kind: "past" }, { id: "militaryEnd", kind: "past" });
+
+  // Questions that ask to explain a yes
+  for (const id of ["visaRefused", "immigrantPetition", "estaDenied", "communicableDisease", "mentalDisorder", "drugAbuse", "arrested", "controlledSubstances", "prostitution", "moneyLaundering", "humanTrafficking", "aidedTrafficking", "relativeTrafficking", "espionage", "terrorism", "terrorismSupport", "terrorismMember", "relativeTerrorism", "genocide", "torture", "politicalKillings", "childSoldiers", "religiousFreedom", "populationControl", "organTransplant", "deportationHearing", "visaFraud", "missedHearing", "overstayed", "removedFromUs", "childCustody", "illegalVoting", "renouncedCitizenship", "exchangeResidence", "publicSchool"]) {
+    add({ id, kind: "yesno" });
+  }
+  for (const id of ["specialSkills", "paramilitary", ...boxes.filter((box) => box.kind === "yesno").map((box) => box.id)]) {
+    if (yes(id) && `${id}Explain` in a && !boxes.some((box) => box.id === `${id}Explain`)) add({ id: `${id}Explain`, kind: "explain" });
+  }
+  add({ id: "preparerAssisted", kind: ["YES"] }, { id: "preparerOrganization", kind: "organization" }, { id: "preparerRelationship", kind: "any" });
+  return boxes;
+}
+
+function dateOf(value: string): number | null {
+  const match = /^(\d{2})-([A-Z]{3})-(\d{4})$/.exec(value);
+  const month = match ? MONTHS.indexOf(match[2]!) : -1;
+  if (!match || month < 0 || Number(match[3]) < 1850) return null;
+  return Date.UTC(Number(match[3]), month, Number(match[1]));
+}
+
+function wrong(box: Box, value: string): string | null {
+  const today = Date.now();
+  if (Array.isArray(box.kind)) return box.kind.includes(value) ? null : "not in the list";
+  switch (box.kind as string) {
+    case "yesno": return value === "YES" || value === "NO" ? null : "not yes or no";
+    case "name": return /^[A-Z][A-Z .'-]*$/.test(value) ? null : "characters";
+    case "organization": return /^[A-Z0-9 .,'&-]+$/.test(value) ? null : "characters";
+    case "street": return value.length > 40 ? "over 40" : /^[A-Z0-9#$*%&;!@^?><().',\- ]+$/.test(value) ? null : "characters";
+    case "city": case "state": return value.length > 20 ? "over 20" : /^[A-Z0-9 .,'-]+$/.test(value) ? null : "characters";
+    case "postal": return value.length <= 10 && /^[A-Z0-9 -]+$/.test(value) ? null : "format";
+    case "usState": return STATES.has(value) ? null : "not in the list";
+    case "country": return COUNTRIES.has(value) ? null : "not in the list";
+    // Names with a comma, such as the two Congos, are whole entries of the list.
+    case "countries": return value.split(", ").every((part) => [...COUNTRIES].some((name) => name.split(", ").includes(part))) ? null : "not in the list";
+    case "phone": return /^\d{5,15}$/.test(value) ? null : "format";
+    case "email": return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) && value.length <= 50 ? null : "format";
+    case "past": { const date = dateOf(value); return date === null ? "not a date" : date > today ? "in the future" : null; }
+    case "future": { const date = dateOf(value); return date === null ? "not a date" : date < today - 86_400_000 ? "in the past" : null; }
+    case "number": return /^\d{1,15}$/.test(value) ? null : "format";
+    case "year": return /^(19|20)\d{2}$/.test(value) ? null : "format";
+    case "text": return /^[A-Z0-9 .,'-]+$/.test(value) ? null : "characters";
+    case "explain": return value.length > 4000 ? "over 4000" : /^[A-Z0-9$?.',\- ]+$/.test(value) ? null : "characters";
+    default: return null;
+  }
+}
+
+const letters = (value: string) => value.normalize("NFKD").toUpperCase().replace(/SS/g, "S").replace(/&| AND /g, " ").replace(/[^A-Z0-9]/g, "");
+const PLAIN: Record<string, string> = { ß: "ss", ø: "o", Ø: "O", ł: "l", Ł: "L" };
+
+/** Fills the stand-in with the copy guide and returns everything it would refuse, miss, or not know where to put. */
+export function fillForm(pages: CeacPagePayload[], answers: Ds160Answers): FormProblem[] {
+  const problems: FormProblem[] = [];
+  const rows = new Map<string, string>();
+  for (const row of pages.flatMap((page) => page.fields)) {
+    if (rows.has(row.id)) problems.push({ code: "twice", box: row.id, value: row.valueEn });
+    rows.set(row.id, row.valueEn);
+  }
+  const boxes = boxesFor(answers);
+  const known = new Set(boxes.flatMap((box) => (box.kind === "street" ? [box.id, `${box.id}2`] : [box.id])));
+  for (const [id, value] of rows) if (!known.has(id)) problems.push({ code: "no such box", box: id, value });
+  for (const box of boxes) {
+    const value = rows.get(box.id);
+    if (value === undefined || value === "") {
+      if (!box.optional) problems.push({ code: value === undefined ? "missing" : "empty", box: box.id, value: String(answers[box.id] ?? "") });
+      continue;
+    }
+    if (value === "DOES NOT APPLY" ? box.notApply : value === "DO NOT KNOW" && box.notKnow) continue;
+    const second = rows.get(`${box.id}2`);
+    for (const part of box.kind === "street" && second ? [value, second] : [value]) {
+      const reason = wrong(box, part);
+      if (reason) problems.push({ code: reason, box: box.id, value: part });
+    }
+    if (["name", "street", "organization"].includes(String(box.kind)) && typeof answers[box.id] === "string") {
+      const typed = String(answers[box.id]).replace(/°/g, "o").replace(/[ßøØłŁ]/g, (char) => PLAIN[char]!);
+      if (letters(typed) !== letters(value + (second ?? ""))) problems.push({ code: "letters lost", box: box.id, value: `${answers[box.id]} -> ${value}` });
+    }
+  }
+  return problems;
+}

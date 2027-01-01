@@ -11,50 +11,44 @@ import { VkIcon } from "@/components/app/visual-kit";
 import { clientChapters, clientFieldsForChapter, clientProgress } from "@/lib/expediente/client-schema";
 import {
   proposedIssueDate,
-  screensForChapter,
-  SOCIAL_FIELD_IDS,
-  socialMediaAnswer,
   toggleValue,
   checklistItems,
   checklistPatch,
-  impliedAnswers,
   type DossierScreen,
 } from "@/lib/expediente/screens";
 import {
-  hiddenFamilyFields,
   isParentUnknown,
   parentForScreen,
   parentUnknownAnswers,
   partnerTitle,
   RELATIVES_OPTIONS,
   relativesInUs,
+  separatedLabels,
+  separatedTitle,
 } from "@/lib/expediente/family";
 import {
   contactSourceAllowed,
-  hiddenTripFields,
   returnDate,
   tripLabels,
   tripTitle,
   US_HISTORY_OPTIONS,
   usHistory,
-  withTripAnswers,
 } from "@/lib/expediente/trip";
 import {
-  hiddenWorkFields,
   isStudent,
   isSupervisorUnknown,
-  reversedDates,
   supervisorUnknownAnswers,
-  withWorkAnswers,
   workHints,
   workLabels,
   workTitle,
 } from "@/lib/expediente/work";
+import { changePatch, hiddenScreenFields, screenAnswers, screenIssues, wizardSteps } from "@/lib/expediente/wizard";
 import { countryLabel, loadCountries, type CountryOption } from "@/lib/geo/places";
 import { withViajero } from "@/lib/expediente/viajero";
 import { redirectIfPersonalConsentRequired } from "@/lib/scan/server-consent";
 import { US_STATES } from "@/lib/geo/us-states";
 import { DOES_NOT_APPLY, DO_NOT_KNOW, stepIssues } from "@/lib/visa-engine/answer-validation";
+import { MAX_ANSWER_LENGTH } from "@/lib/visa-engine/ds160/validate";
 import type { Ds160Answers, Ds160AnswerValue, Ds160Field } from "@/lib/visa-engine/ds160/types";
 import "@/app/(app)/expediente/expediente.css";
 
@@ -98,6 +92,7 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
   const [autosave, setAutosave] = useState<"idle" | "saving" | "saved" | null>(null);
   const [sessionNote, setSessionNote] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [saveFailed, setSaveFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
   // The passport opens as a list to confirm. Once the traveler edits it, it stays a form.
   const [formOpen, setFormOpen] = useState(Boolean(requestedQuestion));
@@ -184,7 +179,7 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
   }
 
   function updatePatch(change: Ds160Answers) {
-    const patch = withDerivedAnswers(answers, withSocialAnswer(answers, change));
+    const patch = changePatch(answers, change);
     const next = { ...answers, ...patch };
     setFormOpen(true);
     // An answer can hide the linked question, so the screen in view stays put.
@@ -203,19 +198,7 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
   async function goNext() {
     const stepFields = current?.fields ?? [];
     const merged = current ? screenAnswers(current.screen, stepFields, answers) : answers;
-    const issues = stepIssues(stepFields, merged);
-    if (merged.specificPlans === "yes" && stepFields.some((item) => item.id === "tripEndDate") && issues.length === 0) {
-      if (String(merged.tripEndDate) <= String(merged.arrivalDate)) {
-        issues.push({ id: "tripEndDate", message: "El regreso debe ser después de la ida." });
-      }
-    }
-    if (issues.length === 0) {
-      for (const id of reversedDates(merged)) {
-        if (stepFields.some((item) => item.id === id)) {
-          issues.push({ id, message: "Esta fecha debe ser después de la fecha en que empezaste." });
-        }
-      }
-    }
+    const issues = screenIssues(stepFields, merged);
     if (issues.length > 0) {
       const nextErrors: Record<string, string> = {};
       const none = current?.screen.checklistNone;
@@ -242,6 +225,10 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
     if (travelerId && canEdit) {
       await saveChain.current;
       const saved = await persist(merged);
+      if (!saved) {
+        setSaveFailed(true);
+        return;
+      }
       const missingIds = new Set((saved?.missing ?? []).map((item) => item.id));
       const serverIssues = stepFields.filter((item) => item.required && missingIds.has(item.id));
       if (saved && serverIssues.length > 0) {
@@ -253,6 +240,7 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
       }
     }
     setErrors({});
+    setSaveFailed(false);
     if (step < steps.length - 1) {
       setStep(step + 1);
       window.scrollTo(0, 0);
@@ -345,6 +333,7 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
                     ? partnerTitle(answers)
                     : (workTitle(current.screen.id, answers) ??
                       tripTitle(current.screen.id, answers) ??
+                      separatedTitle(current.screen.id, answers) ??
                       (confirming || !current.screen.confirm ? current.screen.titleEs : current.screen.formTitleEs))}
                 </h1>
                 {current.screen.noteEs ? <p className="ex-screen-note">{current.screen.noteEs}</p> : null}
@@ -370,6 +359,11 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
               <h1 className="ex-title">{chapter.labelEs}</h1>
             )}
 
+            {saveFailed ? (
+              <p className="ex-field-error" role="alert">
+                No pudimos guardar tus respuestas. Revisa tu internet y toca Continuar otra vez.
+              </p>
+            ) : null}
             <div className="ex-nav-actions">
               {confirming ? (
                 <button
@@ -405,28 +399,6 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
 }
 
 const MAILING_GROUP = PLACE_GROUPS.find((group) => group.id === "mailing")!;
-
-/** Answers as they will be saved: unchecked boxes become "no" and the issue date uses the proposal. */
-function screenAnswers(screen: DossierScreen, fields: Ds160Field[], answers: Ds160Answers): Ds160Answers {
-  const patch = impliedAnswers(screen, fields, answers);
-  if (screen.id === "us-history" && !answers.beenToUs && answers.hadUsVisa === "no") patch.beenToUs = "no";
-  const issueDate = screen.id === "passport" ? proposedIssueDate(answers) : null;
-  if (issueDate) patch.passportIssueDate = issueDate;
-  return Object.keys(patch).length > 0 ? { ...answers, ...withDerivedAnswers(answers, patch) } : answers;
-}
-
-/** Everything that follows from a change in another answer. */
-function withDerivedAnswers(answers: Ds160Answers, change: Ds160Answers): Ds160Answers {
-  return withWorkAnswers(answers, withTripAnswers(answers, change));
-}
-
-function withSocialAnswer(answers: Ds160Answers, change: Ds160Answers): Ds160Answers {
-  if (change.usesSocialMedia === "no") {
-    return { ...change, ...Object.fromEntries(SOCIAL_FIELD_IDS.map((id) => [id, ""])) };
-  }
-  if (!SOCIAL_FIELD_IDS.some((id) => id in change)) return change;
-  return { ...change, usesSocialMedia: socialMediaAnswer({ ...answers, ...change }) };
-}
 
 const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 
@@ -500,8 +472,8 @@ function ScreenFields({
   onPatch: (patch: Ds160Answers) => void;
   scanHref?: string;
 }) {
-  const hidden = new Set([...hiddenTripFields(screen.id, answers), ...hiddenFamilyFields(screen.id, answers), ...hiddenWorkFields(screen.id, answers)]);
-  const labels = { ...screen.labels, ...workLabels(answers), ...tripLabels(answers) };
+  const hidden = hiddenScreenFields(screen.id, answers);
+  const labels = { ...screen.labels, ...workLabels(answers), ...tripLabels(answers), ...separatedLabels(answers) };
   const hints = { ...screen.hints, ...workHints(answers) };
   const labelled = fields
     .filter((field) => !hidden.has(field.id))
@@ -688,14 +660,6 @@ function ScreenFields({
       ) : null}
     </div>
   );
-}
-
-type WizardStep = { screen: DossierScreen; fields: Ds160Field[] };
-
-function wizardSteps(chapterId: string, fields: Ds160Field[]): WizardStep[] {
-  return screensForChapter(chapterId)
-    .map((screen) => ({ screen, fields: screen.fields.flatMap((id) => fields.filter((field) => field.id === id)) }))
-    .filter((step) => step.fields.length > 0);
 }
 
 /** Yes/no questions to read as one list. The follow-up opens right under the case it belongs to. */
@@ -923,6 +887,7 @@ function FieldControl({
         <textarea
           id={field.id}
           rows={field.id.endsWith("Duties") ? 2 : 4}
+          maxLength={MAX_ANSWER_LENGTH}
           placeholder={hint}
           value={typeof value === "string" ? value : ""}
           aria-invalid={error ? true : undefined}

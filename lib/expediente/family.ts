@@ -48,6 +48,19 @@ export function hiddenFamilyFields(screenId: string, answers: Ds160Answers): Set
   return new Set();
 }
 
+/** The DS-160 asks someone who is legally separated about that marriage, like someone divorced. */
+export function separatedTitle(screenId: string, answers: Ds160Answers): string | null {
+  if (answers.maritalStatus !== "separated") return null;
+  if (screenId === "former-partner") return "Tu esposo o esposa";
+  return screenId === "former-marriage" ? "Tu matrimonio" : null;
+}
+
+export function separatedLabels(answers: Ds160Answers): Record<string, string> {
+  return answers.maritalStatus === "separated"
+    ? { marriageEndDate: "¿Cuándo se separaron?", marriageEndCountry: "¿En qué país se separaron?" }
+    : {};
+}
+
 export function partnerTitle(answers: Ds160Answers): string {
   if (answers.maritalStatus === "widowed") return "Tu esposo o esposa que falleció";
   return answers.maritalStatus === "common_law" ? "Tu pareja" : "Tu esposo o esposa";

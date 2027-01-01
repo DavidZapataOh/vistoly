@@ -17,7 +17,7 @@ export async function openDossier(page: Page, path: string, answers: Record<stri
       json: {
         activeTravelerId: TRAVELER,
         accountEmail: "ana@correo.co",
-        active: { canReadAnswers: true, answers, prefills: { mrz: {}, scanner: {} } },
+        active: { canReadAnswers: true, answers: { ...answers, ...saved }, prefills: { mrz: {}, scanner: {} } },
       },
     });
   });

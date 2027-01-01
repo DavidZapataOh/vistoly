@@ -12,8 +12,26 @@ const INK = rgb(15 / 255, 28 / 255, 29 / 255);
 const MUTED = rgb(91 / 255, 112 / 255, 111 / 255);
 const MANGO = rgb(1, 178 / 255, 63 / 255);
 
+/** The PDF font only has Latin letters, and one character outside of it, such as an emoji, would leave the traveler without the file. */
+function printable(text: string, font: PDFFont): string {
+  const supported = new Set(font.getCharacterSet());
+  const clean = Array.from(text.replace(/\s+/g, " ").normalize("NFC"))
+    .filter((char) => supported.has(char.codePointAt(0)!))
+    .join("")
+    .trim();
+  const lostLetters = Array.from(text.normalize("NFC")).some((char) => /\p{L}/u.test(char) && !supported.has(char.codePointAt(0)!));
+  return lostLetters ? `${clean} (cópialo desde Vistoly)`.trim() : clean;
+}
+
 function wrapText(text: string, font: PDFFont, size: number, maxWidth: number): string[] {
-  const words = text.split(/\s+/).filter(Boolean);
+  const words = printable(text, font)
+    .split(" ")
+    .filter(Boolean)
+    .flatMap((word) => {
+      if (font.widthOfTextAtSize(word, size) <= maxWidth) return [word];
+      const room = Math.max(1, Math.floor(maxWidth / size));
+      return word.match(new RegExp(`.{1,${room}}`, "gu")) ?? [word];
+    });
   if (words.length === 0) return [""];
   const lines: string[] = [];
   let current = "";
@@ -120,20 +138,25 @@ export async function buildDs160VerificationPdf(input: {
     for (const field of ceacPage.fields) {
       const value = field.valueEn || (field.sourceEs ? "Falta pasarlo a inglés en Vistoly" : "—");
       const labelLines = wrapText(field.ceacLabelEn, bold, 9, contentWidth);
-      const valueLines = wrapText(value, regular, 11, contentWidth);
+      const valueLines = wrapText(value, bold, 11, contentWidth);
       const helperLines = wrapText(field.sourceEs ? `Escribiste: ${field.sourceEs}` : field.helperEs, regular, 8, contentWidth);
       const blockHeight = labelLines.length * 12 + valueLines.length * 14 + helperLines.length * 11 + 16;
-      ensureSpace(blockHeight);
+      // A very long answer does not fit on one page, so it continues on the next.
+      const pageRoom = PAGE_HEIGHT - MARGIN * 2;
+      if (blockHeight <= pageRoom) ensureSpace(blockHeight);
 
       for (const line of labelLines) {
+        ensureSpace(12);
         page.drawText(line, { x: MARGIN, y, size: 9, font: bold, color: MUTED });
         y -= 12;
       }
       for (const line of valueLines) {
+        ensureSpace(14);
         page.drawText(line, { x: MARGIN, y, size: 11, font: bold, color: INK });
         y -= 14;
       }
       for (const line of helperLines) {
+        ensureSpace(11);
         page.drawText(line, { x: MARGIN, y, size: 8, font: regular, color: MUTED });
         y -= 11;
       }

@@ -1,7 +1,7 @@
 import { SOCIAL_FIELD_IDS } from "@/lib/expediente/screens";
 import { isWorking } from "@/lib/expediente/work";
 import { usStateName } from "@/lib/geo/us-states";
-import { formatCeacText, formatCeacValue } from "@/lib/ds160/format";
+import { formatCeacPhone, formatCeacStreet, formatCeacText, formatCeacValue, shortenCeacPlace } from "@/lib/ds160/format";
 import { englishText, spanishText } from "@/lib/ds160/translate";
 import countryNamesEn from "@/lib/geo/country-names-en.json";
 import { LANGUAGES } from "@/lib/geo/languages";
@@ -295,6 +295,10 @@ const PLACE_NAMES_EN: Array<[RegExp, string]> = [
   [/\bLUISIANA\b/g, "LOUISIANA"],
   [/\bHAWAI\b/g, "HAWAII"],
 ];
+const STREET_FIELD = /Street$|^(payer|spouse)Address$/;
+const PLACE_FIELD = /(City|State)$/;
+/** Numbers people write with spaces or dots that the DS-160 takes without them. */
+const PLAIN_NUMBER_FIELDS = new Set(["passportNumber", "nationalId", "otherPassportNumber", "lostPassportNumber"]);
 const US_STATE_VALUE_FIELDS = new Set(["usState", "usContactState", "usDriverLicenseState"]);
 
 export function ceacValueForField(field: Ds160Field, answers: Ds160Answers): string {
@@ -315,8 +319,16 @@ export function ceacValueForField(field: Ds160Field, answers: Ds160Answers): str
     return formatCeacText(usStateName(raw));
   }
   if (PLACE_VALUE_FIELD.test(field.id) && typeof raw === "string" && !isDoesNotApplyValue(raw)) {
-    return PLACE_NAMES_EN.reduce((text, [spanish, english]) => text.replace(spanish, english), formatCeacText(raw));
+    const text = PLACE_NAMES_EN.reduce((current, [spanish, english]) => current.replace(spanish, english), formatCeacText(raw));
+    return field.id === "visitPlaces" ? text : shortenCeacPlace(text);
   }
+  if (PLACE_FIELD.test(field.id) && typeof raw === "string" && !isDoesNotApplyValue(raw)) return shortenCeacPlace(formatCeacText(raw));
+  if (STREET_FIELD.test(field.id) && typeof raw === "string") return formatCeacStreet(raw).lines[0] ?? "";
+  if (field.id === "otherPhones" && typeof raw === "string") return raw.split(",").map(formatCeacPhone).filter(Boolean).join(", ");
+  if (PLAIN_NUMBER_FIELDS.has(field.id) && typeof raw === "string" && !isDoesNotApplyValue(raw) && !isDoNotKnowValue(raw)) {
+    return formatCeacText(raw).replace(/[^A-Z0-9]/g, "");
+  }
+  if (field.id === "marriageEndHow" && answers.maritalStatus === "separated") return "LEGAL SEPARATION";
   // CEAC takes the place of a partner's address from a list that also has this choice.
   if (field.id === "spouseSameAddress" && raw === "no" && answers.spouseAddressUnknown === "yes") return "DO NOT KNOW";
   if (field.type === "email" && typeof raw === "string" && !isDoesNotApplyValue(raw)) {
@@ -398,6 +410,12 @@ function extraRows(fieldId: string, answers: Ds160Answers): { before?: ExtraRow[
   const digits = (id: string) =>
     (answers.hasUsNumbers === "yes" && String(answers[id] ?? "").replace(/\D/g, "")) || DOES_NOT_APPLY_EN;
   const days = (id: string): ExtraRow => ({ id, label: "Time period", value: "DAY(S)", helperEs: "Elige esta opción en la lista de al lado." });
+  if (STREET_FIELD.test(fieldId)) {
+    const { lines, cut } = formatCeacStreet(String(answers[fieldId] ?? ""));
+    if (!lines[1]) return {};
+    const helperEs = cut ? "La dirección es muy larga y no cupo completa. Revísala." : "Tu dirección no cabe en una sola línea.";
+    return { after: [{ id: `${fieldId}2`, label: "Street Address (Line 2)", value: lines[1], helperEs }] };
+  }
   switch (fieldId) {
     case "tripPurpose":
       return { after: [{ id: "tripPurposeVisa", label: "Specify", value: VISITOR_VISA, helperEs: "Elige la opción que termina en (B1/B2)." }] };
@@ -419,10 +437,23 @@ function extraRows(fieldId: string, answers: Ds160Answers): { before?: ExtraRow[
           {
             id: "workPhone",
             label: "Work Phone Number",
-            value: (isWorking(answers) && formatCeacValue(answers.employerPhone)) || DOES_NOT_APPLY_EN,
+            value: (isWorking(answers) && formatCeacPhone(String(answers.employerPhone ?? ""))) || DOES_NOT_APPLY_EN,
           },
         ],
       };
+    case "formerSpouseSurnames": {
+      const more = Boolean(String(answers.otherFormerSpouses ?? "").trim());
+      return {
+        before: [
+          {
+            id: "formerSpouseCount",
+            label: "Number of Former Spouses",
+            value: more ? "2" : "1",
+            helperEs: more ? "Si fueron más de dos, escribe cuántos." : "",
+          },
+        ],
+      };
+    }
     case "passportNumber":
       return {
         before: [{ id: "passportType", label: "Passport/Travel Document Type", value: "REGULAR" }],
