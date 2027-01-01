@@ -228,6 +228,13 @@ describe("passport and review", () => {
 });
 
 describe("found with random people", () => {
+  it("always leaves a way forward when something started today", () => {
+    for (const [start, end] of [["schoolStart", "schoolEnd"], ["previousJobStart", "previousJobEnd"]] as const) {
+      expect(issues([start], { [start]: ago(0) })).toEqual([start]);
+      expect(issues([start, end], { [start]: ago(2), [end]: ago(2) })).toEqual([]);
+    }
+  });
+
   it("keeps a phone written with the dashes of a date", () => {
     expect(rows({ secondaryPhone: "7110-27-43", primaryPhone: "3001-12-12" })).toMatchObject({ secondaryPhone: "71102743", primaryPhone: "30011212" });
   });

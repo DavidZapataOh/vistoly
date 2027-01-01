@@ -48,7 +48,7 @@ const PAST_DATE_FIELDS = new Set([
   "militaryStart",
   "militaryEnd",
 ]);
-export const BEFORE_TODAY_FIELDS = new Set(["schoolEnd", "previousJobEnd"]);
+export const BEFORE_TODAY_FIELDS = new Set(["schoolStart", "previousJobStart", "schoolEnd", "previousJobEnd"]);
 const PERSON_NAME_FIELD = /(Surnames|GivenNames|Name|previousSupervisor)$|^(surnames|givenNames|otherNames|otherGivenNames)$/;
 const NOT_A_PERSON = /^(fullNameNative|employerName|schoolName|groupName|clanName|payerName|stayName|usContactName)$/;
 const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
