@@ -65,4 +65,8 @@ test("the photo can wait", async ({ page }) => {
   await page.getByRole("button", { name: "Continuar" }).click();
   await expect(page).toHaveURL(/revision/);
   expect(saved).toMatchObject({ photoLater: "yes" });
+  await page.reload();
+  const photo = page.locator(".ex-review-card").filter({ hasText: "Foto" });
+  await expect(photo).toContainText("La haces después");
+  await expect(photo.getByRole("link", { name: "Completar" })).toHaveCount(0);
 });

@@ -69,9 +69,11 @@ test("a dossier that does not load offers to try again instead of an empty one",
   await page.route("**/api/expediente?*", (route) => (broken ? route.fulfill({ status: 500, json: {} }) : route.fallback()));
   await page.route("**/api/expediente", (route) => (broken ? route.fulfill({ status: 500, json: {} }) : route.fallback()));
   await page.goto("/expediente/pasaporte-personal");
+  const again = page.getByRole("button", { name: "Intentar otra vez" });
+  await expect(again).toBeVisible();
   await expect(page.getByLabel("Apellidos")).toHaveCount(0);
   broken = false;
-  await page.getByRole("button", { name: "Intentar otra vez" }).click();
+  await again.click();
   await expect(page.getByLabel("Apellidos")).toBeVisible();
 });
 

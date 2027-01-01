@@ -186,7 +186,7 @@ export function ExpedienteReview() {
               const invalid = invalidInChapter > 0;
               const expanded = openChapter === chapter.id;
               const panelId = `pendientes-${chapter.id}`;
-              const complete = chapterIssues.length === 0 && total > 0;
+              const complete = chapterIssues.length === 0;
               const action = invalid ? "Corregir" : complete ? null : "Completar";
               const href = withViajero(
                 chapterIssues[0]
@@ -198,8 +198,8 @@ export function ExpedienteReview() {
                 <section key={chapter.id} className="ex-panel ex-review-card">
                   <div className="ex-review-row">
                     <ReviewRing
-                      percent={Math.round((done / Math.max(total, 1)) * 100)}
-                      label={`${done}/${total}`}
+                      percent={total > 0 ? Math.round((done / total) * 100) : 100}
+                      label={total > 0 ? `${done}/${total}` : "–"}
                       small
                     />
                     <div className="ex-review-copy">
@@ -220,9 +220,9 @@ export function ExpedienteReview() {
                           <VkIcon name="chevron" size={16} />
                         </button>
                       ) : (
-                        <p className={`ex-review-status ${complete ? "done" : "missing"}`}>
-                          <VkIcon name={complete ? "check" : "alert"} size={14} />
-                          {complete ? "Completo" : "Falta"}
+                        <p className="ex-review-status done">
+                          <VkIcon name="check" size={14} />
+                          {chapter.id === "foto" && answers.photoLater === "yes" ? "La haces después" : "Completo"}
                         </p>
                       )}
                     </div>
