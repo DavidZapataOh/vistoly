@@ -57,4 +57,24 @@ describe("trip answers", () => {
     expect(isFieldVisible(address, { payer: "host_us", payerSameAddress: "no" })).toBe(true);
     expect(isFieldVisible(address, { payer: "self", payerSameAddress: "no" })).toBe(false);
   });
+
+  it("keep what was said about a person apart from a company that pays", () => {
+    const person = { payer: "host_us", payerName: "Luis", payerSurnames: "Gomez", payerSameAddress: "yes" };
+    const company = apply(person, { payer: "company" });
+    expect(company).toMatchObject({ payerName: "", payerSurnames: "", payerSameAddress: "no" });
+    expect(row(company, "payerSameAddress")).toBeUndefined();
+    expect(row(company, "payer")).toBe("OTHER COMPANY/ORGANIZATION");
+    expect(apply(company, { payer: "other" }).payerSameAddress).toBe("");
+    expect(apply(person, { payer: "family_co" }).payerName).toBe("Luis");
+    expect(apply(person, { payerSameAddress: "no" }).payerCountry).toBe("USA");
+    expect(row({ payer: "employer", payerName: "ACME" }, "payerName")).toBeUndefined();
+  });
+
+  it("use the host's two names as contact", () => {
+    const stay = { stayType: "host", stayName: "Luis", staySurnames: "Gomez", usStreet: "1 Main St", usCity: "Miami", usState: "FL" };
+    const contact = apply(stay, { contactSource: "host" });
+    expect(row(contact, "usContactName")).toBe("LUIS");
+    expect(row(contact, "usContactSurnames")).toBe("GOMEZ");
+    expect(row(contact, "usContactOrganization")).toBe("DO NOT KNOW");
+  });
 });

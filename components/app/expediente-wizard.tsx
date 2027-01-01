@@ -33,6 +33,8 @@ import {
   contactSourceAllowed,
   hiddenTripFields,
   returnDate,
+  tripLabels,
+  tripTitle,
   US_HISTORY_OPTIONS,
   usHistory,
   withTripAnswers,
@@ -40,7 +42,9 @@ import {
 import {
   hiddenWorkFields,
   isStudent,
+  isSupervisorUnknown,
   reversedDates,
+  supervisorUnknownAnswers,
   withWorkAnswers,
   workHints,
   workLabels,
@@ -56,8 +60,15 @@ import "@/app/(app)/expediente/expediente.css";
 
 const MONO_FIELDS = new Set(["passportNumber", "birthDate", "passportIssueDate", "passportExpiryDate", "arrivalDate", "tripEndDate", "nationalId"]);
 
-/** A single checkbox per parent replaces the button under each name. */
-const PARENT_NAME_FIELDS = new Set(["fatherSurnames", "fatherGivenNames", "motherSurnames", "motherGivenNames"]);
+/** A single checkbox per person replaces the button under each name. */
+const PARENT_NAME_FIELDS = new Set([
+  "fatherSurnames",
+  "fatherGivenNames",
+  "motherSurnames",
+  "motherGivenNames",
+  "previousSupervisor",
+  "previousSupervisorSurnames",
+]);
 /** Short lists that sit among other questions open as a menu instead of a column of buttons. */
 const MENU_FIELDS = new Set([
   "payerRelationship",
@@ -333,6 +344,7 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
                   {current.screen.id === "partner"
                     ? partnerTitle(answers)
                     : (workTitle(current.screen.id, answers) ??
+                      tripTitle(current.screen.id, answers) ??
                       (confirming || !current.screen.confirm ? current.screen.titleEs : current.screen.formTitleEs))}
                 </h1>
                 {current.screen.noteEs ? <p className="ex-screen-note">{current.screen.noteEs}</p> : null}
@@ -489,7 +501,7 @@ function ScreenFields({
   scanHref?: string;
 }) {
   const hidden = new Set([...hiddenTripFields(screen.id, answers), ...hiddenFamilyFields(screen.id, answers), ...hiddenWorkFields(screen.id, answers)]);
-  const labels = { ...screen.labels, ...workLabels(answers) };
+  const labels = { ...screen.labels, ...workLabels(answers), ...tripLabels(answers) };
   const hints = { ...screen.hints, ...workHints(answers) };
   const labelled = fields
     .filter((field) => !hidden.has(field.id))
@@ -499,7 +511,7 @@ function ScreenFields({
         field.id === "stayName" && answers.stayType
           ? answers.stayType === "hotel"
             ? "Nombre del hotel"
-            : "Nombre de la persona"
+            : "Nombres de la persona"
           : (labels[field.id] ?? field.labelEs),
       // Only a student may leave the income out.
       doesNotApply: field.id === "monthlyIncome" ? isStudent(answers) : field.doesNotApply,
@@ -516,6 +528,15 @@ function ScreenFields({
     }));
   const choice = choiceFor(screen.id, answers);
   const parent = parentForScreen(screen.id);
+  const unknown = parent
+    ? {
+        labelEs: parent === "father" ? "No sé nada de mi papá" : "No sé nada de mi mamá",
+        checked: isParentUnknown(parent, answers),
+        patch: (checked: boolean) => parentUnknownAnswers(parent, checked),
+      }
+    : screen.id === "previous-workplace"
+      ? { labelEs: "No recuerdo a mi jefe", checked: isSupervisorUnknown(answers), patch: supervisorUnknownAnswers }
+      : null;
   const back = screen.id === "trip-dates" && answers.specificPlans !== "yes" ? returnDate(answers) : null;
   const place = (group: PlaceGroup) => (
     <PlaceFields
@@ -642,14 +663,14 @@ function ScreenFields({
           </div>
         );
       })}
-      {parent ? (
+      {unknown ? (
         <label className="ex-check">
           <input
             type="checkbox"
-            checked={isParentUnknown(parent, answers)}
-            onChange={(event) => onPatch(parentUnknownAnswers(parent, event.target.checked))}
+            checked={unknown.checked}
+            onChange={(event) => onPatch(unknown.patch(event.target.checked))}
           />
-          <span>{parent === "father" ? "No sé nada de mi papá" : "No sé nada de mi mamá"}</span>
+          <span>{unknown.labelEs}</span>
         </label>
       ) : null}
       {screen.id === "home" ? (

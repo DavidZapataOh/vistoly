@@ -29,7 +29,7 @@ describe("last questions", () => {
   it("open a follow-up for every case", () => {
     const all = US_B1B2_DS160_SCHEMA.fields;
     const asked = all.filter((field) => field.chapter === "antecedentes" && field.type === "yesno" && field.required);
-    expect(asked).toHaveLength(42);
+    expect(asked).toHaveLength(43);
     for (const item of asked) {
       expect(all.some((field) => field.showIf?.field === item.id && field.showIf.equals === "yes"), item.id).toBe(true);
     }

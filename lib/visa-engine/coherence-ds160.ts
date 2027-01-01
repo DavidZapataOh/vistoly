@@ -208,7 +208,9 @@ export function evaluateDs160Coherence(input: {
     );
   }
 
-  const dsPayer = asString(answers.payer);
+  const rawPayer = asString(answers.payer);
+  // The diagnosis has one answer for the employer and for a company that invites.
+  const dsPayer = rawPayer === "company" ? "employer" : rawPayer;
   if (scanner.funding && dsPayer && scanner.funding !== dsPayer && dsPayer !== "other") {
     flags.push(
       flag({

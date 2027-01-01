@@ -364,7 +364,7 @@ export function Ds160Copilot() {
                     <p className="ds-label">{field.ceacLabelEn}</p>
                     {field.helperEs ? <p className="ds-helper">{field.helperEs}</p> : null}
                     <div className="ds-value-row">
-                      {CHECKBOX_VALUES[field.valueEn] ? (
+                      {CHECKBOX_VALUES[field.valueEn] && field.id !== "spouseSameAddress" ? (
                         <span className="ds-value">{CHECKBOX_VALUES[field.valueEn]}</span>
                       ) : field.valueEn ? (
                         <>

@@ -1,4 +1,5 @@
 import type { Ds160Answers } from "@/lib/visa-engine/ds160/types";
+import { DO_NOT_KNOW } from "@/lib/visa-engine/ds160/validate";
 
 const WORKING = new Set(["employed", "freelance", "business"]);
 const WORKPLACE_FIELD_IDS = ["employerCountry", "employerStreet", "employerCity", "employerState", "employerPhone"];
@@ -53,7 +54,19 @@ export function withWorkAnswers(answers: Ds160Answers, change: Ds160Answers): Ds
   return patch;
 }
 
+const SUPERVISOR_FIELD_IDS = ["previousSupervisor", "previousSupervisorSurnames"];
+
+/** One checkbox covers a boss the traveler does not remember. */
+export function isSupervisorUnknown(answers: Ds160Answers): boolean {
+  return SUPERVISOR_FIELD_IDS.every((id) => answers[id] === DO_NOT_KNOW);
+}
+
+export function supervisorUnknownAnswers(unknown: boolean): Ds160Answers {
+  return Object.fromEntries(SUPERVISOR_FIELD_IDS.map((id) => [id, unknown ? DO_NOT_KNOW : ""]));
+}
+
 export function hiddenWorkFields(screenId: string, answers: Ds160Answers): Set<string> {
+  if (screenId === "previous-workplace" && isSupervisorUnknown(answers)) return new Set(SUPERVISOR_FIELD_IDS);
   if (screenId !== "workplace") return new Set();
   if (!canWorkFromHome(answers)) return new Set(["workFromHome"]);
   return new Set(answers.workFromHome === "yes" && isWorking(answers) ? WORKPLACE_FIELD_IDS : []);
@@ -62,7 +75,7 @@ export function hiddenWorkFields(screenId: string, answers: Ds160Answers): Set<s
 export function workTitle(screenId: string, answers: Ds160Answers): string | null {
   if (isStudent(answers) && screenId === "job") return "¿Qué estudias?";
   if (isStudent(answers) && screenId === "workplace") return "¿Dónde estudias?";
-  if (!isWorking(answers) && screenId === "previous-job-question") return "¿Trabajaste en los últimos 5 años?";
+  if (!isWorking(answers) && screenId === "previous-job-question") return "¿Has trabajado alguna vez?";
   return null;
 }
 

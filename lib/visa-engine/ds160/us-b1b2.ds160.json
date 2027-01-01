@@ -162,7 +162,7 @@
         },
         {
           "value": "separated",
-          "labelEs": "Separado o separada"
+          "labelEs": "Separado o separada legalmente"
         }
       ],
       "mapsTo": {
@@ -290,6 +290,50 @@
       },
       "mapsTo": {
         "ds160": "Other Country of Origin",
+        "ceacPage": "personal-1"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "otherPassport",
+      "chapter": "pasaporte-personal",
+      "labelEs": "¿Tienes pasaporte de ese país?",
+      "type": "yesno",
+      "options": [
+        {
+          "value": "yes",
+          "labelEs": "Sí"
+        },
+        {
+          "value": "no",
+          "labelEs": "No"
+        }
+      ],
+      "showIf": {
+        "field": "hasOtherNationality",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Do you hold a passport for the other country/region of origin (nationality) above?",
+        "ceacPage": "personal-1"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "otherPassportNumber",
+      "chapter": "pasaporte-personal",
+      "labelEs": "Número de ese pasaporte",
+      "type": "text",
+      "showIf": {
+        "field": "otherPassport",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Passport Number",
         "ceacPage": "personal-1"
       }
     },
@@ -882,6 +926,23 @@
     },
     {
       "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "staySurnames",
+      "chapter": "plan-viaje",
+      "labelEs": "Apellidos de la persona",
+      "type": "text",
+      "showIf": {
+        "field": "stayType",
+        "equals": "host"
+      },
+      "mapsTo": {
+        "ds160": "Not on the DS-160",
+        "ceacPage": "none"
+      }
+    },
+    {
+      "required": true,
       "helpEs": "Hotel, familiar o lugar. Si aún no hay reserva, indica ciudad y nombre del sitio.",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "usStreet",
@@ -939,7 +1000,11 @@
         },
         {
           "value": "employer",
-          "labelEs": "Mi empresa o invitante"
+          "labelEs": "Mi empresa"
+        },
+        {
+          "value": "company",
+          "labelEs": "Otra empresa u organización"
         },
         {
           "value": "host_us",
@@ -961,19 +1026,40 @@
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "payerName",
       "chapter": "plan-viaje",
-      "labelEs": "Nombre de quien paga",
+      "labelEs": "Nombres de quien paga",
       "type": "text",
       "showIf": {
         "field": "payer",
         "in": [
           "family_co",
-          "employer",
+          "host_us",
+          "other",
+          "company"
+        ]
+      },
+      "mapsTo": {
+        "ds160": "Given Names of Person Paying for Trip",
+        "ceacPage": "travel"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "payerSurnames",
+      "chapter": "plan-viaje",
+      "labelEs": "Apellidos de quien paga",
+      "type": "text",
+      "showIf": {
+        "field": "payer",
+        "in": [
+          "family_co",
           "host_us",
           "other"
         ]
       },
       "mapsTo": {
-        "ds160": "Payer Name",
+        "ds160": "Surnames of Person Paying for Trip",
         "ceacPage": "travel"
       }
     },
@@ -1028,6 +1114,23 @@
       "required": true,
       "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "payerCompanyRelationship",
+      "chapter": "plan-viaje",
+      "labelEs": "Relación con la empresa que paga",
+      "type": "text",
+      "showIf": {
+        "field": "payer",
+        "equals": "company"
+      },
+      "mapsTo": {
+        "ds160": "Relationship to You",
+        "ceacPage": "travel"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "payerPhone",
       "chapter": "plan-viaje",
       "labelEs": "Teléfono de quien paga",
@@ -1037,7 +1140,8 @@
         "in": [
           "family_co",
           "host_us",
-          "other"
+          "other",
+          "company"
         ]
       },
       "mapsTo": {
@@ -1091,7 +1195,8 @@
         "in": [
           "family_co",
           "host_us",
-          "other"
+          "other",
+          "company"
         ]
       },
       "mapsTo": {
@@ -1105,14 +1210,86 @@
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "payerAddress",
       "chapter": "plan-viaje",
-      "labelEs": "Dirección, ciudad y país de quien paga",
+      "labelEs": "Dirección de quien paga",
       "type": "text",
       "showIf": {
         "field": "payerSameAddress",
         "equals": "no"
       },
       "mapsTo": {
-        "ds160": "Address of Person Paying",
+        "ds160": "Payer Street Address (Line 1)",
+        "ceacPage": "travel"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "payerCity",
+      "chapter": "plan-viaje",
+      "labelEs": "Ciudad de quien paga",
+      "type": "text",
+      "showIf": {
+        "field": "payerSameAddress",
+        "equals": "no"
+      },
+      "mapsTo": {
+        "ds160": "Payer City",
+        "ceacPage": "travel"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "payerState",
+      "chapter": "plan-viaje",
+      "labelEs": "Departamento o estado de quien paga",
+      "type": "text",
+      "doesNotApply": true,
+      "showIf": {
+        "field": "payerSameAddress",
+        "equals": "no"
+      },
+      "mapsTo": {
+        "ds160": "Payer State/Province",
+        "ceacPage": "travel"
+      }
+    },
+    {
+      "required": false,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "payerPostal",
+      "chapter": "plan-viaje",
+      "labelEs": "Código postal",
+      "type": "text",
+      "showIf": {
+        "field": "payerSameAddress",
+        "equals": "no"
+      },
+      "doesNotApply": true,
+      "blankDoesNotApply": true,
+      "assumed": "DOES_NOT_APPLY",
+      "mapsTo": {
+        "ds160": "Payer Postal Zone/ZIP Code",
+        "ceacPage": "travel"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "payerCountry",
+      "chapter": "plan-viaje",
+      "labelEs": "País de quien paga",
+      "type": "text",
+      "showIf": {
+        "field": "payerSameAddress",
+        "equals": "no"
+      },
+      "mapsTo": {
+        "ds160": "Payer Country/Region",
         "ceacPage": "travel"
       }
     },
@@ -1254,14 +1431,31 @@
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "companionName",
       "chapter": "acompanantes",
-      "labelEs": "Nombre del acompañante principal",
+      "labelEs": "Nombres del acompañante principal",
       "type": "text",
       "showIf": {
         "field": "groupTravel",
         "notEquals": "yes"
       },
       "mapsTo": {
-        "ds160": "Person Traveling With You",
+        "ds160": "Person Traveling With You: Given Names",
+        "ceacPage": "travel-companions"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "companionSurnames",
+      "chapter": "acompanantes",
+      "labelEs": "Apellidos del acompañante principal",
+      "type": "text",
+      "showIf": {
+        "field": "groupTravel",
+        "notEquals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Person Traveling With You: Surnames",
         "ceacPage": "travel-companions"
       }
     },
@@ -1423,6 +1617,23 @@
       },
       "mapsTo": {
         "ds160": "Length of Stay",
+        "ceacPage": "previous-us-travel"
+      }
+    },
+    {
+      "required": false,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "otherUsVisits",
+      "chapter": "viajes-anteriores",
+      "labelEs": "Otras visitas a Estados Unidos",
+      "type": "textarea",
+      "showIf": {
+        "field": "beenToUs",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Previous U.S. Visits (up to five)",
         "ceacPage": "previous-us-travel"
       }
     },
@@ -1808,10 +2019,27 @@
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "usContactName",
       "chapter": "contacto-eeuu",
-      "labelEs": "Nombre del contacto en EE. UU.",
+      "labelEs": "Nombres del contacto en EE. UU.",
       "type": "text",
       "mapsTo": {
-        "ds160": "Contact Person Name in the U.S.",
+        "ds160": "Contact Person: Given Names",
+        "ceacPage": "us-contact"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "usContactSurnames",
+      "chapter": "contacto-eeuu",
+      "labelEs": "Apellidos del contacto en EE. UU.",
+      "type": "text",
+      "showIf": {
+        "field": "usContactRelationship",
+        "notEquals": "hotel"
+      },
+      "mapsTo": {
+        "ds160": "Contact Person: Surnames",
         "ceacPage": "us-contact"
       }
     },
@@ -2285,17 +2513,115 @@
       "required": true,
       "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "spouseAddressUnknown",
+      "chapter": "familia",
+      "labelEs": "No sé dónde vive",
+      "type": "yesno",
+      "options": [
+        {
+          "value": "yes",
+          "labelEs": "Sí"
+        },
+        {
+          "value": "no",
+          "labelEs": "No"
+        }
+      ],
+      "showIf": {
+        "field": "spouseSameAddress",
+        "equals": "no"
+      },
+      "mapsTo": {
+        "ds160": "Not on the DS-160",
+        "ceacPage": "none"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "spouseAddress",
       "chapter": "familia",
       "labelEs": "Dirección de tu pareja",
       "type": "text",
       "showIf": {
-        "field": "spouseSameAddress",
-        "equals": "no"
+        "field": "spouseAddressUnknown",
+        "notEquals": "yes"
       },
-      "doesNotKnow": true,
       "mapsTo": {
-        "ds160": "Spouse's Address (specify)",
+        "ds160": "Spouse's Street Address (Line 1)",
+        "ceacPage": "family"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "spouseAddressCity",
+      "chapter": "familia",
+      "labelEs": "Ciudad donde vive tu pareja",
+      "type": "text",
+      "showIf": {
+        "field": "spouseAddressUnknown",
+        "notEquals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Spouse's Address City",
+        "ceacPage": "family"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "spouseAddressState",
+      "chapter": "familia",
+      "labelEs": "Departamento o estado donde vive tu pareja",
+      "type": "text",
+      "doesNotApply": true,
+      "showIf": {
+        "field": "spouseAddressUnknown",
+        "notEquals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Spouse's Address State/Province",
+        "ceacPage": "family"
+      }
+    },
+    {
+      "required": false,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "spouseAddressPostal",
+      "chapter": "familia",
+      "labelEs": "Código postal",
+      "type": "text",
+      "showIf": {
+        "field": "spouseAddressUnknown",
+        "notEquals": "yes"
+      },
+      "doesNotApply": true,
+      "blankDoesNotApply": true,
+      "assumed": "DOES_NOT_APPLY",
+      "mapsTo": {
+        "ds160": "Spouse's Address Postal Zone/ZIP Code",
+        "ceacPage": "family"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "spouseAddressCountry",
+      "chapter": "familia",
+      "labelEs": "País donde vive tu pareja",
+      "type": "text",
+      "showIf": {
+        "field": "spouseAddressUnknown",
+        "notEquals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Spouse's Address Country/Region",
         "ceacPage": "family"
       }
     },
@@ -2516,14 +2842,31 @@
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "relativeName",
       "chapter": "familia",
-      "labelEs": "Nombre del familiar en EE. UU.",
+      "labelEs": "Nombres del familiar en EE. UU.",
       "type": "text",
       "showIf": {
         "field": "immediateRelativesInUs",
         "equals": "yes"
       },
       "mapsTo": {
-        "ds160": "Relative Name",
+        "ds160": "Relative: Given Names",
+        "ceacPage": "family"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "relativeSurnames",
+      "chapter": "familia",
+      "labelEs": "Apellidos del familiar en EE. UU.",
+      "type": "text",
+      "showIf": {
+        "field": "immediateRelativesInUs",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Relative: Surnames",
         "ceacPage": "family"
       }
     },
@@ -3114,7 +3457,7 @@
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "previouslyEmployed",
       "chapter": "trabajo-estudios",
-      "labelEs": "¿Tuviste otro empleo en los últimos cinco años?",
+      "labelEs": "¿Trabajaste antes en otro lugar?",
       "type": "yesno",
       "options": [
         {
@@ -3277,7 +3620,7 @@
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "previousSupervisor",
       "chapter": "trabajo-estudios",
-      "labelEs": "Jefe en ese trabajo",
+      "labelEs": "Nombres de tu jefe en ese trabajo",
       "type": "text",
       "showIf": {
         "field": "previouslyEmployed",
@@ -3285,7 +3628,25 @@
       },
       "doesNotKnow": true,
       "mapsTo": {
-        "ds160": "Supervisor's Surname and Given Names",
+        "ds160": "Supervisor: Given Names",
+        "ceacPage": "work-education"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "previousSupervisorSurnames",
+      "chapter": "trabajo-estudios",
+      "labelEs": "Apellidos de tu jefe en ese trabajo",
+      "type": "text",
+      "showIf": {
+        "field": "previouslyEmployed",
+        "equals": "yes"
+      },
+      "doesNotKnow": true,
+      "mapsTo": {
+        "ds160": "Supervisor: Surnames",
         "ceacPage": "work-education"
       }
     },
@@ -3685,6 +4046,63 @@
       "mapsTo": {
         "ds160": "Country/Region of Permanent Residence",
         "ceacPage": "personal-1"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "hasUsNumbers",
+      "chapter": "antecedentes",
+      "labelEs": "Tengo número de Seguro Social o de impuestos (ITIN) de Estados Unidos",
+      "type": "yesno",
+      "options": [
+        {
+          "value": "yes",
+          "labelEs": "Sí"
+        },
+        {
+          "value": "no",
+          "labelEs": "No"
+        }
+      ],
+      "mapsTo": {
+        "ds160": "Not on the DS-160",
+        "ceacPage": "none"
+      }
+    },
+    {
+      "required": false,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "usSsn",
+      "chapter": "antecedentes",
+      "labelEs": "Seguro Social (SSN), si tienes",
+      "type": "text",
+      "showIf": {
+        "field": "hasUsNumbers",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "U.S. Social Security Number",
+        "ceacPage": "none"
+      }
+    },
+    {
+      "required": false,
+      "helpEs": "",
+      "consulWhyEs": "El DS-160 y la visa deben coincidir letra por letra con el pasaporte.",
+      "id": "usTaxId",
+      "chapter": "antecedentes",
+      "labelEs": "Número de impuestos (ITIN), si tienes",
+      "type": "text",
+      "showIf": {
+        "field": "hasUsNumbers",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "U.S. Taxpayer ID Number",
+        "ceacPage": "none"
       }
     },
     {

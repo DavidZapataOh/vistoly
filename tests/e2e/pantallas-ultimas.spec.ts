@@ -21,6 +21,7 @@ test("someone without any case confirms each list and the photo", async ({ page 
     await next.click();
   }
   await expect(page).toHaveURL(/foto/);
+  await expect(page.getByRole("checkbox")).toHaveCount(4);
   for (const box of await page.getByRole("checkbox").all()) await box.check();
   await next.click();
   await expect(page).toHaveURL(/revision/);

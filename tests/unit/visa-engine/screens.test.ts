@@ -12,6 +12,8 @@ describe("dossier screens", () => {
     const everything = {
       surnames: "Мария",
       hasOtherNationality: "yes",
+      otherPassport: "yes",
+      stayType: "host",
       mailingSame: "no",
       usedOtherPhone: "yes",
       usedOtherEmail: "yes",

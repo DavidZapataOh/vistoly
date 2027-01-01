@@ -69,7 +69,7 @@ test("a pensioner skips the current job", async ({ page }) => {
   await openDossier(page, "trabajo-estudios", { occupation: "student_other" });
   await page.getByRole("button", { name: "Recibo pensión" }).click();
   await page.getByRole("button", { name: "Continuar" }).click();
-  await expect(page.getByRole("heading", { name: "¿Trabajaste en los últimos 5 años?" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "¿Has trabajado alguna vez?" })).toBeVisible();
 });
 
 test("someone without studies or trips leaves both out", async ({ page }) => {
