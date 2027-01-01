@@ -11,7 +11,7 @@ export type FormProblem = { code: string; box: string; value: string };
 
 type Kind =
   | "yesno" | "name" | "organization" | "street" | "city" | "state" | "usState" | "postal" | "country" | "countries"
-  | "phone" | "email" | "past" | "future" | "text" | "explain" | "number" | "year" | "any" | readonly string[];
+  | "phone" | "email" | "past" | "before today" | "future" | "text" | "explain" | "number" | "year" | "any" | readonly string[];
 type Box = { id: string; kind: Kind; notApply?: boolean; notKnow?: boolean; optional?: boolean; source?: string; entry?: Ds160Answers };
 
 const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
@@ -150,7 +150,7 @@ function boxesFor(a: Ds160Answers): Box[] {
   add({ id: "attendedSchool", kind: "yesno" });
   if (yes("attendedSchool")) {
     add({ id: "schoolName", kind: "organization" }, ...address({ street: "schoolStreet", city: "schoolCity", state: "schoolState", postal: "schoolPostal", country: "schoolCountry" }));
-    add({ id: "schoolCourse", kind: "text" }, { id: "schoolStart", kind: "past" }, { id: "schoolEnd", kind: "past" });
+    add({ id: "schoolCourse", kind: "text" }, { id: "schoolStart", kind: "past" }, { id: "schoolEnd", kind: "before today" });
   }
   add({ id: "clanMember", kind: "yesno" }, { id: "languages", kind: "text" }, { id: "traveledAbroad", kind: "yesno" }, { id: "organizationMember", kind: "yesno" }, { id: "specialSkills", kind: "yesno" }, { id: "militaryService", kind: "yesno" }, { id: "paramilitary", kind: "yesno" });
   when(yes("clanMember"), { id: "clanName", kind: "organization" });
@@ -204,6 +204,8 @@ function wrong(box: Box, value: string): string | null {
     case "countries": return value.split(", ").every((part) => [...COUNTRIES].some((name) => name.split(", ").includes(part))) ? null : "not in the list";
     case "phone": return /^\d{5,15}$/.test(value) ? null : "format";
     case "email": return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) && value.length <= 50 ? null : "format";
+    // "Cannot be equal to or later than today."
+    case "before today": { const date = dateOf(value); return date === null ? "not a date" : date >= Math.floor(today / 86_400_000) * 86_400_000 ? "not before today" : null; }
     case "past": { const date = dateOf(value); return date === null ? "not a date" : date > today ? "in the future" : null; }
     case "future": { const date = dateOf(value); return date === null ? "not a date" : date < today - 86_400_000 ? "in the past" : null; }
     case "number": return /^\d{1,15}$/.test(value) ? null : "format";
@@ -214,7 +216,7 @@ function wrong(box: Box, value: string): string | null {
   }
 }
 
-const letters = (value: string) => value.normalize("NFKD").toUpperCase().replace(/\bINSTITUCIO\u0301?N EDUCATIVA\b/g, "IE").replace(/\bUNIVERSIDAD\b/g, "UNIV").replace(/SS/g, "S").replace(/&| AND /g, " ").replace(/[^A-Z0-9]/g, "");
+const letters = (value: string) => value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/\bINSTITUCION EDUCATIVA\b/g, "IE").replace(/\bUNIVERSIDAD\b/g, "UNIV").replace(/\bAND\b|\bPERCENT\b/g, " ").replace(/[^A-Z0-9]/g, "").replace(/S+/g, "S");
 const PLAIN: Record<string, string> = { ß: "ss", ø: "o", Ø: "O", ł: "l", Ł: "L" };
 
 const secondLine = (id: string) => id.replace(/(~\d+)?$/, "2$1");
@@ -244,13 +246,26 @@ export function fillForm(pages: CeacPagePayload[], answers: Ds160Answers): FormP
       const reason = wrong(box, part);
       if (reason) problems.push({ code: reason, box: box.id, value: part });
     }
+    // The form has to get what the person said, not only something with the right shape.
+    const said = given[source];
+    if (box.kind === "yesno" && typeof said === "string" && said && said.toUpperCase() !== value) problems.push({ code: "another answer", box: box.id, value: `${said} -> ${value}` });
+    if ((box.kind === "past" || box.kind === "before today" || box.kind === "future") && typeof said === "string" && dateOf(value) !== Date.parse(said)) problems.push({ code: "another date", box: box.id, value: `${said} -> ${value}` });
     if (["name", "street", "organization"].includes(String(box.kind)) && typeof given[source] === "string") {
       const whole = String(given[source]).replace(/°/g, "o").replace(/[ßøØłŁ]/g, (char) => PLAIN[char]!);
       const typed = letters(whole);
-      const copied = letters(value + (second ?? ""));
+      const copied = letters(box.kind === "name" && value.length > 30 ? value.replace(/ \S+$/, "") : `${value} ${second ?? ""}`);
       // A name over 33 letters goes in up to where it fits.
       if (box.kind === "name" && value.length > 30 ? !typed.startsWith(copied) : typed !== copied) problems.push({ code: "letters lost", box: box.id, value: `${given[source]} -> ${value}` });
     }
   }
+  for (const [from, to] of [["passportIssueDate", "passportExpiryDate"], ["previousJobStart", "previousJobEnd"], ["schoolStart", "schoolEnd"], ["marriageDate", "marriageEndDate"], ["militaryStart", "militaryEnd"], ["arrivalDate", "tripEndDate"], ["birthDate", "jobStartDate"]]) {
+    for (const [id, value] of rows) {
+      if (id.replace(/~\d+$/, "") !== from) continue;
+      const end = rows.get(id.replace(from!, to!));
+      if (end && dateOf(end)! < dateOf(value)!) problems.push({ code: "ends before it starts", box: id, value: `${value} ${end}` });
+    }
+  }
+  const worked = ["employed", "freelance", "business"].includes(String(answers.previousJobKind));
+  if (rows.get("previouslyEmployed") !== (worked ? "YES" : "NO")) problems.push({ code: "wrong past", box: "previouslyEmployed", value: String(answers.previousJobKind) });
   return problems;
 }

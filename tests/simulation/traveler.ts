@@ -4,7 +4,7 @@ import { parentForScreen, parentUnknownAnswers, RELATIVES_OPTIONS } from "@/lib/
 import { checklistItems, checklistPatch, type DossierScreen } from "@/lib/expediente/screens";
 import { entryFields, repeatUi } from "@/lib/expediente/repeat-screens";
 import { contactSourceAllowed, US_HISTORY_OPTIONS } from "@/lib/expediente/trip";
-import { isStudent, supervisorUnknownAnswers } from "@/lib/expediente/work";
+import { isStudent, previousKindOptions, supervisorUnknownAnswers } from "@/lib/expediente/work";
 import { changePatch, hiddenScreenFields, screenAnswers, screenIssues, wizardSteps, type WizardStep } from "@/lib/expediente/wizard";
 import countries from "@/lib/geo/countries.json";
 import divipola from "@/lib/geo/divipola-places.json";
@@ -61,6 +61,33 @@ const TEXTS = [
 ];
 const FOREIGN_CITIES = ["Madrid", "Caracas", "Ciudad de México", "São Paulo", "Santiago de los Caballeros", "Zürich"];
 
+const LETTERS = "aaaeeeiioouubcdfghjlmnñpqrstvxyzáéíóúüABCDEÑÁ";
+const SIGNS = [..."  .,;:-_'’“”\"()/\\#&%$@+*=?¿!¡°ºª0123456789\t\n|<>{}[]~^`´…–—€ßøłçãŞ李Ж🙂\u200b\u00a0"];
+
+/** Words nobody chose, from readable ones to pure symbols. */
+function noiseText(r: Random, max: number): string {
+  const mess = r.pick([0, 0.03, 0.2, 0.9]);
+  const length = r.int(1, r.chance(0.2) ? max * 2 : max);
+  let text = "";
+  while (text.length < length) text += r.chance(mess) ? r.pick(SIGNS) : r.chance(0.15) ? " " : r.pick([...LETTERS]);
+  return text;
+}
+
+function noise(r: Random, field: Ds160Field): Ds160AnswerValue | undefined {
+  // A baby born this week has no past to ask about.
+  if (field.id === "birthDate") return iso(r.chance(0.5) ? Date.UTC(r.int(1926, 2020), r.int(0, 11), r.int(1, 28)) : Date.now() + r.int(2, 9000) * DAY);
+  switch (field.type) {
+    case "date": return r.chance(0.8) ? iso(Date.UTC(r.int(1926, 2060), r.int(0, 11), r.int(1, 31))) : r.pick(["2024-02-31", "0024-01-01", "ayer", "2023-13-01"]);
+    case "number": return r.pick([0, 1, -1, r.int(1, 400), r.int(1, 999_999_999), 1.5]);
+    case "email": return `${noiseText(r, 20)}@${noiseText(r, 10)}.${r.pick(["co", "com", ""])}`;
+    case "tel": return Array.from({ length: r.int(1, 20) }, () => r.pick([..."0123456789012345678901234567890123456789+-() x"])).join("");
+    case "text": case "textarea":
+      if (/(Country|ationality|State)$/.test(field.id) || ["countriesVisited", "languages"].includes(field.id)) return undefined;
+      return noiseText(r, field.type === "textarea" ? 250 : 45);
+    default: return undefined;
+  }
+}
+
 export type Simulation = {
   seed: number;
   scanner: ScanAnswers | null;
@@ -83,7 +110,8 @@ class Traveler {
   screens: string[] = [];
   seen: SeenScreen[] = [];
   private birth: number;
-  constructor(private r: Random) {
+  /** With wild on, whatever is typed is noise: the page may refuse it, but what it takes has to fit the form. */
+  constructor(private r: Random, private wild = false) {
     this.birth = Date.now() - r.pick([r.int(300, 6000), r.int(6600, 25_000), r.int(8000, 20_000), r.int(25_000, 33_000)]) * DAY;
   }
 
@@ -91,6 +119,8 @@ class Traveler {
     const patch = changePatch(this.answers, change);
     this.answers = { ...this.answers, ...patch };
     Object.assign(this.saved, patch);
+    const born = Date.parse(String(change.birthDate ?? ""));
+    if (born <= Date.now() && born > Date.UTC(1900, 0, 1)) this.birth = born;
   }
 
   private past(minDays: number, maxDays: number) {
@@ -98,7 +128,7 @@ class Traveler {
     return daysFromNow(-Math.min(this.r.int(minDays, maxDays), Math.max(lived - 1, 1)));
   }
 
-  private value(field: Ds160Field, safe: boolean): Ds160AnswerValue {
+  private value(field: Ds160Field, safe: boolean, screenId = ""): Ds160AnswerValue {
     const { r } = this;
     const id = field.id;
     const after = (startId: string) => {
@@ -107,6 +137,7 @@ class Traveler {
     };
     if (field.type === "checkbox") return true;
     if (field.type === "yesno") return r.chance(0.35) ? "yes" : "no";
+    if (id === "previousJobKind") return r.pick(previousKindOptions(field.options ?? [], screenId)).value;
     if (field.type === "select") {
       const options = (field.options ?? []).filter((option) =>
         id === "contactSource" ? contactSourceAllowed(option.value, this.answers) : id === "usContactRelationship" ? option.value !== "hotel" : true,
@@ -163,7 +194,8 @@ class Traveler {
     return r.pick(["Auxiliar contable", "Médica / cirujana", "Bachillerato"]);
   }
 
-  private place(groupId: string, fields: Ds160Field[]) {
+  private place(groupId: string, fields: Ds160Field[], safe = false) {
+    const wild = this.wild && !safe;
     const group = PLACE_GROUPS.find((item) => item.id === groupId)!;
     const has = (id?: string) => id !== undefined && fields.some((field) => field.id === id);
     const { r } = this;
@@ -176,10 +208,10 @@ class Traveler {
       });
     } else {
       this.change({ [group.countryId]: r.pick(countries as string[][])[0]!, [group.cityId]: "", ...(group.stateId ? { [group.stateId]: "" } : {}) });
-      this.change({ [group.cityId]: r.pick(FOREIGN_CITIES) });
+      this.change({ [group.cityId]: wild && r.chance(0.5) ? noiseText(r, 30) : r.pick(FOREIGN_CITIES) });
       if (has(group.stateId)) this.change({ [group.stateId!]: r.chance(0.5) ? DOES_NOT_APPLY : "Comunidad de Madrid" });
     }
-    if (has(group.streetId)) this.change({ [group.streetId!]: r.pick(STREETS) });
+    if (has(group.streetId)) this.change({ [group.streetId!]: wild && r.chance(0.5) ? noiseText(r, 110) : r.pick(STREETS) });
   }
 
   /** Adds other jobs, trips, or people, or takes them all out. */
@@ -188,7 +220,7 @@ class Traveler {
     const group = repeatGroup(listId)!;
     const entries: RepeatEntry[] = [];
     for (let count = r.chance(0.5) ? r.int(1, Math.min(3, group.max)) : 0; count > 0; count -= 1) {
-      const other = new Traveler(r);
+      const other = new Traveler(r, this.wild);
       other.birth = this.birth;
       other.answers = entryAnswers(group, this.answers, {});
       for (const screen of repeatUi(listId).screens) {
@@ -211,7 +243,7 @@ class Traveler {
           for (const { id } of issues) {
             if (String(merged[id] ?? "").trim()) this.rejected.push({ id, value: merged[id]! });
             const place = PLACE_GROUPS.find((item) => [item.cityId, item.stateId, item.streetId].includes(id));
-            if (place) other.place(place.id, fields);
+            if (place) other.place(place.id, fields, true);
             else other.answer(screen, fields.find((field) => field.id === id)!, fields, true);
           }
         }
@@ -226,7 +258,7 @@ class Traveler {
     const { r } = this;
     if (field.type === "repeat") return this.repeat(field.id);
     const group = PLACE_GROUPS.find((item) => item.countryId === field.id);
-    if (group) return this.place(group.id, fields);
+    if (group) return this.place(group.id, fields, safe);
     if (PLACE_GROUPS.some((item) => [item.cityId, item.stateId, item.streetId].includes(field.id))) return;
     const toggle = screen.toggles?.[field.id];
     if (toggle) {
@@ -237,7 +269,7 @@ class Traveler {
     if (!safe && field.doesNotKnow && !parentForScreen(screen.id) && screen.id !== "previous-workplace" && r.chance(0.25)) return this.change({ [field.id]: DO_NOT_KNOW });
     if (!safe && mayLeaveOut && !field.blankDoesNotApply && r.chance(0.25)) return this.change({ [field.id]: DOES_NOT_APPLY });
     if (!safe && !field.required && !field.doesNotApply && !field.doesNotKnow && r.chance(0.5)) return;
-    this.change({ [field.id]: this.value(field, safe) });
+    this.change({ [field.id]: (this.wild && !safe && r.chance(0.5) ? noise(r, field) : undefined) ?? this.value(field, safe, screen.id) });
   }
 
   private choose(screen: DossierScreen, fields: Ds160Field[]) {
@@ -308,7 +340,7 @@ class Traveler {
         if (attempt === 7) this.stuck.push(`${screenId}: ${issue.id} (${hidden.has(issue.id) ? "hidden" : issue.message})`);
         if (screenId === "us-history" || screenId === "relatives") this.choose(step.screen, step.fields);
         const group = PLACE_GROUPS.find((item) => [item.cityId, item.stateId, item.streetId, item.countryId].includes(issue.id));
-        if (group) this.place(group.id, step.fields);
+        if (group) this.place(group.id, step.fields, true);
         else if (step.screen.checklistNone && field.type === "yesno") this.change({ [field.id]: "no" });
         else this.answer(step.screen, field, step.fields, true);
       }
@@ -330,9 +362,9 @@ class Traveler {
   }
 }
 
-export function simulateTraveler(seed: number): Simulation {
+export function simulateTraveler(seed: number, wild = false): Simulation {
   const r = random(seed);
-  const traveler = new Traveler(r);
+  const traveler = new Traveler(r, wild);
   const scanner: ScanAnswers | null = r.chance(0.7)
     ? {
         purpose: r.pick(["tourism", "family", "business", "shopping_med"] as const),
@@ -357,13 +389,13 @@ export function simulateTraveler(seed: number): Simulation {
   }
 
   // The review lists what is missing and links to each question.
-  for (let round = 0; round < 12; round += 1) {
+  for (let round = 0; round < 40; round += 1) {
     const missing = getMissingRequiredFields(US_B1B2_DS160_SCHEMA, mergeAnswers(prefill, traveler.saved));
     if (missing.length === 0) break;
     const target = traveler
       .all()
       .find(([chapter, screen]) => wizardSteps(chapter, clientFieldsForChapter(chapter, traveler.answers)).find((step) => step.screen.id === screen)!.fields.some((field) => field.id === missing[0]!.id));
-    if (!target || round === 11) {
+    if (!target || round === 39) {
       traveler.stuck.push(`review: ${missing[0]!.id} (${target ? "never settles" : "no screen"})`);
       break;
     }

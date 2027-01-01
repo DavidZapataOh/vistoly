@@ -23,19 +23,16 @@ export function readScreen(screen: DossierScreen, fields: Ds160Field[], answers:
 
 type Rule = { screens: RegExp; when: (answers: Ds160Answers) => boolean; never: RegExp };
 
-const working = (a: Ds160Answers) => ["employed", "freelance", "business"].includes(String(a.workStatus));
-
 /** Words that make no sense for someone in that situation. Written from the situations, not from the code. */
 const RULES: Rule[] = [
   { screens: /^(job|workplace)$/, when: (a) => a.workStatus === "business", never: /tu cargo|de la empresa|en qué trabajas|tu trabajo\?|dónde trabajas|cuánto ganas|estudia/i },
-  { screens: /^(job|workplace)$/, when: (a) => a.workStatus === "freelance", never: /tu cargo|de la empresa|jefe|estudia/i },
+  { screens: /^(job|workplace)$/, when: (a) => a.workStatus === "freelance", never: /tu cargo|de la empresa|jefe|estudia|negocio/i },
   { screens: /^(job|workplace)$/, when: (a) => a.workStatus === "employed", never: /negocio|estudia|carrera/i },
   { screens: /^(job|workplace)$/, when: (a) => a.workStatus === "student", never: /tu cargo|en qué trabajas|dónde trabajas|negocio|empresa\b(?!s)|desde mi casa/i },
   { screens: /^previous-(job|workplace)$/, when: (a) => a.previousJobKind === "business", never: /jefe|cargo|\bEmpresa\b|ese trabajo|de qué trabajabas|google/i },
-  { screens: /^previous-(job|workplace)$/, when: (a) => a.previousJobKind === "freelance", never: /jefe|cargo|\bEmpresa\b|ese trabajo|google/i },
+  { screens: /^previous-(job|workplace)$/, when: (a) => a.previousJobKind === "freelance", never: /jefe|cargo|\bEmpresa\b|ese trabajo|google|negocio/i },
   { screens: /^previous-(job|workplace)$/, when: (a) => a.previousJobKind === "employed", never: /tu negocio|si no tenía nombre/i },
   { screens: /^previous-workplace$/, when: (a) => a.previousWorkFromHome === "yes", never: /País|Dirección \||Teléfono|google|usabas tu celular/i },
-  { screens: /^previous-job-question$/, when: (a) => !working(a), never: /otro trabajo/i },
   { screens: /^school$/, when: (a) => a.workStatus === "student", never: /lo último/i },
   { screens: /^(former-|marriage)/, when: (a) => a.maritalStatus === "separated", never: /divorci|matrimonio anterior|^Tu ex/i },
   { screens: /^partner/, when: (a) => a.maritalStatus === "widowed", never: /vivimos|dónde vive/i },

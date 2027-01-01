@@ -65,6 +65,8 @@ export function boxText(fieldId: string, text: string): string {
   const rule = boxRule(fieldId);
   if (!rule || rule.signs === "text") return clean;
   const plain = withoutDots(clean);
+  // A name starts and ends with a letter.
+  if (rule.signs === "name") return plain.replace(/^[^A-Z0-9]+|[^A-Z0-9]+$/g, "");
   if (!ORGANIZATION.has(fieldId) || plain.length <= rule.max) return plain;
   return SHORT_ORGANIZATION.reduce((current, [long, short]) => current.replace(long, short), plain);
 }

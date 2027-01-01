@@ -1,4 +1,4 @@
-import { formatCeacPhone, formatCeacPlace, formatCeacStreet, formatCeacText } from "@/lib/ds160/format";
+import { formatCeacPhone, formatCeacPlace, formatCeacStreet, formatCeacText, transliterateToAscii } from "@/lib/ds160/format";
 import { boxRule, boxText, EMAIL_LENGTH, LISTED_PLACE_LENGTH, withoutDots } from "@/lib/ds160/limits";
 import { appliesToEntry, MAX_LIST_LENGTH, readEntries, repeatGroup } from "./repeat";
 import { ds160FieldById } from "./schema";
@@ -42,6 +42,7 @@ const PAST_DATE_FIELDS = new Set([
   "previousJobEnd",
   "schoolStart",
   "militaryStart",
+  "militaryEnd",
 ]);
 const PERSON_NAME_FIELD = /(Surnames|GivenNames|Name|previousSupervisor)$|^(surnames|givenNames|otherNames)$/;
 const NOT_A_PERSON = /^(fullNameNative|employerName|schoolName|groupName|clanName|payerName|stayName|usContactName)$/;
@@ -127,7 +128,10 @@ export function isAnswerValid(field: Ds160Field, value: Ds160AnswerValue | undef
 
   if (field.type === "date") {
     if (!isRealIsoDate(text)) return false;
-    return !PAST_DATE_FIELDS.has(field.id) || text <= new Date().toISOString().slice(0, 10);
+    const today = new Date().toISOString().slice(0, 10);
+    // "Date of Attendance To cannot be equal to or later than today", says the form.
+    if (field.id === "schoolEnd") return text < today;
+    return !PAST_DATE_FIELDS.has(field.id) || text <= today;
   }
 
   const isEmail = (value: string) => EMAIL_RE.test(value) && value.length <= EMAIL_LENGTH;
@@ -143,7 +147,10 @@ export function isAnswerValid(field: Ds160Field, value: Ds160AnswerValue | undef
   if (field.id === "passportNumber") return PASSPORT_RE.test(text.replace(/\s/g, ""));
   if (field.id === "nationalId") return NATIONAL_ID_RE.test(text.replace(/\s/g, ""));
 
+  if (/Postal$/.test(field.id)) return /\d/.test(text) && /^[A-Z0-9][A-Z0-9 -]{0,9}$/i.test(text);
   if (field.verbatim) return text.length > 0;
+  // A letter with no plain form would vanish from the middle of a name or an address.
+  if (field.type === "text" && /(?![A-Za-z])\p{L}/u.test(transliterateToAscii(text))) return false;
   if (boxRule(field.id)?.signs === "name" && !ORGANIZATION_IN_NAME.has(field.id) && /\d/.test(text)) return false;
   // What the DS-160 would take out entirely is not an answer: signs, emojis, other alphabets.
   const isPerson = PERSON_NAME_FIELD.test(field.id) && !NOT_A_PERSON.test(field.id);

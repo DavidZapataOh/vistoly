@@ -8,8 +8,10 @@ import {
   type DossierScreen,
 } from "@/lib/expediente/screens";
 import { hiddenTripFields, withTripAnswers } from "@/lib/expediente/trip";
-import { hiddenWorkFields, reversedDates, withOtherPreviousPlaces, withPreviousPlace, withWorkAnswers } from "@/lib/expediente/work";
-import { stepIssues } from "@/lib/visa-engine/answer-validation";
+import { boxFor, boxText } from "@/lib/ds160/limits";
+import { formatCeacText } from "@/lib/ds160/format";
+import { datesAgainstBirth, hiddenWorkFields, reversedDates, withOtherPreviousPlaces, withPreviousPlace, withWorkAnswers } from "@/lib/expediente/work";
+import { isDoesNotApply, stepIssues } from "@/lib/visa-engine/answer-validation";
 import type { Ds160Answers, Ds160Field } from "@/lib/visa-engine/ds160/types";
 
 export type WizardStep = { screen: DossierScreen; fields: Ds160Field[] };
@@ -53,9 +55,26 @@ const DATES_IN_ORDER = [
   ["passportIssueDate", "passportExpiryDate", "El vencimiento debe ser después de la expedición."],
 ] as const;
 
+/** These answers hold a person, or a company or hotel: only the second have numbers, and each box has its own room. */
+function sharedNames(fields: Ds160Field[], answers: Ds160Answers): Array<{ id: string; message: string }> {
+  return fields.flatMap(({ id }) => {
+    if (!["payerName", "usContactName", "stayName"].includes(id) || isDoesNotApply(answers[id])) return [];
+    const name = String(answers[id] ?? "");
+    const organization = id === "stayName" ? answers.stayType === "hotel" : boxFor(id, answers) !== id;
+    if (organization) return boxText("employerName", name).length > 75 ? [{ id, message: "En el DS-160 caben 75 letras. Escríbelo más corto." }] : [];
+    return /\d/.test(name) || !/[A-Z]/.test(formatCeacText(name)) ? [{ id, message: "Escribe solo el nombre, sin números." }] : [];
+  });
+}
+
 /** What keeps the traveler on this screen. */
 export function screenIssues(fields: Ds160Field[], answers: Ds160Answers): Array<{ id: string; message: string }> {
   const issues = stepIssues(fields, answers);
+  const impossible = datesAgainstBirth(answers)
+    .filter((id) => fields.some((field) => field.id === id))
+    .map((id) => ({ id, message: /^(father|mother)/.test(id) ? "Esta fecha es después de que naciste." : "Esta fecha es de antes de que nacieras." }));
+  for (const issue of [...impossible, ...sharedNames(fields, answers)]) {
+    if (!issues.some((item) => item.id === issue.id)) issues.push(issue);
+  }
   if (fields.some((item) => item.id === "arrivalDate") && !issues.some((issue) => issue.id === "arrivalDate")) {
     // The traveler's day can be behind the server's, so yesterday still passes.
     const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);

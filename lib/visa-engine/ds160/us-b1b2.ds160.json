@@ -3505,26 +3505,42 @@
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "previousJobKind",
       "chapter": "trabajo-estudios",
-      "labelEs": "¿Cómo trabajabas?",
+      "labelEs": "¿Qué hacías antes?",
       "type": "select",
       "options": [
         {
           "value": "employed",
-          "labelEs": "Era empleado o empleada"
+          "labelEs": "Tuve un empleo"
         },
         {
           "value": "freelance",
-          "labelEs": "Trabajaba por mi cuenta"
+          "labelEs": "Trabajé por mi cuenta"
         },
         {
           "value": "business",
-          "labelEs": "Tenía un negocio"
+          "labelEs": "Tuve un negocio"
+        },
+        {
+          "value": "student",
+          "labelEs": "Solo estudié"
+        },
+        {
+          "value": "homemaker",
+          "labelEs": "Solo me dediqué al hogar"
+        },
+        {
+          "value": "retired",
+          "labelEs": "Solo recibí pensión"
+        },
+        {
+          "value": "unemployed",
+          "labelEs": "No trabajé"
+        },
+        {
+          "value": "same",
+          "labelEs": "Nada más, sigo en lo de ahora"
         }
       ],
-      "showIf": {
-        "field": "previouslyEmployed",
-        "equals": "yes"
-      },
       "mapsTo": {
         "ds160": "Not on the DS-160",
         "ceacPage": "none"
@@ -3690,7 +3706,10 @@
       "type": "text",
       "showIf": {
         "field": "previousJobKind",
-        "notEquals": "business"
+        "in": [
+          "employed",
+          "freelance"
+        ]
       },
       "mapsTo": {
         "ds160": "Job Title",

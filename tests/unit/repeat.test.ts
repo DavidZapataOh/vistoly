@@ -40,7 +40,7 @@ describe("answers the DS-160 repeats", () => {
   });
 
   it("gives each entry its own boxes and its own translation", () => {
-    const answers = withJobs(JSON.stringify([{ ...JOB, previousEmployer: "Éxito", previousJobDuties: "Vendía ropa" }, { previousEmployer: "Ara" }]));
+    const answers = withJobs(JSON.stringify([{ ...JOB, previousEmployer: "Éxito", previousJobDuties: "Vendía ropa" }, { previousJobKind: "employed", previousEmployer: "Ara" }]));
     const texts = pendingTexts(US_B1B2_DS160_SCHEMA, answers);
     expect(texts).toMatchObject({ previousJobDuties: "Atendía la caja", "previousJobDuties~2": "Vendía ropa" });
     const translated = { ...answers, [TRANSLATIONS_KEY]: withTranslations(answers, texts, { "previousJobDuties~2": "I sold clothes" }) };

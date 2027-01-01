@@ -4,6 +4,7 @@ import { buildDs160VerificationPdf } from "@/lib/ds160/pdf";
 import { formatCeacPhone, formatCeacPlace, formatCeacStreet, formatCeacText } from "@/lib/ds160/format";
 import { boxText, withoutDots } from "@/lib/ds160/limits";
 import { pendingTexts, TRANSLATIONS_KEY, withTranslations } from "@/lib/ds160/translate";
+import { evaluateDs160Coherence } from "@/lib/visa-engine/coherence-ds160";
 import { screenIssues } from "@/lib/expediente/wizard";
 import { fieldIssue } from "@/lib/visa-engine/answer-validation";
 import divipola from "@/lib/geo/divipola-places.json";
@@ -19,13 +20,31 @@ const COUNT = Number(process.env.SIMULATED_PROFILES ?? 200);
 const field = (id: string) => US_B1B2_DS160_SCHEMA.fields.find((item) => item.id === id)!;
 
 describe("simulated travelers", () => {
+  it("never leave in the guide something the DS-160 refuses, whatever they type", () => {
+    const problems: string[] = [];
+    for (let seed = FIRST; seed < FIRST + COUNT; seed += 1) {
+      const { answers, stuck } = simulateTraveler(seed, true);
+      const texts = pendingTexts(US_B1B2_DS160_SCHEMA, answers);
+      const translated = { ...answers, [TRANSLATIONS_KEY]: withTranslations(answers, texts, texts) };
+      for (const item of stuck) problems.push(`${seed} stuck ${item}`);
+      // Two things can be true on a screen and still need fixing: the review stops those.
+      const stopped = evaluateDs160Coherence({ ds160: answers }).filter((flag) => flag.severity === "roja").map((flag) => flag.ruleId);
+      for (const item of fillForm(buildCeacPages(translated), translated)) {
+        if (item.box === "passportExpiryDate" && item.code === "in the past" && stopped.includes("passport_expired")) continue;
+        if (item.box === "birthDate" && item.code === "ends before it starts" && stopped.includes("date_against_birth")) continue;
+        problems.push(`${seed} ${item.code} ${item.box}: ${JSON.stringify(item.value)}`);
+      }
+    }
+    expect(problems).toEqual([]);
+  }, 280_000);
+
   it("finish the dossier and get a guide the DS-160 accepts", () => {
     const problems: string[] = [];
     const pairs = new Set<string>();
     for (let seed = FIRST; seed < FIRST + COUNT; seed += 1) {
       const { answers, rejected, stuck, seen } = simulateTraveler(seed);
       for (const item of nonsense(seen)) problems.push(`${seed} nonsense ${item}`);
-      for (const item of seen) if (item.screen === "previous-job") pairs.add(`${String(item.answers.workStatus)} ${String(item.answers.previousJobKind)}`);
+      for (const item of seen) if (item.screen === "previous-job-question") pairs.add(`${String(item.answers.workStatus)} ${String(item.answers.previousJobKind)}`);
       const texts = pendingTexts(US_B1B2_DS160_SCHEMA, answers);
       const translated = { ...answers, [TRANSLATIONS_KEY]: withTranslations(answers, texts, texts) };
       for (const item of stuck) problems.push(`${seed} stuck ${item}`);
@@ -33,8 +52,8 @@ describe("simulated travelers", () => {
       for (const item of fillForm(buildCeacPages(translated), translated)) problems.push(`${seed} ${item.code} ${item.box}: ${item.value}`);
     }
     expect(problems).toEqual([]);
-    // Seven situations today with each kind of earlier job.
-    if (COUNT >= 200) expect(pairs.size).toBe(21);
+    // Every situation today with every one before, since neither says anything about the other.
+    if (COUNT >= 1000) expect(pairs.size).toBe(56);
   }, 280_000);
 });
 
@@ -66,6 +85,12 @@ describe("answers that the DS-160 would refuse", () => {
     ["visitPlaces", `Miami, ${"x".repeat(41)}`],
     ["surnames", "Ruiz 2"],
     ["lastStayDays", 1000],
+    ["homePostal", "no tiene"],
+    ["homePostal", "05002112345"],
+    ["schoolEnd", new Date().toISOString().slice(0, 10)],
+    ["militaryEnd", future],
+    ["homeStreet", "Calle 李 10"],
+    ["homeStreet", "x".repeat(41)],
   ])("%s does not accept %s", (id, value) => {
     expect(fieldIssue(field(id), value)).toBeTruthy();
   });
@@ -75,6 +100,15 @@ describe("answers that the DS-160 would refuse", () => {
     expect(issues(["marriageEndDate"], { marriageDate: "2015-01-01", marriageEndDate: "2010-01-01" })).toEqual(["marriageEndDate"]);
     expect(issues(["passportExpiryDate"], { passportIssueDate: "2024-01-01", passportExpiryDate: "2023-01-01" })).toEqual(["passportExpiryDate"]);
     expect(issues(["arrivalDate"], { arrivalDate: "2020-01-01" })).toEqual(["arrivalDate"]);
+    expect(issues(["jobStartDate"], { birthDate: "1990-01-01", jobStartDate: "1980-01-01" })).toEqual(["jobStartDate"]);
+    expect(issues(["fatherBirthDate"], { birthDate: "1990-01-01", fatherBirthDate: "1995-01-01" })).toEqual(["fatherBirthDate"]);
+  });
+
+  it("knows a person from a company in the boxes they share", () => {
+    const name = (value: string, answers: Record<string, string>) => screenIssues([field("payerName")], { payerName: value, ...answers }).length;
+    expect(name("Ana 2", { payer: "other" })).toBe(1);
+    expect(name("Grupo 2 SAS", { payer: "company" })).toBe(0);
+    expect(name("Grupo ".repeat(14), { payer: "company" })).toBe(1);
   });
 });
 

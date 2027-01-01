@@ -18,6 +18,15 @@ export function isWorking(answers: Ds160Answers): boolean {
   return WORKING.has(text(answers.workStatus));
 }
 
+function isWorkKind(kind: unknown): boolean {
+  return WORKING.has(text(kind));
+}
+
+/** Another entry of the list is always work. The first question also takes everything that was not. */
+export function previousKindOptions<T extends { value: string }>(options: T[], screenId: string): T[] {
+  return screenId === "previous-job-question" ? options : options.filter((option) => isWorkKind(option.value));
+}
+
 export function isStudent(answers: Ds160Answers): boolean {
   return answers.workStatus === "student";
 }
@@ -44,6 +53,9 @@ export function withWorkAnswers(answers: Ds160Answers, change: Ds160Answers): Ds
       patch.monthlyIncome = "";
     }
   }
+
+  // The DS-160 only asks whether there was an earlier job. Studies go in their own section.
+  if ("previousJobKind" in change) patch.previouslyEmployed = change.previousJobKind ? (isWorkKind(change.previousJobKind) ? "yes" : "no") : "";
 
   const merged = { ...answers, ...patch };
   if (merged.workFromHome === "yes" && isWorking(merged)) {
@@ -104,6 +116,7 @@ export function supervisorUnknownAnswers(unknown: boolean): Ds160Answers {
 
 export function hiddenWorkFields(screenId: string, answers: Ds160Answers): Set<string> {
   // The rest of the questions depend on this one.
+  if (screenId === "previous-job-question") return new Set(["previouslyEmployed"]);
   if (screenId === "previous-job" && !text(answers.previousJobKind)) {
     return new Set(["previousEmployer", "previousJobTitle", "previousJobDuties", "previousJobStart", "previousJobEnd"]);
   }
@@ -128,10 +141,9 @@ export function workTitle(screenId: string, answers: Ds160Answers): string | nul
     case "workplace":
       if (isStudent(answers)) return "¿Dónde estudias?";
       return answers.workStatus === "business" ? "¿Dónde queda tu negocio?" : null;
-    case "previous-job-question":
-      return isWorking(answers) ? null : "¿Has trabajado o tenido un negocio alguna vez?";
     case "previous-job":
-      return past === "business" ? "El negocio que tenías" : null;
+      if (past === "business") return "El negocio que tenías";
+      return past === "freelance" ? "Cuando trabajabas por tu cuenta" : null;
     case "previous-workplace":
       if (past === "business") return "¿Dónde quedaba tu negocio?";
       return past === "freelance" ? "¿Dónde trabajabas?" : null;
@@ -158,7 +170,7 @@ function currentLabels(answers: Ds160Answers): Record<string, string> {
       attendedSchool: "No he estudiado en otro lugar",
     };
   }
-  if (answers.workStatus === "freelance") return { employerName: "Nombre de tu negocio", jobTitle: "¿De qué trabajas?" };
+  if (answers.workStatus === "freelance") return { employerName: "¿Con qué nombre trabajas?", jobTitle: "¿De qué trabajas?" };
   if (answers.workStatus === "business") {
     return {
       employerName: "Nombre de tu negocio",
@@ -172,7 +184,7 @@ function currentLabels(answers: Ds160Answers): Record<string, string> {
 }
 
 function previousLabels(answers: Ds160Answers): Record<string, string> {
-  if (answers.previousJobKind === "freelance") return { previousEmployer: "Nombre de tu negocio", previousJobTitle: "¿De qué trabajabas?" };
+  if (answers.previousJobKind === "freelance") return { previousEmployer: "¿Con qué nombre trabajabas?", previousJobTitle: "¿De qué trabajabas?" };
   if (answers.previousJobKind === "business") {
     return {
       previousEmployer: "Nombre de tu negocio",
@@ -198,6 +210,8 @@ export function workHints(answers: Ds160Answers): Record<string, string> {
   const hints: Record<string, string> = hadNoBoss(answers) ? { previousEmployer: "Si no tenía nombre, escribe el tuyo" } : {};
   if (isStudent(answers)) hints.jobDuties = "Administración de empresas, quinto semestre";
   if (answers.workStatus === "freelance" || answers.workStatus === "business") hints.employerName = "Si no tiene nombre, escribe el tuyo";
+  if (answers.previousJobKind === "freelance") hints.previousEmployer = "Tu nombre o el de tu marca";
+  if (answers.workStatus === "freelance") hints.employerName = "Tu nombre o el de tu marca";
   if (answers.workStatus === "freelance") hints.jobTitle = "Electricista, diseñadora...";
   if (answers.workStatus === "business") hints.jobTitle = "Panadería, taller, tienda de ropa...";
   return hints;
@@ -216,4 +230,17 @@ export function reversedDates(answers: Ds160Answers): string[] {
     const to = text(answers[end]);
     return from !== "" && to !== "" && to < from;
   }).map(([, end]) => end);
+}
+
+const AFTER_BIRTH = ["passportIssueDate", "lastArrivalDate", "visaIssueDate", "marriageDate", "jobStartDate", "previousJobStart", "schoolStart", "militaryStart"];
+
+/** Dates from before the person was born, and parents born after their child. */
+export function datesAgainstBirth(answers: Ds160Answers): string[] {
+  const birth = text(answers.birthDate);
+  const date = (id: string) => (/^\d{4}-/.test(text(answers[id])) ? text(answers[id]) : "");
+  if (!birth) return [];
+  return [
+    ...AFTER_BIRTH.filter((id) => date(id) && date(id) < birth),
+    ...["fatherBirthDate", "motherBirthDate"].filter((id) => date(id) >= birth),
+  ];
 }

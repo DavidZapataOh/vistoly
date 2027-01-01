@@ -19,9 +19,12 @@ function askAgain(id: string, titleEs: string, change: Partial<DossierScreen> = 
 
 const UI: Record<string, RepeatUi> = {
   otherPreviousJobs: {
-    addEs: "Agregar otro trabajo o negocio",
+    addEs: "Agregar algo más",
     screens: [
-      askAgain("previous-job", "Otro trabajo o negocio"),
+      askAgain("previous-job", "¿Qué más hacías?", {
+        fields: ["previousJobKind", ...SCREENS.get("previous-job")!.fields],
+        labels: { previousJobKind: "Elige una" },
+      }),
       askAgain("previous-workplace", "¿Dónde quedaba ese trabajo?", { toggles: SCREENS.get("previous-workplace")!.toggles }),
     ],
   },
@@ -99,7 +102,7 @@ export function entrySummary(listId: string, entry: Ds160Answers | RepeatEntry):
   const range = (start: string, end: string) => joined([monthOf(entry[start]), monthOf(entry[end])], " – ");
   switch (listId) {
     case "otherPreviousJobs":
-      return { title: text("previousEmployer"), detail: entry.previousJobKind === "business" ? "Negocio propio" : text("previousJobTitle"), dates: range("previousJobStart", "previousJobEnd") };
+      return { title: text("previousEmployer"), detail: ({ business: "Negocio propio", freelance: joined(["Por tu cuenta", text("previousJobTitle")], " · ") } as Record<string, string>)[String(entry.previousJobKind)] ?? text("previousJobTitle"), dates: range("previousJobStart", "previousJobEnd") };
     case "otherSchools":
       return { title: text("schoolName"), detail: text("schoolCourse"), dates: range("schoolStart", "schoolEnd") };
     case "otherCompanions":

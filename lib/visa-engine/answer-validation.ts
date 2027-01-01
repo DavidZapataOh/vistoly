@@ -48,10 +48,12 @@ export function fieldIssue(field: Ds160Field, value: Ds160AnswerValue | undefine
     if (field.id === "birthDate" && value.trim() > new Date().toISOString().slice(0, 10)) {
       return "La fecha de nacimiento no puede ser futura.";
     }
+    if (field.id === "schoolEnd" && /^(19|20)\d/.test(value.trim())) return "El DS-160 pide una fecha que ya pasó. Si todavía estudias ahí, pon la de ayer.";
     return /^(18[5-9]|19|20)\d/.test(value.trim()) && value.trim() > new Date().toISOString().slice(0, 10) ? "Esta fecha no puede ser futura." : "Revisa la fecha.";
   }
   if (field.id === "passportNumber" && typeof value === "string" && value.trim()) return "Revisa el número de pasaporte.";
   if ((field.type === "tel" || field.id === "otherPhones") && typed) return "Revisa el teléfono.";
+  if (/Postal$/.test(field.id) && typed) return "Revisa el código postal.";
   if (field.id === "visaLostYear" && typed) return "Revisa el año.";
   if ((field.id === "usSsn" || field.id === "usTaxId") && typed) return "Este número tiene 9 dígitos.";
   if ((field.type === "text" || field.type === "textarea") && typed) return "Escríbelo con letras de la A a la Z.";

@@ -36,6 +36,7 @@ import {
 import {
   isStudent,
   isSupervisorUnknown,
+  previousKindOptions,
   supervisorUnknownAnswers,
   withPreviousPlace,
 } from "@/lib/expediente/work";
@@ -412,7 +413,8 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
                     scanHref={current.screen.id === "passport" && canScan ? "/pasaporte" : undefined}
                     onOpenEntry={(listId, index) => goToEntry({ listId, index, part: 0 })}
                     onOpenFirst={(listId) => {
-                      const ids = repeatGroup(listId)!.fields;
+                      // The kind of job has its own question, and only an old answer lacks it.
+                      const ids = repeatGroup(listId)!.fields.filter((id) => id !== "previousJobKind" || !answers.previousJobKind);
                       setErrors({});
                       setStep(steps.findIndex((item) => item.fields.some((itemField) => ids.includes(itemField.id))));
                       window.scrollTo(0, 0);
@@ -561,7 +563,9 @@ function ScreenFields({
               .map((option) =>
                 option.value === "other" && answers.stayType === "host" ? { ...option, labelEs: "Sí, otra persona" } : option,
               )
-          : field.id === "usContactRelationship"
+          : field.id === "previousJobKind"
+            ? previousKindOptions(field.options ?? [], screen.id)
+            : field.id === "usContactRelationship"
             ? field.options?.filter((option) => option.value !== "hotel")
             : field.options,
     }));

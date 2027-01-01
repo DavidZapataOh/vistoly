@@ -27,6 +27,7 @@ const SELECT_DEFAULTS: Record<string, string> = {
   tripPurpose: "tourism",
   payer: "self",
   workStatus: "retired",
+  previousJobKind: "same",
 };
 
 function defaultValue(field: Ds160Field): Ds160AnswerValue {

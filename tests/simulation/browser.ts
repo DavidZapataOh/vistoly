@@ -7,7 +7,7 @@ import { checklistItems, type DossierScreen } from "@/lib/expediente/screens";
 import { entryTitle } from "@/lib/expediente/screen-copy";
 import { entryFields, repeatUi } from "@/lib/expediente/repeat-screens";
 import { contactSourceAllowed, US_HISTORY_OPTIONS, usHistory } from "@/lib/expediente/trip";
-import { isSupervisorUnknown } from "@/lib/expediente/work";
+import { isSupervisorUnknown, previousKindOptions } from "@/lib/expediente/work";
 import { hiddenScreenFields, wizardSteps } from "@/lib/expediente/wizard";
 import countries from "@/lib/geo/countries.json";
 import divipola from "@/lib/geo/divipola-places.json";
@@ -77,7 +77,7 @@ export class BrowserTraveler {
       const other = new BrowserTraveler(page, wanted, saved);
       const { screens } = repeatUi(listId);
       for (const [part, screen] of screens.entries()) {
-        await expect(page.getByRole("heading", { level: 1, name: part === 0 ? screen.titleEs : entryTitle(screen, wanted) })).toBeVisible();
+        await expect(page.getByRole("heading", { level: 1, name: entryTitle(screen, wanted) })).toBeVisible();
         const fields = entryFields(listId, screen, wanted);
         if (screen.id === "previous-workplace" && wanted.previousJobKind === "employed" && isSupervisorUnknown(wanted)) {
           await page.getByLabel("No recuerdo a mi jefe").check();
@@ -85,6 +85,7 @@ export class BrowserTraveler {
         }
         const placed = new Set<string>();
         for (const field of fields) {
+          if (hiddenScreenFields(screen.id, wanted).has(field.id)) continue;
           const place = PLACE_GROUPS.find((item) => [item.countryId, item.cityId, item.stateId, item.streetId].includes(field.id));
           if (place ? placed.has(place.id) : text(wanted[field.id]) === "" || text(saved[field.id]) === text(wanted[field.id])) continue;
           if (place) placed.add(place.id);
@@ -124,7 +125,8 @@ export class BrowserTraveler {
     } else if (field.type === "select" || field.type === "yesno") {
       if ((await control.evaluate((element) => element.tagName)) === "SELECT") await control.selectOption(text(value));
       else {
-        const options = (field.options ?? []).filter((option) => field.id !== "contactSource" || contactSourceAllowed(option.value, this.saved));
+        const offered = field.id === "previousJobKind" ? previousKindOptions(field.options ?? [], screen.id) : (field.options ?? []);
+        const options = offered.filter((option) => field.id !== "contactSource" || contactSourceAllowed(option.value, this.saved));
         await control.getByRole("button").nth(options.findIndex((option) => option.value === value)).click();
       }
     } else if ((await control.evaluate((element) => element.tagName)) === "SELECT") await control.selectOption(text(value));

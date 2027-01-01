@@ -14,7 +14,7 @@ export function screenTitle(screen: DossierScreen, answers: Ds160Answers): strin
 
 /** Title while another entry of a list is written. Only the kind of job changes it. */
 export function entryTitle(screen: DossierScreen, answers: Ds160Answers): string {
-  return (screen.id.startsWith("previous-") ? workTitle(screen.id, answers) : null) ?? screen.titleEs;
+  return (screen.id === "previous-workplace" ? workTitle(screen.id, answers) : null) ?? screen.titleEs;
 }
 
 export function screenNote(screen: DossierScreen, answers: Ds160Answers): string | undefined {

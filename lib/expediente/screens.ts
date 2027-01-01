@@ -440,6 +440,7 @@ export const DOSSIER_SCREENS: DossierScreen[] = [
     id: "work-status",
     chapter: "trabajo-estudios",
     titleEs: "¿A qué te dedicas?",
+    noteEs: "Si haces varias cosas, elige la principal.",
     titleAsks: "workStatus",
     fields: [
       "workStatus",
@@ -497,19 +498,17 @@ export const DOSSIER_SCREENS: DossierScreen[] = [
   {
     id: "previous-job-question",
     chapter: "trabajo-estudios",
-    titleEs: "¿Tuviste otro trabajo o negocio en los últimos 5 años?",
-    titleAsks: "previouslyEmployed",
-    fields: [
-      "previouslyEmployed",
-    ],
+    titleEs: "¿Qué hacías antes, en los últimos 5 años?",
+    titleAsks: "previousJobKind",
+    noteEs: "Si trabajaste en algo, elige lo más reciente. Después agregas lo demás.",
+    fields: ["previousJobKind", "previouslyEmployed"],
   },
   {
     id: "previous-job",
     chapter: "trabajo-estudios",
-    titleEs: "Tu trabajo anterior",
+    titleEs: "Tu empleo anterior",
     noteEs: "Si no recuerdas el día exacto, pon el 1 de ese mes.",
     fields: [
-      "previousJobKind",
       "previousEmployer",
       "previousJobTitle",
       "previousJobDuties",
@@ -557,8 +556,8 @@ export const DOSSIER_SCREENS: DossierScreen[] = [
   {
     id: "job-list",
     chapter: "trabajo-estudios",
-    titleEs: "Tus trabajos y negocios anteriores",
-    noteEs: "Agrega los otros de los últimos 5 años. Lo que haces ahora no va aquí.",
+    titleEs: "A lo que te dedicaste antes",
+    noteEs: "Si hubo algo más en los últimos 5 años, agrégalo. Lo de ahora no va aquí, y tus estudios van después.",
     fields: ["otherPreviousJobs"],
   },
   {

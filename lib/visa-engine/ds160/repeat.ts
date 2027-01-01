@@ -109,7 +109,9 @@ export function entryAnswers(group: RepeatGroup, answers: Ds160Answers, entry: R
 export function appliesToEntry(group: RepeatGroup, field: Ds160Field, entry: Ds160Answers): boolean {
   const rule = field.showIf;
   if (!rule || !group.fields.includes(rule.field)) return true;
-  return rule.notEquals !== undefined ? entry[rule.field] !== rule.notEquals : entry[rule.field] === rule.equals;
+  const answer = entry[rule.field];
+  if (rule.in) return rule.in.includes(answer ?? null);
+  return rule.notEquals !== undefined ? answer !== rule.notEquals : answer === rule.equals;
 }
 
 /** Id of a question for the second entry on, such as schoolName~2. */

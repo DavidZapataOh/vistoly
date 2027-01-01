@@ -24,21 +24,21 @@ const shot = async (page: Page, name: string) => (process.env.SHOT ? (await page
 test("another job is asked like the first one and stays in the list", async ({ page }) => {
   const saved = await openDossier(page, "trabajo-estudios?pregunta=otherPreviousJobs", JOB);
   const cards = page.locator(".ex-entry");
-  await expect(page.getByRole("heading", { name: "Tus trabajos y negocios anteriores" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "A lo que te dedicaste antes" })).toBeVisible();
   await expect(cards).toHaveCount(1);
   await expect(cards.first()).toContainText("Almacenes Éxito");
   await expect(cards.first()).toContainText("mar 2022 – may 2024");
   await expect(button(page, "Quitar Almacenes Éxito")).toHaveCount(0);
 
   // Opened by mistake, it leaves nothing behind.
-  await button(page, "+ Agregar otro trabajo o negocio").click();
+  await button(page, "+ Agregar algo más").click();
   await button(page, "Anterior").click();
   await expect(cards).toHaveCount(1);
 
-  await button(page, "+ Agregar otro trabajo o negocio").click();
-  await expect(page.getByRole("heading", { name: "Otro trabajo o negocio" })).toBeVisible();
+  await button(page, "+ Agregar algo más").click();
+  await expect(page.getByRole("heading", { name: "¿Qué más hacías?" })).toBeVisible();
   await expect(page.locator("#previousEmployer")).toHaveCount(0);
-  await button(page, "Era empleado o empleada").click();
+  await button(page, "Tuve un empleo").click();
   await expect(page.getByLabel("Empresa")).toHaveValue("");
   await page.getByLabel("Empresa").fill("Panadería La Espiga");
   await shot(page, "1-otro");
@@ -84,7 +84,7 @@ test("another job is asked like the first one and stays in the list", async ({ p
 test("the first one is edited in its own screen", async ({ page }) => {
   await openDossier(page, "trabajo-estudios?pregunta=otherPreviousJobs", JOB);
   await button(page, "Editar Almacenes Éxito").click();
-  await expect(page.getByRole("heading", { name: "Tu trabajo anterior" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Tu empleo anterior" })).toBeVisible();
   await expect(page.getByLabel("Empresa")).toHaveValue("Almacenes Éxito");
 });
 
@@ -112,15 +112,17 @@ test("what was written in the old box becomes an entry to complete", async ({ pa
 
 test("someone who had a business is never asked for a boss or a position", async ({ page }) => {
   const home = { homeCountry: "COL", homeStreet: "Calle 9", homeCity: "Cali", homeState: "Valle del Cauca", primaryPhone: "3001112233" };
-  const saved = await openDossier(page, "trabajo-estudios?pregunta=previouslyEmployed", { ...home, workStatus: "business", previouslyEmployed: "yes" });
-  await expect(page.getByRole("heading", { name: "¿Tuviste otro trabajo o negocio en los últimos 5 años?" })).toBeVisible();
-  await button(page, "Continuar").click();
-  await shot(page, "1-como");
+  const saved = await openDossier(page, "trabajo-estudios?pregunta=previouslyEmployed", { ...home, workStatus: "student" });
+  await expect(page.getByRole("heading", { name: "¿Qué hacías antes, en los últimos 5 años?" })).toBeVisible();
+  await expect(button(page, "Tuve un negocio")).toBeVisible();
+  await shot(page, "1-antes");
   await button(page, "Continuar").click();
   await expect(page.locator("#previousJobKind-error")).toBeVisible();
+  await button(page, "Tuve un negocio").click();
+  await button(page, "Continuar").click();
+  await expect(page.getByRole("heading", { name: "El negocio que tenías" })).toBeVisible();
 
   const answerBusiness = async (name: string) => {
-    await button(page, "Tenía un negocio").click();
     await expect(page.getByText(/cargo|Empresa/)).toHaveCount(0);
     await page.getByLabel("Nombre de tu negocio").fill(name);
     await page.getByLabel("¿Qué hacías en tu negocio?").fill("Vendía comida");
@@ -138,7 +140,9 @@ test("someone who had a business is never asked for a boss or a position", async
   await expect(page.locator(".ex-entry")).toContainText("Negocio propio");
 
   // The next one asks the same way.
-  await button(page, "+ Agregar otro trabajo o negocio").click();
+  await button(page, "+ Agregar algo más").click();
+  await expect(button(page, "Solo estudié")).toHaveCount(0);
+  await button(page, "Tuve un negocio").click();
   await answerBusiness("Arepas Ana");
   await button(page, "Continuar").click();
   await expect(page.getByText(/jefe/)).toHaveCount(0);
@@ -149,4 +153,12 @@ test("someone who had a business is never asked for a boss or a position", async
   await shot(page, "3-negocios");
   await expect.poll(() => JSON.parse(String(saved.otherPreviousJobs || "[]"))[0]?.previousEmployerStreet).toBe("Calle 9");
   expect(saved.previousEmployerPhone).toBe("3001112233");
+});
+
+test("someone who did not work before goes straight to their studies", async ({ page }) => {
+  const saved = await openDossier(page, "trabajo-estudios?pregunta=previousJobKind", { workStatus: "business" });
+  await button(page, "Solo me dediqué al hogar").click();
+  await button(page, "Continuar").click();
+  await expect(page.getByRole("heading", { name: "¿Qué fue lo último que estudiaste?" })).toBeVisible();
+  await expect.poll(() => saved.previouslyEmployed).toBe("no");
 });

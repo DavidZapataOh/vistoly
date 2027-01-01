@@ -1,4 +1,5 @@
-import { reversedDates } from "@/lib/expediente/work";
+import { ds160FieldById } from "@/lib/visa-engine/ds160/schema";
+import { datesAgainstBirth, reversedDates } from "@/lib/expediente/work";
 import type { Axis, FlagSeverity } from "@/lib/db/types";
 import type { ScanAnswers } from "@/lib/visa-engine/types";
 import type { Ds160Answers } from "@/lib/visa-engine/ds160/types";
@@ -204,6 +205,21 @@ export function evaluateDs160Coherence(input: {
         titleEs: copy.titleEs,
         detailEs: "La fecha en que terminaste debe ser posterior a la fecha en que empezaste.",
         chapter: copy.chapter,
+      }),
+    );
+  }
+
+  const impossible = datesAgainstBirth(answers)[0];
+  if (impossible) {
+    flags.push(
+      flag({
+        ruleId: "date_against_birth",
+        severity: "roja",
+        axis: "coherencia",
+        citation: null,
+        titleEs: "Hay una fecha que no cuadra con tu nacimiento",
+        detailEs: "Revisa tu fecha de nacimiento y las demás fechas que pusiste.",
+        chapter: ds160FieldById(impossible)?.chapter ?? "pasaporte-personal",
       }),
     );
   }
