@@ -8,7 +8,7 @@ import {
   type DossierScreen,
 } from "@/lib/expediente/screens";
 import { hiddenTripFields, withTripAnswers } from "@/lib/expediente/trip";
-import { hiddenWorkFields, reversedDates, withWorkAnswers } from "@/lib/expediente/work";
+import { hiddenWorkFields, reversedDates, withOtherPreviousPlaces, withPreviousPlace, withWorkAnswers } from "@/lib/expediente/work";
 import { stepIssues } from "@/lib/visa-engine/answer-validation";
 import type { Ds160Answers, Ds160Field } from "@/lib/visa-engine/ds160/types";
 
@@ -23,7 +23,7 @@ export function wizardSteps(chapterId: string, fields: Ds160Field[]): WizardStep
 
 /** Everything that follows from a change in another answer. */
 function withDerivedAnswers(answers: Ds160Answers, change: Ds160Answers): Ds160Answers {
-  return withWorkAnswers(answers, withTripAnswers(answers, change));
+  return withOtherPreviousPlaces(answers, withPreviousPlace(answers, withWorkAnswers(answers, withTripAnswers(answers, change))));
 }
 
 function withSocialAnswer(answers: Ds160Answers, change: Ds160Answers): Ds160Answers {

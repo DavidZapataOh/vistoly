@@ -4,6 +4,7 @@ import { PLACE_GROUPS } from "@/components/app/place-fields";
 import { clientChapters, clientFieldsForChapter } from "@/lib/expediente/client-schema";
 import { isParentUnknown, parentForScreen, relativesInUs, RELATIVES_OPTIONS } from "@/lib/expediente/family";
 import { checklistItems, type DossierScreen } from "@/lib/expediente/screens";
+import { entryTitle } from "@/lib/expediente/screen-copy";
 import { entryFields, repeatUi } from "@/lib/expediente/repeat-screens";
 import { contactSourceAllowed, US_HISTORY_OPTIONS, usHistory } from "@/lib/expediente/trip";
 import { isSupervisorUnknown } from "@/lib/expediente/work";
@@ -76,9 +77,9 @@ export class BrowserTraveler {
       const other = new BrowserTraveler(page, wanted, saved);
       const { screens } = repeatUi(listId);
       for (const [part, screen] of screens.entries()) {
-        await expect(page.getByRole("heading", { level: 1, name: screen.titleEs })).toBeVisible();
-        const fields = entryFields(screen);
-        if (screen.id === "previous-workplace" && isSupervisorUnknown(wanted)) {
+        await expect(page.getByRole("heading", { level: 1, name: entryTitle(screen, wanted) })).toBeVisible();
+        const fields = entryFields(listId, screen, wanted);
+        if (screen.id === "previous-workplace" && wanted.previousJobKind === "employed" && isSupervisorUnknown(wanted)) {
           await page.getByLabel("No recuerdo a mi jefe").check();
           await other.savedAs("previousSupervisor");
         }
@@ -148,7 +149,7 @@ export class BrowserTraveler {
       await page.getByLabel(/^No sé nada de/).check();
       await this.savedAs(`${parent}GivenNames`);
     }
-    if (screen.id === "previous-workplace" && isSupervisorUnknown(wanted)) {
+    if (screen.id === "previous-workplace" && wanted.previousJobKind === "employed" && isSupervisorUnknown(wanted)) {
       await page.getByLabel("No recuerdo a mi jefe").check();
       await this.savedAs("previousSupervisor");
     }

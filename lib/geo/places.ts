@@ -77,12 +77,15 @@ export function searchPlaces(places: DivipolaPlace[], query: string, limit = 8):
 export function searchCountries(countries: CountryOption[], query: string, limit = 8): CountryOption[] {
   const needle = normalizeSearch(query);
   if (!needle) return countries.slice(0, limit);
+  // Guinea comes before Guinea Ecuatorial once the whole name is there.
+  const exact: CountryOption[] = [];
   const starts: CountryOption[] = [];
   const contains: CountryOption[] = [];
   for (const country of countries) {
     const haystack = normalizeSearch(`${country.name} ${country.code}`);
-    if (haystack.startsWith(needle) || normalizeSearch(country.name).startsWith(needle)) starts.push(country);
+    if (normalizeSearch(country.name) === needle) exact.push(country);
+    else if (haystack.startsWith(needle) || normalizeSearch(country.name).startsWith(needle)) starts.push(country);
     else if (haystack.includes(needle)) contains.push(country);
   }
-  return [...starts, ...contains].slice(0, limit);
+  return [...exact, ...starts, ...contains].slice(0, limit);
 }

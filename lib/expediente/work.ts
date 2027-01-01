@@ -1,3 +1,4 @@
+import { readEntries, repeatGroup, writeEntries } from "@/lib/visa-engine/ds160/repeat";
 import type { Ds160Answers } from "@/lib/visa-engine/ds160/types";
 import { DO_NOT_KNOW } from "@/lib/visa-engine/ds160/validate";
 
@@ -55,6 +56,42 @@ export function withWorkAnswers(answers: Ds160Answers, change: Ds160Answers): Ds
 }
 
 const SUPERVISOR_FIELD_IDS = ["previousSupervisor", "previousSupervisorSurnames"];
+const PREVIOUS_PLACE_FROM_HOME: Record<string, string> = {
+  previousEmployerCountry: "homeCountry",
+  previousEmployerStreet: "homeStreet",
+  previousEmployerCity: "homeCity",
+  previousEmployerState: "homeState",
+  previousEmployerPhone: "primaryPhone",
+};
+
+const fromHome = (home: Ds160Answers) =>
+  Object.fromEntries(Object.entries(PREVIOUS_PLACE_FROM_HOME).map(([id, homeId]) => [id, home[homeId] ?? ""]));
+
+/** An earlier job done from today's home has its address, also after the traveler corrects it. */
+export function withPreviousPlace(answers: Ds160Answers, change: Ds160Answers): Ds160Answers {
+  const merged = { ...answers, ...change };
+  if (merged.previousWorkFromHome === "yes") {
+    const touched = ["previousWorkFromHome", ...Object.values(PREVIOUS_PLACE_FROM_HOME)].some((id) => id in change);
+    return touched ? { ...change, ...fromHome(merged) } : change;
+  }
+  if (!("previousWorkFromHome" in change) || answers.previousWorkFromHome !== "yes") return change;
+  return { ...change, ...Object.fromEntries(Object.keys(PREVIOUS_PLACE_FROM_HOME).map((id) => [id, ""])) };
+}
+
+/** The same for every other job in the list. */
+export function withOtherPreviousPlaces(answers: Ds160Answers, change: Ds160Answers): Ds160Answers {
+  const list = answers.otherPreviousJobs;
+  if (!list || "otherPreviousJobs" in change || !Object.values(PREVIOUS_PLACE_FROM_HOME).some((id) => id in change)) return change;
+  const entries = readEntries(repeatGroup("otherPreviousJobs")!, list);
+  if (!entries.some((entry) => entry.previousWorkFromHome === "yes")) return change;
+  const home = fromHome({ ...answers, ...change });
+  return { ...change, otherPreviousJobs: writeEntries(entries.map((entry) => (entry.previousWorkFromHome === "yes" ? { ...entry, ...home } : entry))) };
+}
+
+/** Someone who worked for themselves had no boss. */
+export function hadNoBoss(answers: Ds160Answers): boolean {
+  return answers.previousJobKind === "freelance" || answers.previousJobKind === "business";
+}
 
 /** One checkbox covers a boss the traveler does not remember. */
 export function isSupervisorUnknown(answers: Ds160Answers): boolean {
@@ -66,37 +103,104 @@ export function supervisorUnknownAnswers(unknown: boolean): Ds160Answers {
 }
 
 export function hiddenWorkFields(screenId: string, answers: Ds160Answers): Set<string> {
-  if (screenId === "previous-workplace" && isSupervisorUnknown(answers)) return new Set(SUPERVISOR_FIELD_IDS);
+  // The rest of the questions depend on this one.
+  if (screenId === "previous-job" && !text(answers.previousJobKind)) {
+    return new Set(["previousEmployer", "previousJobTitle", "previousJobDuties", "previousJobStart", "previousJobEnd"]);
+  }
+  if (screenId === "previous-workplace") {
+    return new Set([
+      ...(canWorkFromHome(answers) ? [] : ["previousWorkFromHome"]),
+      ...(answers.previousWorkFromHome === "yes" ? Object.keys(PREVIOUS_PLACE_FROM_HOME) : []),
+      ...(isSupervisorUnknown(answers) || answers.previousJobKind !== "employed" ? SUPERVISOR_FIELD_IDS : []),
+    ]);
+  }
   if (screenId !== "workplace") return new Set();
   if (!canWorkFromHome(answers)) return new Set(["workFromHome"]);
   return new Set(answers.workFromHome === "yes" && isWorking(answers) ? WORKPLACE_FIELD_IDS : []);
 }
 
 export function workTitle(screenId: string, answers: Ds160Answers): string | null {
-  if (isStudent(answers) && screenId === "job") return "¿Qué estudias?";
-  if (isStudent(answers) && screenId === "workplace") return "¿Dónde estudias?";
-  if (!isWorking(answers) && screenId === "previous-job-question") return "¿Has trabajado alguna vez?";
+  const past = answers.previousJobKind;
+  switch (screenId) {
+    case "job":
+      if (isStudent(answers)) return "¿Qué estudias?";
+      return answers.workStatus === "business" ? "Tu negocio" : null;
+    case "workplace":
+      if (isStudent(answers)) return "¿Dónde estudias?";
+      return answers.workStatus === "business" ? "¿Dónde queda tu negocio?" : null;
+    case "previous-job-question":
+      return isWorking(answers) ? null : "¿Has trabajado o tenido un negocio alguna vez?";
+    case "previous-job":
+      return past === "business" ? "El negocio que tenías" : null;
+    case "previous-workplace":
+      if (past === "business") return "¿Dónde quedaba tu negocio?";
+      return past === "freelance" ? "¿Dónde trabajabas?" : null;
+    case "school":
+      return isStudent(answers) ? "Antes de lo de ahora, ¿qué estudiaste?" : null;
+    default:
+      return null;
+  }
+}
+
+export function workNote(screenId: string, answers: Ds160Answers): string | null {
+  if (screenId === "previous-workplace" && answers.previousWorkFromHome === "yes") return "Usamos la dirección y el celular que ya nos diste.";
+  if (screenId === "previous-workplace" && hadNoBoss(answers)) return "Pon los datos que tenías en ese tiempo. Si usabas tu celular, pon ese.";
+  if (screenId === "school-list" && isStudent(answers)) return "Agrega los otros lugares donde estudiaste desde el bachillerato. Donde estudias ahora no va aquí.";
   return null;
 }
 
-export function workLabels(answers: Ds160Answers): Record<string, string> {
+function currentLabels(answers: Ds160Answers): Record<string, string> {
   if (isStudent(answers)) {
     return {
       jobDuties: "Tu carrera o curso",
       monthlyIncome: "¿Cuánto ganas al mes, en pesos?",
       employerName: "Colegio, universidad o instituto",
+      attendedSchool: "No he estudiado en otro lugar",
     };
   }
-  if (answers.workStatus === "freelance" || answers.workStatus === "business") return { employerName: "Nombre de tu negocio" };
+  if (answers.workStatus === "freelance") return { employerName: "Nombre de tu negocio", jobTitle: "¿De qué trabajas?" };
+  if (answers.workStatus === "business") {
+    return {
+      employerName: "Nombre de tu negocio",
+      jobTitle: "¿De qué es tu negocio?",
+      jobDuties: "¿Qué haces en tu negocio?",
+      jobStartDate: "¿Desde cuándo lo tienes?",
+      monthlyIncome: "¿Cuánto te queda al mes, en pesos?",
+    };
+  }
   return {};
 }
 
-export function workHints(answers: Ds160Answers): Record<string, string> {
-  if (isStudent(answers)) return { jobDuties: "Administración de empresas, quinto semestre" };
-  if (answers.workStatus === "freelance" || answers.workStatus === "business") {
-    return { employerName: "Si no tiene nombre, escribe el tuyo" };
+function previousLabels(answers: Ds160Answers): Record<string, string> {
+  if (answers.previousJobKind === "freelance") return { previousEmployer: "Nombre de tu negocio", previousJobTitle: "¿De qué trabajabas?" };
+  if (answers.previousJobKind === "business") {
+    return {
+      previousEmployer: "Nombre de tu negocio",
+      previousJobDuties: "¿Qué hacías en tu negocio?",
+      previousJobStart: "¿Cuándo lo empezaste?",
+      previousJobEnd: "¿Hasta cuándo lo tuviste?",
+    };
   }
   return {};
+}
+
+export function workLabels(answers: Ds160Answers): Record<string, string> {
+  return {
+    ...currentLabels(answers),
+    ...previousLabels(answers),
+    ...((text(answers.homeCountry) && answers.homeCountry !== "COL") || answers.beenToUs === "yes"
+      ? { traveledAbroad: "No he viajado a otro país en esos 5 años" }
+      : {}),
+  };
+}
+
+export function workHints(answers: Ds160Answers): Record<string, string> {
+  const hints: Record<string, string> = hadNoBoss(answers) ? { previousEmployer: "Si no tenía nombre, escribe el tuyo" } : {};
+  if (isStudent(answers)) hints.jobDuties = "Administración de empresas, quinto semestre";
+  if (answers.workStatus === "freelance" || answers.workStatus === "business") hints.employerName = "Si no tiene nombre, escribe el tuyo";
+  if (answers.workStatus === "freelance") hints.jobTitle = "Electricista, diseñadora...";
+  if (answers.workStatus === "business") hints.jobTitle = "Panadería, taller, tienda de ropa...";
+  return hints;
 }
 
 const DATE_PAIRS = [

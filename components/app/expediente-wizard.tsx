@@ -22,19 +22,14 @@ import {
   isParentUnknown,
   parentForScreen,
   parentUnknownAnswers,
-  partnerTitle,
   RELATIVES_OPTIONS,
   relativesInUs,
-  separatedLabels,
-  separatedTitle,
 } from "@/lib/expediente/family";
 import { createSaveQueue, savesSettled, type SaveResult, type SaveState } from "@/lib/expediente/save-queue";
 import {
   contactSourceAllowed,
   returnDate,
-  tripLabels,
   tripNotes,
-  tripTitle,
   US_HISTORY_OPTIONS,
   usHistory,
 } from "@/lib/expediente/trip";
@@ -42,10 +37,9 @@ import {
   isStudent,
   isSupervisorUnknown,
   supervisorUnknownAnswers,
-  workHints,
-  workLabels,
-  workTitle,
+  withPreviousPlace,
 } from "@/lib/expediente/work";
+import { entryTitle, screenHints, screenLabels, screenNote, screenTitle } from "@/lib/expediente/screen-copy";
 import { entryFields, isEntryBlank, repeatUi } from "@/lib/expediente/repeat-screens";
 import { changePatch, hiddenScreenFields, screenAnswers, screenIssues, wizardSteps } from "@/lib/expediente/wizard";
 import { countryLabel, loadCountries, type CountryOption } from "@/lib/geo/places";
@@ -236,8 +230,8 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
 
   function nextOfEntry() {
     if (!entry || !entryScreen || !openEntry) return;
-    const merged = screenAnswers(entryScreen, entryFields(entryScreen), openEntry);
-    const issues = screenIssues(entryFields(entryScreen), merged);
+    const merged = screenAnswers(entryScreen, entryFields(entry.listId, entryScreen, openEntry), openEntry);
+    const issues = screenIssues(entryFields(entry.listId, entryScreen, openEntry), merged);
     if (issues.length > 0) {
       showIssues(issues, (issue) => (PARENT_NAME_FIELDS.has(issue.id) ? "Completa este dato." : issue.message));
       return;
@@ -383,15 +377,16 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
             </div>
             {entry && entryScreen && openEntry ? (
               <>
-                <h1 className="ex-title">{entryScreen.titleEs}</h1>
-                {entryScreen.noteEs ? <p className="ex-screen-note">{entryScreen.noteEs}</p> : null}
+                <h1 className="ex-title">{entryTitle(entryScreen, openEntry)}</h1>
+                {screenNote(entryScreen, openEntry) ? <p className="ex-screen-note">{screenNote(entryScreen, openEntry)}</p> : null}
                 <ScreenFields
                   key={`${entry.index}-${entryScreen.id}`}
                   screen={entryScreen}
-                  fields={entryFields(entryScreen)}
+                  fields={entryFields(entry.listId, entryScreen, openEntry)}
                   answers={openEntry}
                   errors={errors}
-                  onPatch={(change) => {
+                  onPatch={(answer) => {
+                    const change = withPreviousPlace(openEntry, answer);
                     updatePatch({ [entry.listId]: withEntry(change) });
                     setErrors((shown) => Object.fromEntries(Object.entries(shown).filter(([id]) => !(id in change))));
                   }}
@@ -400,14 +395,9 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
             ) : current ? (
               <>
                 <h1 className="ex-title">
-                  {current.screen.id === "partner"
-                    ? partnerTitle(answers)
-                    : (workTitle(current.screen.id, answers) ??
-                      tripTitle(current.screen.id, answers) ??
-                      separatedTitle(current.screen.id, answers) ??
-                      (confirming || !current.screen.confirm ? current.screen.titleEs : current.screen.formTitleEs))}
+                  {current.screen.confirm && !confirming ? current.screen.formTitleEs : screenTitle(current.screen, answers)}
                 </h1>
-                {current.screen.noteEs ? <p className="ex-screen-note">{current.screen.noteEs}</p> : null}
+                {screenNote(current.screen, answers) ? <p className="ex-screen-note">{screenNote(current.screen, answers)}</p> : null}
                 {/* Answers that arrive late would erase what the traveler just typed. */}
                 {!loaded ? null : confirming ? (
                   <AnswerList fields={current.fields} labels={current.screen.labels} answers={screenAnswers(current.screen, current.fields, answers)} />
@@ -555,18 +545,13 @@ function ScreenFields({
   onOpenFirst?: (listId: string) => void;
 }) {
   const hidden = hiddenScreenFields(screen.id, answers);
-  const labels = { ...screen.labels, ...workLabels(answers), ...tripLabels(answers), ...separatedLabels(answers) };
-  const hints = { ...screen.hints, ...workHints(answers) };
+  const labels = screenLabels(screen, answers);
+  const hints = screenHints(screen, answers);
   const labelled = fields
     .filter((field) => !hidden.has(field.id))
     .map((field) => ({
       ...field,
-      labelEs:
-        field.id === "stayName" && answers.stayType
-          ? answers.stayType === "hotel"
-            ? "Nombre del hotel"
-            : "Nombres de la persona"
-          : (labels[field.id] ?? field.labelEs),
+      labelEs: labels[field.id] ?? field.labelEs,
       // Only a student may leave the income out.
       doesNotApply: field.id === "monthlyIncome" ? isStudent(answers) : field.doesNotApply,
       options:
@@ -588,7 +573,7 @@ function ScreenFields({
         checked: isParentUnknown(parent, answers),
         patch: (checked: boolean) => parentUnknownAnswers(parent, checked),
       }
-    : screen.id === "previous-workplace"
+    : screen.id === "previous-workplace" && answers.previousJobKind === "employed"
       ? { labelEs: "No recuerdo a mi jefe", checked: isSupervisorUnknown(answers), patch: supervisorUnknownAnswers }
       : null;
   const back = screen.id === "trip-dates" && answers.specificPlans !== "yes" ? returnDate(answers) : null;
@@ -703,7 +688,7 @@ function ScreenFields({
                     onPatch({ [field.id]: toggleValue(toggle, event.target.checked) })
                   }
                 />
-                <span>{toggle.labelEs}</span>
+                <span>{field.labelEs}</span>
               </label>
               {errors[field.id] ? (
                 <p id={`${field.id}-error`} className="ex-field-error" role="alert">

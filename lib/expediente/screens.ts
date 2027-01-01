@@ -497,7 +497,7 @@ export const DOSSIER_SCREENS: DossierScreen[] = [
   {
     id: "previous-job-question",
     chapter: "trabajo-estudios",
-    titleEs: "¿Tuviste otro trabajo en los últimos 5 años?",
+    titleEs: "¿Tuviste otro trabajo o negocio en los últimos 5 años?",
     titleAsks: "previouslyEmployed",
     fields: [
       "previouslyEmployed",
@@ -509,6 +509,7 @@ export const DOSSIER_SCREENS: DossierScreen[] = [
     titleEs: "Tu trabajo anterior",
     noteEs: "Si no recuerdas el día exacto, pon el 1 de ese mes.",
     fields: [
+      "previousJobKind",
       "previousEmployer",
       "previousJobTitle",
       "previousJobDuties",
@@ -532,6 +533,7 @@ export const DOSSIER_SCREENS: DossierScreen[] = [
     titleEs: "¿Dónde quedaba ese trabajo?",
     noteEs: "Si no sabes la dirección o el teléfono, búscalos en Google Maps.",
     fields: [
+      "previousWorkFromHome",
       "previousEmployerCountry",
       "previousEmployerStreet",
       "previousEmployerCity",
@@ -548,12 +550,15 @@ export const DOSSIER_SCREENS: DossierScreen[] = [
       previousSupervisor: "Nombres de tu jefe",
       previousSupervisorSurnames: "Apellidos de tu jefe",
     },
+    toggles: {
+      previousWorkFromHome: { labelEs: "Trabajaba desde la casa donde vivo hoy", checked: "yes" },
+    },
   },
   {
     id: "job-list",
     chapter: "trabajo-estudios",
-    titleEs: "Tus trabajos anteriores",
-    noteEs: "Agrega los otros trabajos de los últimos 5 años. El actual no va aquí.",
+    titleEs: "Tus trabajos y negocios anteriores",
+    noteEs: "Agrega los otros de los últimos 5 años. Lo que haces ahora no va aquí.",
     fields: ["otherPreviousJobs"],
   },
   {

@@ -10,6 +10,7 @@ import divipola from "@/lib/geo/divipola-places.json";
 import { cityValueForPlace } from "@/lib/geo/places";
 import { US_B1B2_DS160_SCHEMA } from "@/lib/visa-engine/ds160/schema";
 import { fillForm } from "../simulation/form";
+import { nonsense } from "../simulation/sense";
 import { simulateTraveler } from "../simulation/traveler";
 
 // SIMULATED_PROFILES=2000 SIMULATED_FIRST=1 runs a bigger group.
@@ -20,8 +21,11 @@ const field = (id: string) => US_B1B2_DS160_SCHEMA.fields.find((item) => item.id
 describe("simulated travelers", () => {
   it("finish the dossier and get a guide the DS-160 accepts", () => {
     const problems: string[] = [];
+    const pairs = new Set<string>();
     for (let seed = FIRST; seed < FIRST + COUNT; seed += 1) {
-      const { answers, rejected, stuck } = simulateTraveler(seed);
+      const { answers, rejected, stuck, seen } = simulateTraveler(seed);
+      for (const item of nonsense(seen)) problems.push(`${seed} nonsense ${item}`);
+      for (const item of seen) if (item.screen === "previous-job") pairs.add(`${String(item.answers.workStatus)} ${String(item.answers.previousJobKind)}`);
       const texts = pendingTexts(US_B1B2_DS160_SCHEMA, answers);
       const translated = { ...answers, [TRANSLATIONS_KEY]: withTranslations(answers, texts, texts) };
       for (const item of stuck) problems.push(`${seed} stuck ${item}`);
@@ -29,6 +33,8 @@ describe("simulated travelers", () => {
       for (const item of fillForm(buildCeacPages(translated), translated)) problems.push(`${seed} ${item.code} ${item.box}: ${item.value}`);
     }
     expect(problems).toEqual([]);
+    // Seven situations today with each kind of earlier job.
+    if (COUNT >= 200) expect(pairs.size).toBe(21);
   }, 280_000);
 });
 

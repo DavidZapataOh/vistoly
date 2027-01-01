@@ -122,6 +122,7 @@ export function tripTitle(screenId: string, answers: Ds160Answers): string | nul
 
 export function tripLabels(answers: Ds160Answers): Record<string, string> {
   return {
+    ...(answers.stayType ? { stayName: answers.stayType === "hotel" ? "Nombre del hotel" : "Nombres de la persona" } : {}),
     ...(answers.payer === "company" ? { payerName: "Nombre de la empresa" } : {}),
     ...(answers.contactSource === "hotel" ? { usContactPhone: "Teléfono del hotel donde te quedas" } : {}),
   };

@@ -48,7 +48,7 @@ test("the address of a partner who lives apart can be unknown", async ({ page })
 });
 
 test("a boss the traveler does not remember is one checkbox", async ({ page }) => {
-  const saved = await openDossier(page, "trabajo-estudios?pregunta=previousEmployerStreet", { workStatus: "retired", previouslyEmployed: "yes" });
+  const saved = await openDossier(page, "trabajo-estudios?pregunta=previousEmployerStreet", { workStatus: "retired", previousJobKind: "employed", previouslyEmployed: "yes" });
   await page.getByRole("checkbox", { name: "No recuerdo a mi jefe" }).check();
   await expect(page.getByLabel("Nombres de tu jefe")).toHaveCount(0);
   await expect.poll(() => saved.previousSupervisorSurnames).toBe("DO_NOT_KNOW");

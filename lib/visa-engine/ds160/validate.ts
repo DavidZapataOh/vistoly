@@ -1,6 +1,6 @@
 import { formatCeacPhone, formatCeacPlace, formatCeacStreet, formatCeacText } from "@/lib/ds160/format";
 import { boxRule, boxText, EMAIL_LENGTH, LISTED_PLACE_LENGTH, withoutDots } from "@/lib/ds160/limits";
-import { MAX_LIST_LENGTH, readEntries, repeatGroup } from "./repeat";
+import { appliesToEntry, MAX_LIST_LENGTH, readEntries, repeatGroup } from "./repeat";
 import { ds160FieldById } from "./schema";
 import type { Ds160AnswerValue, Ds160Field } from "./types";
 
@@ -95,7 +95,12 @@ export function isAnswerValid(field: Ds160Field, value: Ds160AnswerValue | undef
     return (
       String(value).length <= MAX_LIST_LENGTH &&
       entries.length <= group.max &&
-      entries.every((entry) => group.fields.every((id) => isAnswerComplete(ds160FieldById(id)!, entry[id])))
+      entries.every((entry) =>
+        group.fields.every((id) => {
+          const question = ds160FieldById(id)!;
+          return !appliesToEntry(group, question, entry) || isAnswerComplete(question, entry[id]);
+        }),
+      )
     );
   }
 

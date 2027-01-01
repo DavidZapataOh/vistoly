@@ -1,6 +1,6 @@
 import { DOSSIER_SCREENS, type DossierScreen } from "@/lib/expediente/screens";
 import { US_B1B2_DS160_SCHEMA } from "@/lib/visa-engine/ds160/schema";
-import { repeatGroup, type RepeatEntry } from "@/lib/visa-engine/ds160/repeat";
+import { appliesToEntry, repeatGroup, type RepeatEntry } from "@/lib/visa-engine/ds160/repeat";
 import type { Ds160Answers, Ds160Field } from "@/lib/visa-engine/ds160/types";
 import { isAnswerComplete } from "@/lib/visa-engine/ds160/validate";
 
@@ -19,8 +19,11 @@ function askAgain(id: string, titleEs: string, change: Partial<DossierScreen> = 
 
 const UI: Record<string, RepeatUi> = {
   otherPreviousJobs: {
-    addEs: "Agregar otro trabajo",
-    screens: [askAgain("previous-job", "Otro trabajo anterior"), askAgain("previous-workplace", "¿Dónde quedaba ese trabajo?")],
+    addEs: "Agregar otro trabajo o negocio",
+    screens: [
+      askAgain("previous-job", "Otro trabajo o negocio"),
+      askAgain("previous-workplace", "¿Dónde quedaba ese trabajo?", { toggles: SCREENS.get("previous-workplace")!.toggles }),
+    ],
   },
   otherSchools: {
     addEs: "Agregar otro estudio",
@@ -74,8 +77,10 @@ export function repeatUi(listId: string): RepeatUi {
 
 const fieldById = new Map(US_B1B2_DS160_SCHEMA.fields.map((field) => [field.id, field]));
 
-export function entryFields(screen: DossierScreen): Ds160Field[] {
-  return screen.fields.map((id) => fieldById.get(id)!);
+/** The questions of the screen that make sense with what this entry already says. */
+export function entryFields(listId: string, screen: DossierScreen, entry: Ds160Answers): Ds160Field[] {
+  const group = repeatGroup(listId)!;
+  return screen.fields.map((id) => fieldById.get(id)!).filter((field) => appliesToEntry(group, field, entry));
 }
 
 const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
@@ -94,7 +99,7 @@ export function entrySummary(listId: string, entry: Ds160Answers | RepeatEntry):
   const range = (start: string, end: string) => joined([monthOf(entry[start]), monthOf(entry[end])], " – ");
   switch (listId) {
     case "otherPreviousJobs":
-      return { title: text("previousEmployer"), detail: text("previousJobTitle"), dates: range("previousJobStart", "previousJobEnd") };
+      return { title: text("previousEmployer"), detail: entry.previousJobKind === "business" ? "Negocio propio" : text("previousJobTitle"), dates: range("previousJobStart", "previousJobEnd") };
     case "otherSchools":
       return { title: text("schoolName"), detail: text("schoolCourse"), dates: range("schoolStart", "schoolEnd") };
     case "otherCompanions":
@@ -120,7 +125,8 @@ export function entrySummary(listId: string, entry: Ds160Answers | RepeatEntry):
 
 /** The first entry lives in the plain fields, so it counts as finished with the same rules. */
 export function isEntryComplete(listId: string, entry: Ds160Answers): boolean {
-  return repeatGroup(listId)!.fields.every((id) => isAnswerComplete(fieldById.get(id)!, entry[id]));
+  const group = repeatGroup(listId)!;
+  return group.fields.every((id) => !appliesToEntry(group, fieldById.get(id)!, entry) || isAnswerComplete(fieldById.get(id)!, entry[id]));
 }
 
 /** An entry that was opened and left without typing anything. Countries fill themselves. */

@@ -11,7 +11,7 @@ test("someone who works from home answers the whole section", async ({ page }) =
 
   await expect(page.getByRole("heading", { name: "¿En qué trabajas?" })).toBeVisible();
   await page.getByLabel("Área").selectOption("computer");
-  await page.getByLabel("Tu cargo").fill("Programadora");
+  await page.getByLabel("¿De qué trabajas?").fill("Programadora");
   await page.getByLabel("¿Qué haces en tu trabajo?").fill("Hago páginas web");
   await page.locator("#jobStartDate").fill("2020-01-01");
   await next.click();
@@ -35,7 +35,7 @@ test("someone who works from home answers the whole section", async ({ page }) =
   await expect(page.locator("#employerStreet")).toHaveCount(0);
   await next.click();
 
-  await expect(page.getByRole("heading", { name: "¿Tuviste otro trabajo en los últimos 5 años?" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "¿Tuviste otro trabajo o negocio en los últimos 5 años?" })).toBeVisible();
   await page.getByRole("button", { name: "No", exact: true }).click();
   await next.click();
 
@@ -83,7 +83,7 @@ test("a pensioner skips the current job", async ({ page }) => {
   await openDossier(page, "trabajo-estudios", { occupation: "student_other" });
   await page.getByRole("button", { name: "Recibo pensión" }).click();
   await page.getByRole("button", { name: "Continuar" }).click();
-  await expect(page.getByRole("heading", { name: "¿Has trabajado alguna vez?" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "¿Has trabajado o tenido un negocio alguna vez?" })).toBeVisible();
 });
 
 test("someone without studies or trips leaves both out", async ({ page }) => {

@@ -1,12 +1,12 @@
 import { SOCIAL_FIELD_IDS } from "@/lib/expediente/screens";
-import { isWorking } from "@/lib/expediente/work";
+import { hadNoBoss, isWorking } from "@/lib/expediente/work";
 import { usStateName } from "@/lib/geo/us-states";
 import { formatCeacPhone, formatCeacStreet, formatCeacText, formatCeacPlace, formatCeacValue } from "@/lib/ds160/format";
 import { boxFor, boxRule, boxText, withoutDots } from "@/lib/ds160/limits";
 import { englishText, spanishText } from "@/lib/ds160/translate";
 import countryNamesEn from "@/lib/geo/country-names-en.json";
 import { LANGUAGES } from "@/lib/geo/languages";
-import { entryAnswers, entryFieldId, readEntries, repeatGroup } from "@/lib/visa-engine/ds160/repeat";
+import { appliesToEntry, entryAnswers, entryFieldId, readEntries, repeatGroup } from "@/lib/visa-engine/ds160/repeat";
 import { US_B1B2_DS160_SCHEMA } from "@/lib/visa-engine/ds160/schema";
 import type { Ds160Answers, Ds160Field, Ds160Schema } from "@/lib/visa-engine/ds160/types";
 import { isDoesNotApplyValue, isDoNotKnowValue } from "@/lib/visa-engine/ds160/validate";
@@ -458,6 +458,17 @@ function extraRows(fieldId: string, answers: Ds160Answers): { before?: ExtraRow[
         ],
       };
     }
+    case "previousEmployerPhone": {
+      if (!hadNoBoss(answers)) return {};
+      const helperEs = "El trabajo era tuyo, entonces no tenías jefe. Marca esta casilla.";
+      return {
+        after: [
+          ...(answers.previousJobKind === "business" ? [{ id: "previousJobTitle", label: "Job Title", value: "OWNER" }] : []),
+          { id: "previousSupervisorSurnames", label: "Supervisor: Surnames", value: "DO NOT KNOW", helperEs },
+          { id: "previousSupervisor", label: "Supervisor: Given Names", value: "DO NOT KNOW", helperEs },
+        ],
+      };
+    }
     case "passportNumber":
       return {
         before: [{ id: "passportType", label: "Passport/Travel Document Type", value: "REGULAR" }],
@@ -497,10 +508,10 @@ function extraFieldRows(pageId: CeacPageId, rows: ExtraRow[] = []): CeacFieldRow
 function repeatedRows(list: Ds160Field, pageId: CeacPageId, answers: Ds160Answers, schema: Ds160Schema): CeacFieldRow[] {
   const group = repeatGroup(list.id);
   if (!group) return [];
-  const fields = schema.fields.filter((field) => group.fields.includes(field.id));
+  const fields = schema.fields.filter((field) => group.fields.includes(field.id) && field.mapsTo.ceacPage !== "none");
   return readEntries(group, answers[list.id]).flatMap((entry, index) => {
     const own = entryAnswers(group, answers, entry);
-    const rows = fields.flatMap((field) => [
+    const rows = fields.filter((field) => appliesToEntry(group, field, own)).flatMap((field) => [
       rowForField(field, pageId, own, entryFieldId(field.id, index)),
       ...extraFieldRows(pageId, extraRows(field.id, own).after),
     ]);

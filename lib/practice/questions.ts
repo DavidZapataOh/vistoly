@@ -122,7 +122,7 @@ export function buildDeterministicPracticeCards(
       whyEs: "Buscan lazos concretos: trabajo, estudios o negocio en Colombia.",
       cueEs: [
         `Ocupación: ${occupation}.`,
-        jobTitle ? `Cargo: ${jobTitle}.` : "",
+        jobTitle ? `${{ business: "Tu negocio es de", freelance: "Trabajas de" }[String(answers.workStatus)] ?? "Cargo"}: ${jobTitle}.` : "",
         employer ? `Empleador o negocio: ${employer}.` : "",
         city ? `Vives en ${city}.` : "",
       ]

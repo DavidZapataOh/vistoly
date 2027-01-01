@@ -16,6 +16,7 @@ import { entryAnswers, repeatGroup, writeEntries, type RepeatEntry } from "@/lib
 import type { Ds160Answers, Ds160AnswerValue, Ds160Field } from "@/lib/visa-engine/ds160/types";
 import { DO_NOT_KNOW, DOES_NOT_APPLY } from "@/lib/visa-engine/ds160/validate";
 import { getMissingRequiredFields, mergeAnswers, prefillFromMrz, prefillFromScanner } from "@/lib/visa-engine/mapping";
+import { readScreen, type SeenScreen } from "./sense";
 import type { ScanAnswers } from "@/lib/visa-engine/types";
 
 /** Same seed, same traveler: a failure can be repeated. */
@@ -71,6 +72,7 @@ export type Simulation = {
   /** Screens with no way forward. */
   stuck: string[];
   screens: string[];
+  seen: SeenScreen[];
 };
 
 class Traveler {
@@ -79,6 +81,7 @@ class Traveler {
   rejected: Simulation["rejected"] = [];
   stuck: string[] = [];
   screens: string[] = [];
+  seen: SeenScreen[] = [];
   private birth: number;
   constructor(private r: Random) {
     this.birth = Date.now() - r.pick([r.int(300, 6000), r.int(6600, 25_000), r.int(8000, 20_000), r.int(25_000, 33_000)]) * DAY;
@@ -189,14 +192,21 @@ class Traveler {
       other.birth = this.birth;
       other.answers = entryAnswers(group, this.answers, {});
       for (const screen of repeatUi(listId).screens) {
-        const fields = entryFields(screen);
-        for (const field of fields) if (!hiddenScreenFields(screen.id, other.answers).has(field.id)) other.answer(screen, field, fields, false);
-        if (screen.id === "previous-workplace" && r.chance(0.2)) other.change(supervisorUnknownAnswers(true));
+        for (const id of screen.fields) {
+          const open = entryFields(listId, screen, other.answers);
+          const field = open.find((item) => item.id === id);
+          if (field && !hiddenScreenFields(screen.id, other.answers).has(id)) other.answer(screen, field, open, false);
+        }
+        if (screen.id === "previous-workplace" && other.answers.previousJobKind === "employed" && r.chance(0.2)) other.change(supervisorUnknownAnswers(true));
         for (let attempt = 0; attempt < 8; attempt += 1) {
+          const fields = entryFields(listId, screen, other.answers);
           const merged = screenAnswers(screen, fields, other.answers);
           const issues = screenIssues(fields, merged);
           other.answers = merged;
-          if (issues.length === 0) break;
+          if (issues.length === 0) {
+            this.seen.push(readScreen(screen, fields, merged, true));
+            break;
+          }
           if (attempt === 7) this.stuck.push(`${listId} ${issues[0]!.id}: ${issues[0]!.message}`);
           for (const { id } of issues) {
             if (String(merged[id] ?? "").trim()) this.rejected.push({ id, value: merged[id]! });
@@ -240,7 +250,7 @@ class Traveler {
     if (screen.id === "home" && r.chance(0.2)) this.change({ mailingSame: "no" });
     const parent = parentForScreen(screen.id);
     if (parent && r.chance(0.1)) this.change(parentUnknownAnswers(parent, true));
-    if (screen.id === "previous-workplace" && r.chance(0.2)) this.change(supervisorUnknownAnswers(true));
+    if (screen.id === "previous-workplace" && this.answers.previousJobKind === "employed" && r.chance(0.2)) this.change(supervisorUnknownAnswers(true));
     if (screen.checklistNone) {
       const items = checklistItems(fields);
       if (r.chance(0.8)) this.change(Object.fromEntries(items.map((item) => [item.id, "no"])));
@@ -284,6 +294,7 @@ class Traveler {
       const issues = screenIssues(step.fields, merged);
       if (issues.length === 0) {
         this.answers = merged;
+        this.seen.push(readScreen(step.screen, this.step(chapterId, screenId)?.fields ?? [], merged));
         Object.assign(this.saved, merged);
         return;
       }
@@ -366,5 +377,6 @@ export function simulateTraveler(seed: number): Simulation {
     rejected: traveler.rejected,
     stuck: traveler.stuck,
     screens: traveler.screens,
+    seen: traveler.seen,
   };
 }

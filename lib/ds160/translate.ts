@@ -1,5 +1,5 @@
 import { boxRule, boxText } from "@/lib/ds160/limits";
-import { entryAnswers, entryFieldId, plainFieldId, readEntries, repeatGroup } from "@/lib/visa-engine/ds160/repeat";
+import { appliesToEntry, entryAnswers, entryFieldId, plainFieldId, readEntries, repeatGroup } from "@/lib/visa-engine/ds160/repeat";
 import { reviewModel } from "@/lib/visa-engine/ai-review/review";
 import type { Ds160Answers, Ds160Field, Ds160Schema } from "@/lib/visa-engine/ds160/types";
 import { isDoesNotApplyValue, isDoNotKnowValue } from "@/lib/visa-engine/ds160/validate";
@@ -56,7 +56,7 @@ export function pendingTexts(schema: Ds160Schema, answers: Ds160Answers): Record
         if (!group) return [{ field, key: field.id, answers }];
         return readEntries(group, answers[field.id]).flatMap((entry, index) =>
           schema.fields
-            .filter((item) => group.fields.includes(item.id))
+            .filter((item) => group.fields.includes(item.id) && appliesToEntry(group, item, entry))
             .map((item) => ({ field: item, key: entryFieldId(item.id, index), answers: entryAnswers(group, answers, entry) })),
         );
       })

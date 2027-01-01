@@ -3503,6 +3503,64 @@
       "required": true,
       "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "previousJobKind",
+      "chapter": "trabajo-estudios",
+      "labelEs": "¿Cómo trabajabas?",
+      "type": "select",
+      "options": [
+        {
+          "value": "employed",
+          "labelEs": "Era empleado o empleada"
+        },
+        {
+          "value": "freelance",
+          "labelEs": "Trabajaba por mi cuenta"
+        },
+        {
+          "value": "business",
+          "labelEs": "Tenía un negocio"
+        }
+      ],
+      "showIf": {
+        "field": "previouslyEmployed",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Not on the DS-160",
+        "ceacPage": "none"
+      }
+    },
+    {
+      "required": false,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
+      "id": "previousWorkFromHome",
+      "chapter": "trabajo-estudios",
+      "labelEs": "¿Trabajabas desde la casa donde vives hoy?",
+      "type": "yesno",
+      "options": [
+        {
+          "value": "yes",
+          "labelEs": "Sí"
+        },
+        {
+          "value": "no",
+          "labelEs": "No"
+        }
+      ],
+      "showIf": {
+        "field": "previouslyEmployed",
+        "equals": "yes"
+      },
+      "mapsTo": {
+        "ds160": "Not on the DS-160",
+        "ceacPage": "none"
+      }
+    },
+    {
+      "required": true,
+      "helpEs": "",
+      "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "previousEmployer",
       "chapter": "trabajo-estudios",
       "labelEs": "Empleador anterior",
@@ -3631,8 +3689,8 @@
       "labelEs": "Cargo en ese trabajo",
       "type": "text",
       "showIf": {
-        "field": "previouslyEmployed",
-        "equals": "yes"
+        "field": "previousJobKind",
+        "notEquals": "business"
       },
       "mapsTo": {
         "ds160": "Job Title",
@@ -3648,8 +3706,8 @@
       "labelEs": "Nombres de tu jefe en ese trabajo",
       "type": "text",
       "showIf": {
-        "field": "previouslyEmployed",
-        "equals": "yes"
+        "field": "previousJobKind",
+        "equals": "employed"
       },
       "doesNotKnow": true,
       "mapsTo": {
@@ -3666,8 +3724,8 @@
       "labelEs": "Apellidos de tu jefe en ese trabajo",
       "type": "text",
       "showIf": {
-        "field": "previouslyEmployed",
-        "equals": "yes"
+        "field": "previousJobKind",
+        "equals": "employed"
       },
       "doesNotKnow": true,
       "mapsTo": {
