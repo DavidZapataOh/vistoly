@@ -291,6 +291,40 @@
   margin-top: 16px;
 }
 
+.ds-row .ds-source {
+  margin: 2px 0 4px;
+  font-size: 16px;
+  line-height: 1.45;
+  color: var(--ex-tinta-2);
+}
+
+.ds-link {
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ex-petroleo);
+  font-size: 16px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.ds-all .ds-card {
+  margin: 8px 0 0;
+  padding: 0 20px;
+}
+
+.ds-all summary {
+  padding: 16px 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ds-all .ds-rows {
+  padding-bottom: 16px;
+}
+
 @media (min-width: 760px) {
   .ds-phone {
     display: none;
