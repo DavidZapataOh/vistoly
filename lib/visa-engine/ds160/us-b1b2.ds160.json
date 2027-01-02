@@ -6153,7 +6153,7 @@
       },
       "showIf": {
         "field": "photoLater",
-        "notEquals": "yes"
+        "equals": "no"
       }
     },
     {
@@ -6170,7 +6170,7 @@
       },
       "showIf": {
         "field": "photoLater",
-        "notEquals": "yes"
+        "equals": "no"
       }
     },
     {
@@ -6187,7 +6187,7 @@
       },
       "showIf": {
         "field": "photoLater",
-        "notEquals": "yes"
+        "equals": "no"
       }
     },
     {
@@ -6204,25 +6204,25 @@
       },
       "showIf": {
         "field": "photoLater",
-        "notEquals": "yes"
+        "equals": "no"
       }
     },
     {
-      "required": false,
+      "required": true,
       "helpEs": "",
       "consulWhyEs": "El cónsul compara esta respuesta con el resto de tu solicitud y con lo que cuentas en la entrevista.",
       "id": "photoLater",
       "chapter": "foto",
-      "labelEs": "Todavía no tengo la foto",
+      "labelEs": "¿Ya tienes la foto para tu visa?",
       "type": "yesno",
       "options": [
         {
           "value": "yes",
-          "labelEs": "Sí"
+          "labelEs": "Todavía no, la hago después"
         },
         {
           "value": "no",
-          "labelEs": "No"
+          "labelEs": "Sí, ya la tengo"
         }
       ],
       "mapsTo": {

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { completeDs160Answers } from "../helpers/complete-ds160";
 import { openDossier } from "../helpers/open-dossier";
 
 test("someone without any case confirms each list and the photo", async ({ page }) => {
@@ -21,8 +22,15 @@ test("someone without any case confirms each list and the photo", async ({ page 
     await next.click();
   }
   await expect(page).toHaveURL(/foto/);
-  await expect(page.getByRole("checkbox")).toHaveCount(5);
-  for (const box of (await page.getByRole("checkbox").all()).slice(0, 4)) await box.check();
+  // Nobody answers for the traveler, and what the photo needs is asked only to who has it.
+  await expect(page.getByRole("checkbox")).toHaveCount(0);
+  await next.click();
+  await expect(page.locator("#photoLater-error")).toHaveText("Elige una opción.");
+  await page.getByRole("button", { name: "Sí, ya la tengo" }).click();
+  await expect(page.getByRole("checkbox")).toHaveCount(4);
+  await page.evaluate(() => document.querySelector("nextjs-portal")?.remove());
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/foto.png`, fullPage: true });
+  for (const box of await page.getByRole("checkbox").all()) await box.check();
   await next.click();
   await expect(page).toHaveURL(/revision/);
   expect(saved).toMatchObject({ usedOtherName: "no", drugAbuse: "no", torture: "no", publicSchool: "no", photoRecent: true });
@@ -61,7 +69,7 @@ test("military service asks for the details the form needs", async ({ page }) =>
 
 test("the photo can wait", async ({ page }) => {
   const saved = await openDossier(page, "foto", {});
-  await page.getByRole("checkbox", { name: /Todavía no la tengo/ }).check();
+  await page.getByRole("button", { name: "Todavía no, la hago después" }).click();
   await page.getByRole("button", { name: "Continuar" }).click();
   await expect(page).toHaveURL(/revision/);
   expect(saved).toMatchObject({ photoLater: "yes" });
@@ -69,4 +77,20 @@ test("the photo can wait", async ({ page }) => {
   const photo = page.locator(".ex-review-card").filter({ hasText: "Foto" });
   await expect(photo).toContainText("La haces después");
   await expect(photo.getByRole("link", { name: "Completar" })).toHaveCount(0);
+  // The boxes of the DS-160 are more than what the traveler saw, so they are not counted.
+  await expect(page.locator(".ex-review-card").filter({ hasText: /\d+\/\d+/ })).toHaveCount(0);
+  await page.goto("/expediente");
+  await expect(page.locator(".ex-chapter").first()).toBeVisible();
+  await expect(page.locator(".ex-chapter").filter({ hasText: /\d+\/\d+/ })).toHaveCount(0);
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/inicio.png`, fullPage: true });
+});
+
+test("a finished dossier says complete, without counting boxes", async ({ page }) => {
+  const answers = completeDs160Answers({ photoLater: "yes" }) as Record<string, string>;
+  await openDossier(page, "revision", answers);
+  const cards = page.locator(".ex-review-card");
+  await expect(cards.filter({ hasText: "Completo" })).toHaveCount(9);
+  await expect(cards.filter({ hasText: /\d+\/\d+/ })).toHaveCount(0);
+  await page.evaluate(() => document.querySelector("nextjs-portal")?.remove());
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/revision.png`, fullPage: true });
 });

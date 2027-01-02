@@ -834,10 +834,11 @@ export const DOSSIER_SCREENS: DossierScreen[] = [
   {
     id: "photo",
     chapter: "foto",
-    titleEs: "Tu foto",
-    noteEs: "Revisa que tu foto cumpla todo.",
-    fields: ["photoRecent", "photoWhiteBackground", "photoFaceVisible", "photoNoGlasses", "photoLater"],
-    toggles: { photoLater: { labelEs: "Todavía no la tengo. La hago después", checked: "yes" } },
+    titleEs: "La foto para tu visa",
+    noteEs: "Es una foto nueva, tipo documento, que se sube al final del formulario. Te la toman en cualquier sitio de fotos: pídela para visa americana y en archivo digital.",
+    fields: ["photoLater", "photoRecent", "photoWhiteBackground", "photoFaceVisible", "photoNoGlasses"],
+    labels: { photoLater: "¿Ya la tienes?" },
+    leads: { photoRecent: "Marca lo que cumple tu foto. Debe cumplir todo." },
   },
 ];
 
