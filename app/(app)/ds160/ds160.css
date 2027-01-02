@@ -298,6 +298,11 @@
   color: var(--ex-tinta-2);
 }
 
+.ds-again {
+  display: flex;
+  margin: 0 0 12px;
+}
+
 .ds-link {
   min-height: 48px;
   padding: 0;

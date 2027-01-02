@@ -288,8 +288,7 @@ test("texts in Spanish are turned into English before they can be copied", async
     });
   });
   await page.goto("/ds160");
-  await expect(page.getByRole("button", { name: "Siguiente" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Pasar a inglés" }).click();
+  await expect(page.getByRole("button", { name: "Pasar a inglés" })).toHaveCount(0);
   await expect(page.locator(".ds-answer")).toHaveText("I SERVE CUSTOMERS AND HANDLE THE CASH REGISTER");
   await expect(page.getByRole("heading", { name: "Así quedó lo que escribiste" })).toBeVisible();
   await expect(page.getByText("Atiendo clientes y manejo la caja")).toBeVisible();
@@ -376,4 +375,30 @@ test("the number of the official page is saved on the way to the next step", asy
   await page.getByRole("button", { name: "Ya lo firmé" }).click();
   await expect(page.getByText("Tu DS-160 quedó firmado.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Ya lo firmé" })).toHaveCount(0);
+});
+
+test("when the English does not arrive, the traveler can try again", async ({ page }) => {
+  let tries = 0;
+  await page.route("**/api/ds160**", async (route) => {
+    if (route.request().method() === "POST") {
+      tries += 1;
+      await route.fulfill(tries === 1 ? { status: 500, json: {} } : { json: { pending: 0 } });
+      return;
+    }
+    const field = { id: "jobDuties", ceacPageId: "present-work", ceacLabelEn: "Duties", helperEs: "", copiedHintEs: "", sourceEs: "Atiendo clientes", valueEn: tries > 1 ? "I SERVE CUSTOMERS" : "" };
+    await route.fulfill({
+      json: {
+        unlocked: true, status: "pagado", activeTravelerId: "titular-1", travelers: [],
+        pages: [{ id: "present-work", titleEn: "Present Work", titleEs: "Trabajo actual", fields: [field] }],
+        openRedFlags: 0, missingRequired: 0, signed: false, canSign: true, pdfGenerated: false, ceacMeta: null,
+      },
+    });
+  });
+  await page.goto("/ds160");
+  const again = page.getByRole("button", { name: "Intentar otra vez" });
+  // React runs effects twice in development, so the first answer may already be the good one.
+  await expect(again.or(page.getByText("I SERVE CUSTOMERS"))).toBeVisible();
+  if (await again.isVisible()) await again.click();
+  await expect(page.getByText("I SERVE CUSTOMERS")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Siguiente" })).toBeVisible();
 });

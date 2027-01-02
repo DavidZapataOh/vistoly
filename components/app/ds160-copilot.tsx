@@ -95,6 +95,8 @@ function savePlace(travelerId: string | null, place: Place) {
 /** The pages with boxes to copy. The one to sign has a step of its own. */
 const copyPages = (pages: CeacPagePayload[]) => pages.filter((page) => page.id !== "sign-submit" && page.fields.length > 0);
 
+const isInEnglish = (pages: CeacPagePayload[]) => pages.every((page) => page.fields.every((field) => field.valueEn || !field.sourceEs));
+
 export function Ds160Copilot() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -109,11 +111,24 @@ export function Ds160Copilot() {
   const [busy, setBusy] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const [translating, setTranslating] = useState(false);
-  const [translateNote, setTranslateNote] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const top = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     let cancelled = false;
+    /** The guide opens in English by itself. What was already translated is not sent again. */
+    async function translate(travelerId: string) {
+      try {
+        const response = await fetch(`/api/ds160/${travelerId}/translate`, { method: "POST" });
+        const reloaded = response.ok ? await fetch(`/api/ds160?travelerId=${encodeURIComponent(travelerId)}`) : null;
+        const data = reloaded?.ok ? ((await reloaded.json()) as GuidePayload) : null;
+        if (!cancelled && data) setPayload(data);
+      } catch {
+        // What is still missing shows with a way to try again.
+      } finally {
+        if (!cancelled) setTranslating(false);
+      }
+    }
     async function load() {
       try {
         const query = requestedViajero ? `?travelerId=${encodeURIComponent(requestedViajero)}` : "";
@@ -135,10 +150,12 @@ export function Ds160Copilot() {
         setAccess((data.unlocked && data.ceacMeta) || NO_ACCESS);
         setAccessNote(null);
         setActionNote(null);
-        setTranslateNote(null);
         const last = data.unlocked ? savedPlace(data.activeTravelerId, copyPages(data.pages).length) : FIRST_PLACE;
         setPlace(last);
         setShowAll(last.row !== undefined);
+        const pending = data.unlocked && !isInEnglish(data.pages) ? data.activeTravelerId : null;
+        setTranslating(pending !== null);
+        if (pending) await translate(pending);
       } catch {
         if (!cancelled) setSessionNote("No pudimos abrir tu guía. Revisa tu internet y vuelve a entrar.");
       }
@@ -147,14 +164,14 @@ export function Ds160Copilot() {
     return () => {
       cancelled = true;
     };
-  }, [requestedViajero]);
+  }, [requestedViajero, attempt]);
 
   const guide = payload?.unlocked ? payload : null;
   const pages = guide ? copyPages(guide.pages) : [];
   const currentPage = pages[place.part];
   const preparer = guide?.pages.find((page) => page.id === "sign-submit")?.fields ?? [];
   const ownWords = pages.flatMap((page) => page.fields).filter((field) => field.sourceEs);
-  const inEnglish = ownWords.every((field) => field.valueEn);
+  const inEnglish = isInEnglish(pages);
   const travelers = payload?.travelers.filter((traveler) => traveler.canReadAnswers) ?? [];
   const activeId = payload?.activeTravelerId ?? requestedViajero;
   const accessChanged = JSON.stringify(access) !== JSON.stringify(guide?.ceacMeta ?? NO_ACCESS);
@@ -203,23 +220,6 @@ export function Ds160Copilot() {
       setCopied((done) => new Set(done).add(id));
     } catch {
       setActionNote("No se pudo copiar. Selecciona el texto y cópialo a mano.");
-    }
-  }
-
-  async function translate() {
-    if (!activeId) return;
-    setTranslating(true);
-    setTranslateNote(null);
-    try {
-      const response = await fetch(`/api/ds160/${activeId}/translate`, { method: "POST" });
-      const result = response.ok ? ((await response.json()) as { pending: number }) : { pending: 1 };
-      const reloaded = await fetch(`/api/ds160?travelerId=${encodeURIComponent(activeId)}`);
-      if (reloaded.ok) setPayload((await reloaded.json()) as GuidePayload);
-      if (result.pending > 0) setTranslateNote("No pudimos pasar todo a inglés. Inténtalo de nuevo en un momento.");
-    } catch {
-      setTranslateNote("No pudimos pasar todo a inglés. Inténtalo de nuevo en un momento.");
-    } finally {
-      setTranslating(false);
     }
   }
 
@@ -378,20 +378,20 @@ export function Ds160Copilot() {
 
         {place.step === 0 ? (
           <>
-            <p className="ex-subtitle">
+            <p className="ex-subtitle" role="status">
               {inEnglish
                 ? "Ya están listas. En los pasos que siguen las copias en la página del gobierno de Estados Unidos, que es donde se envía el DS-160."
-                : "La página del gobierno de Estados Unidos recibe el DS-160 en inglés. Nosotros pasamos todo lo que respondiste."}
+                : translating
+                  ? "Estamos pasando tus respuestas a inglés. Tarda unos segundos…"
+                  : "No pudimos pasar todo a inglés. Tus respuestas siguen guardadas."}
             </p>
             {problemNote}
             {!inEnglish ? (
-              <section className="ds-card">
-                <button type="button" className="ex-btn-primary" onClick={() => void translate()} disabled={translating}>
-                  {translating ? "Pasando a inglés…" : "Pasar a inglés"}
+              translating ? null : (
+                <button type="button" className="ex-btn-primary ds-again" onClick={() => setAttempt(attempt + 1)}>
+                  Intentar otra vez
                 </button>
-                <p className="ds-muted ds-after">Lo que escribiste con tus palabras lo traduce una inteligencia artificial. Solo recibe esos textos.</p>
-                {translateNote ? <p className="ds-note ds-after" role="alert">{translateNote}</p> : null}
-              </section>
+              )
             ) : ownWords.length > 0 ? (
               <section className="ds-card">
                 <h2>Así quedó lo que escribiste</h2>
@@ -406,11 +406,14 @@ export function Ds160Copilot() {
                     </li>
                   ))}
                 </ul>
+                <p className="ds-muted ds-after">Lo tradujo una inteligencia artificial, que solo recibió estos textos.</p>
               </section>
             ) : null}
-            <button type="button" className="ds-link" aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>
-              {showAll ? "Ocultar mis respuestas" : "Ver o cambiar mis respuestas"}
-            </button>
+            {translating ? null : (
+              <button type="button" className="ds-link" aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>
+                {showAll ? "Ocultar mis respuestas" : "Ver o cambiar mis respuestas"}
+              </button>
+            )}
             {showAll ? (
               <div className="ds-all">
                 {pages.map((page, part) => (
@@ -646,7 +649,7 @@ function ReviewRow({ field, href, onEdit }: { field: CeacFieldRow; href?: string
 function CopyRow({ field, copied, onCopy }: { field: CeacFieldRow; copied: boolean; onCopy: (id: string, value: string) => Promise<void> }) {
   const checkbox = checkboxName(field);
   let value: ReactNode;
-  if (!field.valueEn) value = <span className="ds-pending">{field.sourceEs ? "Falta pasarlo a inglés en el paso 1" : "Sin respuesta"}</span>;
+  if (!field.valueEn) value = <span className="ds-pending">{field.sourceEs ? "Falta pasarlo a inglés" : "Sin respuesta"}</span>;
   else if (checkbox) value = <>Marca la casilla “{checkbox}”</>;
   else if (field.entry === "mark") value = <>Marca <b>{field.valueEn}</b></>;
   else if (field.entry === "list") value = <>Elige <b>{field.valueEn}</b></>;
