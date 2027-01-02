@@ -29,7 +29,7 @@ export async function POST(
     if (!translated.ok) {
       return NextResponse.json({ error: translated.error }, { status: translated.status });
     }
-    return NextResponse.json({ pending: translated.pending });
+    return NextResponse.json({ pending: translated.pending, problem: translated.problem });
   } catch (error) {
     return capturedRouteError(error, "No se pudo traducir", { route: "ds160/travelerId/translate" });
   }

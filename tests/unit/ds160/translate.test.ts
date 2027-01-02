@@ -39,17 +39,48 @@ describe("free texts in English", () => {
     process.env.AI_GATEWAY_API_KEY = "test-key";
     const texts = { jobDuties: "Atiendo clientes desde 2018", visaRefusedExplain: "Me la negaron en 2019", unemployedReason: "Cuido a mi mamá" };
     const fetchImpl = reply('```json\n{"jobDuties":"I have served customers since 2018","visaRefusedExplain":"It was refused in 2020"}\n```');
-    expect(await translateTexts(texts, fetchImpl)).toEqual({ jobDuties: "I have served customers since 2018" });
+    expect(await translateTexts(texts, fetchImpl)).toEqual({
+      english: { jobDuties: "I have served customers since 2018" },
+      problem: "text",
+    });
     const body = JSON.parse(String(fetchImpl.mock.calls[0]![1]!.body)) as { messages: Array<{ content: string }> };
     expect(JSON.parse(body.messages[1]!.content)).toEqual(texts);
   });
 
   it("return nothing when the service is off or fails", async () => {
     const fetchImpl = reply("nope");
-    expect(await translateTexts({ jobDuties: "Vendo" }, fetchImpl)).toEqual({});
+    expect(await translateTexts({ jobDuties: "Vendo" }, fetchImpl)).toEqual({ english: {}, problem: "off" });
     expect(fetchImpl).not.toHaveBeenCalled();
     process.env.AI_GATEWAY_API_KEY = "test-key";
-    expect(await translateTexts({ jobDuties: "Vendo" }, fetchImpl)).toEqual({});
+    expect(await translateTexts({ jobDuties: "Vendo" }, fetchImpl)).toEqual({ english: {}, problem: "reply" });
+    const refused = vi.fn<typeof fetch>(async () => new Response("{}", { status: 402 }));
+    expect(await translateTexts({ jobDuties: "Vendo" }, refused)).toEqual({ english: {}, problem: "402" });
+    const slow = vi.fn<typeof fetch>(async () => {
+      throw new DOMException("late", "TimeoutError");
+    });
+    expect(await translateTexts({ jobDuties: "Vendo" }, slow)).toEqual({ english: {}, problem: "timeout" });
+  });
+
+  it("ask another model only for what is still missing", async () => {
+    process.env.AI_GATEWAY_API_KEY = "test-key";
+    const contents = ['{"jobDuties":"I sell shoes","visaRefusedExplain":"It was refused"}', '{"visaRefusedExplain":"It was refused in 2019"}'];
+    const fetchImpl = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({ choices: [{ message: { content: contents.shift() } }] })));
+    expect(await translateTexts({ jobDuties: "Vendo zapatos", visaRefusedExplain: "Me la negaron en 2019" }, fetchImpl)).toEqual({
+      english: { jobDuties: "I sell shoes", visaRefusedExplain: "It was refused in 2019" },
+      problem: null,
+    });
+    const bodies = fetchImpl.mock.calls.map((call) => JSON.parse(String(call[1]!.body)) as { model: string; temperature?: number; messages: Array<{ content: string }> });
+    expect(JSON.parse(bodies[1]!.messages[1]!.content)).toEqual({ visaRefusedExplain: "Me la negaron en 2019" });
+    expect(bodies[0]!.model).not.toBe(bodies[1]!.model);
+    expect(bodies[0]!.temperature).toBeUndefined();
+  });
+
+  it("take a number written the English way, and never a different one", async () => {
+    process.env.AI_GATEWAY_API_KEY = "test-key";
+    const sell = (es: string, en: string) => translateTexts({ jobDuties: es }, reply(JSON.stringify({ jobDuties: en })));
+    for (const es of ["Vendo 10000 pares", "Vendo 10.000 pares"]) expect((await sell(es, "I sell 10,000 pairs")).problem).toBeNull();
+    expect((await sell("Gano $2.500.000", "I earn $2,500,000")).problem).toBeNull();
+    expect((await sell("Vendo 10000 pares", "I sell 1,000 pairs")).problem).toBe("text");
   });
 
   it("write well-known places in English", () => {

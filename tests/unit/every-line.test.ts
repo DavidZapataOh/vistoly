@@ -225,12 +225,12 @@ describe("translation", () => {
   it("leaves untranslated what came back wrong", async () => {
     vi.stubEnv("AI_GATEWAY_API_KEY", "test");
     const source = { jobDuties: "Vendo ropa desde 2019", schoolCourse: "Sistemas" };
-    expect(await translateTexts(source, answer({ jobDuties: "I sell clothes since 2019", schoolCourse: "Systems" }))).toEqual({ jobDuties: "I sell clothes since 2019", schoolCourse: "Systems" });
-    expect(await translateTexts(source, answer({ jobDuties: "I sell clothes", schoolCourse: "x".repeat(60) }))).toEqual({});
-    expect(await translateTexts(source, answer({}, false))).toEqual({});
-    expect(await translateTexts(source, (async () => ({ ok: true, json: async () => ({}) })) as unknown as typeof fetch)).toEqual({});
+    expect((await translateTexts(source, answer({ jobDuties: "I sell clothes since 2019", schoolCourse: "Systems" }))).english).toEqual({ jobDuties: "I sell clothes since 2019", schoolCourse: "Systems" });
+    expect((await translateTexts(source, answer({ jobDuties: "I sell clothes", schoolCourse: "x".repeat(60) }))).english).toEqual({});
+    expect((await translateTexts(source, answer({}, false))).english).toEqual({});
+    expect((await translateTexts(source, (async () => ({ ok: true, json: async () => ({}) })) as unknown as typeof fetch)).english).toEqual({});
     vi.unstubAllEnvs();
-    expect(await translateTexts(source, answer({}))).toEqual({});
+    expect((await translateTexts(source, answer({}))).english).toEqual({});
   });
 
   it("starts again when the saved translations are broken", () => {

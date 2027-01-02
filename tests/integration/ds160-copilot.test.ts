@@ -329,7 +329,7 @@ describe("checkout readiness and withdrawal", () => {
       vi.fn(async () => new Response(JSON.stringify({ choices: [{ message: { content: '{"unemployedReason":"I take care of my mother"}' } }] }))),
     );
     try {
-      expect(await (await translate()).json()).toEqual({ pending: 0 });
+      expect(await (await translate()).json()).toEqual({ pending: 0, problem: null });
     } finally {
       vi.unstubAllGlobals();
       delete process.env.AI_GATEWAY_API_KEY;
