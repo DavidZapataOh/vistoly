@@ -111,6 +111,7 @@ export function Ds160Copilot() {
   const [busy, setBusy] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const [translating, setTranslating] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const top = useRef<HTMLHeadingElement>(null);
 
@@ -120,6 +121,8 @@ export function Ds160Copilot() {
     async function translate(travelerId: string) {
       try {
         const response = await fetch(`/api/ds160/${travelerId}/translate`, { method: "POST" });
+        const result = response.ok ? ((await response.json()) as { problem?: string | null }) : null;
+        if (!cancelled) setFailure(result ? (result.problem ?? null) : `${response.status}`);
         const reloaded = response.ok ? await fetch(`/api/ds160?travelerId=${encodeURIComponent(travelerId)}`) : null;
         const data = reloaded?.ok ? ((await reloaded.json()) as GuidePayload) : null;
         if (!cancelled && data) setPayload(data);
@@ -383,7 +386,7 @@ export function Ds160Copilot() {
                 ? "Ya están listas. En los pasos que siguen las copias en la página del gobierno de Estados Unidos, que es donde se envía el DS-160."
                 : translating
                   ? "Estamos pasando tus respuestas a inglés. Tarda unos segundos…"
-                  : "No pudimos pasar todo a inglés. Tus respuestas siguen guardadas."}
+                  : `No pudimos pasar todo a inglés. Tus respuestas siguen guardadas.${failure ? ` (Código: ${failure})` : ""}`}
             </p>
             {problemNote}
             {!inEnglish ? (

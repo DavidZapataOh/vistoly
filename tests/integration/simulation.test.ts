@@ -7,7 +7,7 @@ import { fillForm } from "../simulation/form";
 import { simulateTraveler } from "../simulation/traveler";
 
 vi.mock("server-only", () => ({}));
-const translateTexts = vi.fn(async (texts: string[]) => texts);
+const translateTexts = vi.fn(async (texts: string[]) => ({ english: texts, problem: null }));
 vi.mock("@/lib/ds160/translate", async (original) => ({ ...(await original<object>()), translateTexts: (texts: string[]) => translateTexts(texts) }));
 const memoryRef: { current: ReturnType<typeof createMemoryAdmin> | null } = { current: null };
 const USER = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
