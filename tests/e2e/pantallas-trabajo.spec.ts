@@ -98,33 +98,50 @@ test("someone without studies or trips leaves both out", async ({ page }) => {
   expect(saved).toMatchObject({ attendedSchool: "no", traveledAbroad: "no", languages: "Español" });
 });
 
-test("the month and the year are enough, and the day is optional", async ({ page }) => {
+test("dates are like the others, and who does not remember the day says so", async ({ page }) => {
   const saved = await openDossier(page, "trabajo-estudios?pregunta=schoolStart", { workStatus: "homemaker", previousJobKind: "homemaker", previouslyEmployed: "no" });
-  const start = page.getByRole("group", { name: "¿Cuándo empezaste?" });
-  const end = page.getByRole("group", { name: "¿Cuándo terminaste?" });
-  await expect(start.getByLabel("Día")).toHaveValue("");
+  const start = page.locator("#schoolStart");
+  const end = page.locator("#schoolEnd");
+  const noDay = page.getByRole("checkbox", { name: "No recuerdo el día. ¿Cuándo empezaste?" });
+  const next = page.getByRole("button", { name: "Continuar" });
+  // Nobody answers for the traveler.
+  await expect(noDay).not.toBeChecked();
+  await expect(start).toHaveAttribute("type", "date");
   await page.getByLabel("Colegio, universidad o instituto").fill("SENA");
   await page.getByLabel("¿Qué estudiaste?").fill("Sistemas");
-
-  // A month without a year is not an answer, and it is not lost either.
-  await start.getByLabel("Mes").selectOption("03");
-  await page.getByRole("button", { name: "Continuar" }).click();
+  await end.fill("2019-11-28");
+  await next.click();
   await expect(page.locator("#schoolStart-error")).toBeVisible();
-  await expect(start.getByLabel("Mes")).toHaveValue("03");
-  await start.getByLabel("Año").selectOption("2018");
-  await end.getByLabel("Mes").selectOption("03");
-  await end.getByLabel("Año").selectOption("2019");
-  await end.getByLabel("Día").selectOption("31");
+
+  await noDay.check();
+  await expect(start).toHaveAttribute("type", "month");
+  await start.fill("2018-03");
   if (process.env.SHOT) {
     await page.evaluate(() => document.querySelector("nextjs-portal")?.remove());
     await page.screenshot({ path: `${process.env.SHOT}/fechas.png`, fullPage: true });
   }
-  // February has no day 31, so the day is asked again.
-  await end.getByLabel("Mes").selectOption("02");
-  await expect(end.getByLabel("Día")).toHaveValue("");
-  await expect.poll(() => saved.schoolEnd).toBe("2019-02");
-  await end.getByLabel("Día").selectOption("28");
-  await page.getByRole("button", { name: "Continuar" }).click();
+  await next.click();
   await expect(page.getByRole("heading", { name: "¿Dónde queda?" })).toBeVisible();
-  await expect.poll(() => [saved.schoolStart, saved.schoolEnd]).toEqual(["2018-03", "2019-02-28"]);
+  await expect.poll(() => [saved.schoolStart, saved.schoolEnd]).toEqual(["2018-03", "2019-11-28"]);
+  await page.getByRole("button", { name: "Anterior" }).click();
+  await expect(noDay).toBeChecked();
+  await noDay.uncheck();
+  await expect(start).toHaveAttribute("type", "date");
+  await start.fill("2018-03-20");
+  // The month stays when the day turns out to be forgotten.
+  await noDay.check();
+  await expect(start).toHaveValue("2018-03");
+});
+
+test("a browser without a month picker gets the month and the year", async ({ page }) => {
+  await page.addInitScript(() => {
+    const type = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "type")!;
+    Object.defineProperty(HTMLInputElement.prototype, "type", { ...type, set(value: string) { type.set!.call(this, value === "month" ? "text" : value); } });
+  });
+  const saved = await openDossier(page, "trabajo-estudios?pregunta=schoolStart", { workStatus: "homemaker", previousJobKind: "homemaker", previouslyEmployed: "no" });
+  await page.getByRole("checkbox", { name: "No recuerdo el día. ¿Cuándo empezaste?" }).check();
+  await page.getByLabel("Mes").selectOption("03");
+  await page.getByLabel("Año").selectOption("2018");
+  await expect(page.getByLabel("Mes")).toHaveValue("03");
+  await expect.poll(() => saved.schoolStart).toBe("2018-03");
 });
