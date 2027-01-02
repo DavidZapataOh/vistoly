@@ -48,6 +48,11 @@ function withVisitsInOrder(answers: Ds160Answers): Ds160Answers {
   return { ...answers, ...Object.fromEntries(group.fields.map((id) => [id, last![id] ?? ""])), otherUsVisits: writeEntries(rest) };
 }
 
+/** Where the answers about the school of today come from, or null when the traveler wrote about that school on its own. */
+export function currentSchoolSource(saved: Ds160Answers): Record<string, string> | null {
+  return saved.attendedSchool === "no" && withCurrentSchool(saved).attendedSchool === "yes" ? { ...SCHOOL_FROM_TODAY, schoolCourse: "jobDuties" } : null;
+}
+
 /** The dossier as the DS-160 asks for it. */
 export function formAnswers(answers: Ds160Answers): Ds160Answers {
   return withCurrentSchool(withVisitsInOrder(answers));

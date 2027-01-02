@@ -1,4 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
+import { buildCeacPages } from "@/lib/ds160/ceac-pages";
+import type { Ds160Answers } from "@/lib/visa-engine/ds160/types";
+import { completeDs160Answers } from "../helpers/complete-ds160";
 import { grantPermanentE2eSession } from "../helpers/e2e-session";
 
 test.beforeEach(async ({ page }) => {
@@ -25,15 +28,14 @@ async function assertBannedCopyAbsent(page: Page) {
 
 test("ds160 locked state explains the payment gate", async ({ page }) => {
   await page.goto("/ds160");
-  await expect(page.getByRole("heading", { name: "Copia tu DS-160 campo por campo" })).toBeVisible();
-  await expect(page.getByText("Abre CEAC en tu computador")).toBeVisible();
-  await expect(page.getByRole("heading", { name: /expediente está listo y pagado/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Tu guía para el DS-160" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /terminas tus respuestas y pagas/ })).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole("link", { name: "Ir a la revisión" })).toHaveAttribute("href", "/expediente/revision");
   await assertBannedCopyAbsent(page);
   await assertNoHorizontalOverflow(page);
 });
 
-test("ds160 unlocked copilot copies CEAC values and shows the honest preparer", async ({ page, context }) => {
+test("the guide copies one page at a time and shows the honest preparer", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.route("**/api/ds160**", async (route) => {
     const url = new URL(route.request().url());
@@ -104,17 +106,28 @@ test("ds160 unlocked copilot copies CEAC values and shows the honest preparer", 
   });
 
   await page.goto("/ds160?viajero=titular-1");
-  await expect(page.getByText("Guarda en CEAC cada 15 min.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Revisa tus respuestas" })).toBeVisible();
+  await expect(page.getByText("ERIKSSON")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Copiar" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Ver qué es" })).toHaveAttribute("href", "/expediente/revision?viajero=titular-1");
+  await page.getByRole("button", { name: "Siguiente" }).click();
+  await expect(page.getByRole("link", { name: "Abrir la página oficial" })).toHaveAttribute("href", "https://ceac.state.gov/genniv/");
+  await page.getByRole("button", { name: "Siguiente" }).click();
   await expect(page.getByText("Surnames")).toBeVisible();
-  await expect(page.locator(".ds-value", { hasText: "ERIKSSON" })).toBeVisible();
   await page.getByRole("button", { name: "Copiar" }).click();
   await expect(page.getByRole("button", { name: "Copiado" })).toBeVisible();
-  await page.getByRole("button", { name: "Firma y envío / Preparador" }).click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("ERIKSSON");
+
+  // Whoever comes back goes on where they were.
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Copia tus respuestas" })).toBeVisible();
+  await page.getByRole("button", { name: "Siguiente" }).click();
   await expect(page.getByText("Did anyone assist you in filling out this application?", { exact: true })).toBeVisible();
   await expect(page.locator(".ds-value", { hasText: "YES" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Marcar como firmado" })).toBeDisabled();
-  await expect(page.getByText(/bandera roja abierta/)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Descargar PDF de verificación" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Ya lo firmé" })).toBeDisabled();
+  await expect(page.getByText("Hay algo en tus respuestas que no cuadra.")).toBeVisible();
+  await expect(page.getByText("ya no puedes pedir la devolución")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Descargar mis respuestas en PDF" })).toBeVisible();
   await assertBannedCopyAbsent(page);
   await assertNoHorizontalOverflow(page);
 });
@@ -193,15 +206,18 @@ test("switching traveler clears CEAC credentials from the previous person", asyn
   });
 
   await page.goto("/ds160?viajero=titular-1");
-  await expect(page.getByLabel("Application ID")).toHaveValue("AA00TITULAR1");
-  await expect(page.getByLabel("Pregunta de seguridad")).toHaveValue("CITY");
-  await expect(page.getByLabel("Respuesta de seguridad")).toHaveValue("BOGOTA");
+  await page.getByRole("button", { name: "2 Abre" }).click();
+  await expect(page.getByLabel("Número de tu solicitud")).toHaveValue("AA00TITULAR1");
+  await expect(page.getByLabel("Pregunta que escogiste")).toHaveValue("CITY");
+  await expect(page.getByLabel("Tu respuesta", { exact: true })).toHaveValue("BOGOTA");
 
   await page.getByRole("button", { name: /LUCIA/ }).click();
   await expect(page).toHaveURL(/viajero=minor-1/);
-  await expect(page.getByLabel("Application ID")).toHaveValue("");
-  await expect(page.getByLabel("Pregunta de seguridad")).toHaveValue("");
-  await expect(page.getByLabel("Respuesta de seguridad")).toHaveValue("");
+  await expect(page.getByText("LUCIA", { exact: true }).last()).toBeVisible();
+  await page.getByRole("button", { name: "2 Abre" }).click();
+  await expect(page.getByLabel("Número de tu solicitud")).toHaveValue("");
+  await expect(page.getByLabel("Pregunta que escogiste")).toHaveValue("");
+  await expect(page.getByLabel("Tu respuesta", { exact: true })).toHaveValue("");
   await assertBannedCopyAbsent(page);
   await assertNoHorizontalOverflow(page);
 });
@@ -272,12 +288,92 @@ test("texts in Spanish are turned into English before they can be copied", async
     });
   });
   await page.goto("/ds160");
-  await expect(page.getByText("Escribiste: «Atiendo clientes y manejo la caja»")).toBeVisible();
+  await expect(page.getByText("Atiendo clientes y manejo la caja")).toBeVisible();
   await expect(page.getByText("Falta pasarlo a inglés")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Copiar" })).toHaveCount(0);
   await page.getByRole("button", { name: "Pasar a inglés" }).click();
-  await expect(page.locator(".ds-value")).toHaveText("I SERVE CUSTOMERS AND HANDLE THE CASH REGISTER");
-  await expect(page.getByRole("button", { name: "Copiar" })).toBeVisible();
+  await expect(page.locator(".ds-english")).toContainText("I SERVE CUSTOMERS AND HANDLE THE CASH REGISTER");
   await expect(page.getByRole("heading", { name: "Pasa tus textos a inglés" })).toHaveCount(0);
+  await page.getByRole("button", { name: "3 Copia" }).click();
+  await expect(page.getByRole("button", { name: "Copiar" })).toBeVisible();
   await assertNoHorizontalOverflow(page);
+});
+
+test("a correction opens its question and comes back to the same place of the guide", async ({ page }) => {
+  let answers: Record<string, unknown> = { ...completeDs160Answers(), workStatus: "retired" };
+  await page.route("**/api/ds160**", (route) =>
+    route.fulfill({
+      json: {
+        unlocked: true,
+        status: "pagado",
+        activeTravelerId: "titular-1",
+        travelers: [],
+        pages: buildCeacPages(answers as Ds160Answers),
+        openRedFlags: 0,
+        missingRequired: 0,
+        signed: false,
+        canSign: true,
+        pdfGenerated: false,
+        ceacMeta: null,
+      },
+    }),
+  );
+  await page.route("**/api/expediente**", async (route) => {
+    if (route.request().method() === "GET") {
+      await route.fulfill({
+        json: {
+          activeTravelerId: "titular-1",
+          travelers: [{ travelerId: "titular-1", role: "titular" }],
+          active: { canReadAnswers: true, answers, flags: [] },
+        },
+      });
+      return;
+    }
+    answers = { ...answers, ...(route.request().postDataJSON() as { answers: Record<string, unknown> }).answers };
+    await route.fulfill({ json: { missing: [], flags: [], status: "pagado" } });
+  });
+
+  await page.goto("/ds160");
+  await expect(page.getByText("12 de abril de 1990")).toBeVisible();
+  for (let part = 0; part < 5; part += 1) await page.getByRole("button", { name: "Siguiente" }).click();
+  await expect(page.getByRole("heading", { name: "Dirección y teléfono" })).toBeVisible();
+  await page.getByRole("link", { name: "Corregir: Correo electrónico" }).click();
+  await expect(page).toHaveURL(/desde=guia/);
+  await page.getByLabel("Correo", { exact: true }).fill("nuevo@example.com");
+  await page.getByRole("button", { name: "Guardar y volver" }).click();
+  await expect(page).toHaveURL(/\/ds160/);
+  await expect(page.getByRole("heading", { name: "Dirección y teléfono" })).toBeVisible();
+  await expect(page.getByText("nuevo@example.com", { exact: true })).toBeInViewport();
+});
+
+test("the number of the official page is saved on the way to the next step", async ({ page }) => {
+  let saved: unknown = null;
+  await page.route("**/api/ds160**", async (route) => {
+    if (route.request().method() === "PUT") {
+      saved = route.request().postDataJSON();
+      await route.fulfill({ json: { applicationIdMasked: "******1234" } });
+      return;
+    }
+    if (route.request().method() === "POST") {
+      await route.fulfill({ json: { status: "firmado" } });
+      return;
+    }
+    await route.fulfill({
+      json: {
+        unlocked: true, status: "pagado", activeTravelerId: "titular-1", travelers: [], pages: buildCeacPages(completeDs160Answers()),
+        openRedFlags: 0, missingRequired: 0, signed: false, canSign: true, pdfGenerated: false, ceacMeta: null,
+      },
+    });
+  });
+  await page.goto("/ds160");
+  await page.getByRole("button", { name: "2 Abre" }).click();
+  await page.getByLabel("Número de tu solicitud").fill("AA00ABC1234");
+  await page.getByLabel("Pregunta que escogiste").fill("Nombre de tu mamá");
+  await page.getByLabel("Tu respuesta", { exact: true }).fill("Rosa");
+  await page.getByRole("button", { name: "Siguiente" }).click();
+  await expect(page.getByRole("heading", { name: "Copia tus respuestas" })).toBeVisible();
+  expect(saved).toEqual({ applicationId: "AA00ABC1234", securityQuestion: "Nombre de tu mamá", securityAnswer: "Rosa" });
+  await page.getByRole("button", { name: "4 Firma" }).click();
+  await page.getByRole("button", { name: "Ya lo firmé" }).click();
+  await expect(page.getByText("Tu DS-160 quedó firmado.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Ya lo firmé" })).toHaveCount(0);
 });

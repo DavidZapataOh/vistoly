@@ -1,5 +1,5 @@
 import { isMonthOnly, knownDate, MONTH_DATE_FIELDS } from "@/lib/expediente/month-date";
-import { formAnswers } from "@/lib/ds160/form-answers";
+import { currentSchoolSource, formAnswers } from "@/lib/ds160/form-answers";
 import { isListAnswer, splitAnswer } from "@/lib/ds160/lists";
 import { readSocialAccounts } from "@/lib/ds160/social";
 import { isParentUnknown } from "@/lib/expediente/family";
@@ -8,6 +8,7 @@ import { hadNoBoss, isWorking } from "@/lib/expediente/work";
 import { usStateName } from "@/lib/geo/us-states";
 import { formatCeacPhone, formatCeacStreet, formatCeacText, formatCeacPlace, formatCeacValue, transliterateToAscii } from "@/lib/ds160/format";
 import { boxFor, boxRule, boxText, withoutDots } from "@/lib/ds160/limits";
+import { answerSpanish, countrySpanish, editHref, questionSpanish } from "@/lib/ds160/spanish";
 import { englishText, spanishText } from "@/lib/ds160/translate";
 import countryNamesEn from "@/lib/geo/country-names-en.json";
 import { LANGUAGES } from "@/lib/geo/languages";
@@ -50,6 +51,12 @@ export interface CeacFieldRow {
   copiedHintEs: string;
   /** What the traveler wrote. Without a value in English it still has to be translated. */
   sourceEs?: string;
+  questionEs?: string;
+  answerEs?: string;
+  /** Only for what the traveler answered. The rest was filled in by Vistoly. */
+  editHref?: string;
+  /** How it goes in the form, when it is not a box to paste into. */
+  entry?: "mark" | "list" | "date";
 }
 
 export interface CeacPagePayload {
@@ -271,7 +278,7 @@ export const PREPARER_ORGANIZATION = "VISTOLY";
 export const PREPARER_RELATIONSHIP = "TRAVEL AND VISA ASSISTANCE PLATFORM";
 const PREPARER_PLACE = { city: "MEDELLIN", state: "ANTIOQUIA", country: "COLOMBIA" };
 export const PREPARER_HONESTY_ES =
-  "CEAC pregunta si alguien te ayudó a llenar el formulario. La respuesta honesta es SÍ: Vistoly preparó los valores. Marcar NO sería una declaración falsa.";
+  "La respuesta honesta es sí, porque Vistoly preparó tus respuestas. Decir que no sería una declaración falsa.";
 
 export const COPIED_HINT_ES = "Copia este valor exactamente en CEAC.";
 
@@ -387,17 +394,30 @@ function longNameHelp(field: Ds160Field, answers: Ds160Answers): string | null {
   return "El nombre no cabe completo en el formulario. Escríbelo hasta donde alcance.";
 }
 
+/** The rest of the help is for answering, and here the answer is already given. */
+const GUIDE_HELP = new Set(["surnames"]);
+
 function rowForField(field: Ds160Field, pageId: CeacPageId, answers: Ds160Answers, key = field.id): CeacFieldRow {
   const sourceEs = spanishText(field, answers);
   return {
     id: field.id,
     ceacPageId: pageId,
     ceacLabelEn: field.mapsTo.ds160,
-    helperEs: longNameHelp(field, answers) ?? socialLinkHelp(field.id, answers) ?? (isMonthOnly(answers[field.id]) ? "No recordabas el día, así que este es aproximado." : field.helpEs),
+    helperEs: longNameHelp(field, answers) ?? socialLinkHelp(field.id, answers) ?? (isMonthOnly(answers[field.id]) ? "No recordabas el día, así que este es aproximado." : GUIDE_HELP.has(field.id) ? field.helpEs : ""),
     valueEn: sourceEs ? boxText(field.id, englishText(field, answers, key) ?? "") : ceacValueForField(field, answers),
     copiedHintEs: COPIED_HINT_ES,
     ...(sourceEs ? { sourceEs } : {}),
+    questionEs: questionSpanish(field, answers),
+    answerEs: answerSpanish(field, answers),
+    editHref: editHref(field.id),
+    entry: entryKind(field),
   };
+}
+
+function entryKind(field: Ds160Field): CeacFieldRow["entry"] {
+  if (field.type === "yesno") return "mark";
+  if (field.type === "date") return "date";
+  return field.type === "select" || COUNTRY_VALUE_FIELD.test(field.id) || US_STATE_VALUE_FIELDS.has(field.id) ? "list" : undefined;
 }
 
 function isOrganizationContact(answers: Ds160Answers): boolean {
@@ -408,6 +428,9 @@ export function preparerFieldRows(): CeacFieldRow[] {
   return [
     {
       id: "preparerAssisted",
+      questionEs: "¿Alguien te ayudó a llenar el formulario?",
+      answerEs: "Sí",
+      entry: "mark",
       ceacPageId: "sign-submit",
       ceacLabelEn: PREPARER_ASSISTED_QUESTION,
       helperEs: PREPARER_HONESTY_ES,
@@ -416,29 +439,42 @@ export function preparerFieldRows(): CeacFieldRow[] {
     },
     {
       id: "preparerOrganization",
+      questionEs: "Empresa que te ayudó",
+      answerEs: "Vistoly",
       ceacPageId: "sign-submit",
       ceacLabelEn: "Organization Name",
-      helperEs: "Declara a Vistoly como la organización que te asistió.",
+      helperEs: "",
       valueEn: PREPARER_ORGANIZATION,
       copiedHintEs: COPIED_HINT_ES,
     },
     {
       id: "preparerRelationship",
+      questionEs: "¿Qué es esa empresa para ti?",
+      answerEs: "Plataforma de ayuda para viajes y visas",
       ceacPageId: "sign-submit",
       ceacLabelEn: "Relationship to You",
-      helperEs: "Describe la relación con honestidad: plataforma de asistencia de viaje y visa.",
+      helperEs: "",
       valueEn: PREPARER_RELATIONSHIP,
       copiedHintEs: COPIED_HINT_ES,
     },
     ...([
-      ["preparerCity", "City", PREPARER_PLACE.city],
-      ["preparerState", "State/Province", PREPARER_PLACE.state],
-      ["preparerCountry", "Country/Region", PREPARER_PLACE.country],
-    ] as const).map(([id, ceacLabelEn, valueEn]) => ({ id, ceacPageId: "sign-submit" as const, ceacLabelEn, helperEs: "", valueEn, copiedHintEs: COPIED_HINT_ES })),
+      ["preparerCity", "City", PREPARER_PLACE.city, "Ciudad de la empresa"],
+      ["preparerState", "State/Province", PREPARER_PLACE.state, "Departamento de la empresa"],
+      ["preparerCountry", "Country/Region", PREPARER_PLACE.country, "País de la empresa"],
+    ] as const).map(([id, ceacLabelEn, valueEn, questionEs]) => ({
+      id,
+      ceacPageId: "sign-submit" as const,
+      ceacLabelEn,
+      helperEs: "",
+      valueEn,
+      copiedHintEs: COPIED_HINT_ES,
+      questionEs,
+      ...(id === "preparerCountry" ? { entry: "list" as const } : {}),
+    })),
   ];
 }
 
-type ExtraRow = { id: string; label: string; value: string; helperEs?: string };
+type ExtraRow = { id: string; label: string; value: string; helperEs?: string; question: string; answer?: string; from?: string; entry?: CeacFieldRow["entry"] };
 
 const DOES_NOT_APPLY_EN = "DOES NOT APPLY";
 
@@ -446,35 +482,41 @@ const DOES_NOT_APPLY_EN = "DOES NOT APPLY";
 function extraRows(fieldId: string, answers: Ds160Answers): { before?: ExtraRow[]; after?: ExtraRow[] } {
   const digits = (id: string) =>
     (answers.hasUsNumbers === "yes" && String(answers[id] ?? "").replace(/\D/g, "")) || DOES_NOT_APPLY_EN;
-  const days = (id: string): ExtraRow => ({ id, label: "Time period", value: "DAY(S)", helperEs: "Elige esta opción en la lista de al lado." });
+  const own = (id: string) => (digits(id) === DOES_NOT_APPLY_EN ? "No tienes" : digits(id));
+  const days = (id: string): ExtraRow => ({ id, label: "Time period", value: "DAY(S)", helperEs: "Está en la lista de al lado.", question: "¿En días, semanas o meses?", answer: "Días", entry: "list" });
   if (STREET_FIELD.test(fieldId)) {
     const { lines, cut } = formatCeacStreet(String(answers[fieldId] ?? ""));
     if (!lines[1]) return {};
     const helperEs = cut ? "La dirección es muy larga y no cupo completa. Revísala." : "Tu dirección no cabe en una sola línea.";
-    return { after: [{ id: `${fieldId}2`, label: "Street Address (Line 2)", value: lines[1], helperEs }] };
+    return { after: [{ id: `${fieldId}2`, label: "Street Address (Line 2)", value: lines[1], helperEs, question: "Segunda línea de la dirección", from: fieldId }] };
   }
   switch (fieldId) {
     case "tripPurpose":
-      return { after: [{ id: "tripPurposeVisa", label: "Specify", value: VISITOR_VISA, helperEs: "Elige la opción que termina en (B1/B2)." }] };
+      return { after: [{ id: "tripPurposeVisa", label: "Specify", value: VISITOR_VISA, helperEs: "Es la opción que termina en (B1/B2).", question: "Tipo de visa", answer: "Negocios o turismo (B1/B2)", entry: "list" }] };
     case "stayLengthDays":
       return { after: [days("stayLengthPeriod")] };
     case "nationalId":
       return {
         after: [
-          { id: "usSsn", label: "U.S. Social Security Number", value: digits("usSsn") },
-          { id: "usTaxId", label: "U.S. Taxpayer ID Number", value: digits("usTaxId") },
+          { id: "usSsn", label: "U.S. Social Security Number", value: digits("usSsn"), question: "Número de Seguro Social de Estados Unidos", answer: own("usSsn"), from: "hasUsNumbers" },
+          { id: "usTaxId", label: "U.S. Taxpayer ID Number", value: digits("usTaxId"), question: "Número de impuestos de Estados Unidos", answer: own("usTaxId"), from: "hasUsNumbers" },
         ],
       };
-    case "secondaryPhone":
+    case "secondaryPhone": {
+      const workPhone = isWorking(answers) ? formatCeacPhone(String(answers.employerPhone ?? "")) : "";
       return {
         after: [
           {
             id: "workPhone",
             label: "Work Phone Number",
-            value: (isWorking(answers) && formatCeacPhone(String(answers.employerPhone ?? ""))) || DOES_NOT_APPLY_EN,
+            value: workPhone || DOES_NOT_APPLY_EN,
+            question: "Teléfono de tu trabajo",
+            answer: workPhone ? String(answers.employerPhone) : "No aplica",
+            from: workPhone ? "employerPhone" : undefined,
           },
         ],
       };
+    }
     case "formerSpouseSurnames": {
       const count = 1 + readEntries(repeatGroup("otherFormerSpouses")!, answers.otherFormerSpouses).length;
       return {
@@ -483,31 +525,36 @@ function extraRows(fieldId: string, answers: Ds160Answers): { before?: ExtraRow[
             id: "formerSpouseCount",
             label: "Number of Former Spouses",
             value: String(count),
+            question: "¿Con cuántas personas estuviste casado o casada antes?",
+            answer: String(count),
           },
         ],
       };
     }
     case "previousEmployerPhone": {
       if (!hadNoBoss(answers)) return {};
-      const helperEs = "El trabajo era tuyo, entonces no tenías jefe. Marca esta casilla.";
+      const helperEs = "El trabajo era tuyo, entonces no tenías jefe.";
       return {
         after: [
-          ...(answers.previousJobKind === "business" ? [{ id: "previousJobTitle", label: "Job Title", value: "OWNER" }] : []),
-          { id: "previousSupervisorSurnames", label: "Supervisor: Surnames", value: "DO NOT KNOW", helperEs },
-          { id: "previousSupervisor", label: "Supervisor: Given Names", value: "DO NOT KNOW", helperEs },
+          ...(answers.previousJobKind === "business" ? [{ id: "previousJobTitle", label: "Job Title", value: "OWNER", question: "Tu cargo en ese negocio", answer: "Dueño o dueña" }] : []),
+          { id: "previousSupervisorSurnames", label: "Supervisor: Surnames", value: "DO NOT KNOW", helperEs, question: "Apellidos de tu jefe en ese trabajo", answer: "No tenías jefe" },
+          { id: "previousSupervisor", label: "Supervisor: Given Names", value: "DO NOT KNOW", helperEs, question: "Nombres de tu jefe en ese trabajo", answer: "No tenías jefe" },
         ],
       };
     }
     case "passportNumber":
       return {
-        before: [{ id: "passportType", label: "Passport/Travel Document Type", value: "REGULAR" }],
+        before: [{ id: "passportType", label: "Passport/Travel Document Type", value: "REGULAR", question: "Tipo de pasaporte", answer: "Normal", entry: "list" }],
         after: [
-          { id: "passportBookNumber", label: "Passport Book Number", value: DOES_NOT_APPLY_EN },
+          { id: "passportBookNumber", label: "Passport Book Number", value: DOES_NOT_APPLY_EN, question: "Número de la libreta del pasaporte", answer: "No aplica" },
           {
             id: "passportAuthority",
             label: "Country/Authority that Issued Passport/Travel Document",
             value: countryEnglish(String(answers.nationality ?? "")),
             helperEs: "El país que da el pasaporte, aunque lo hayas sacado en otra parte.",
+            question: "País que da el pasaporte",
+            answer: countrySpanish(String(answers.nationality ?? "")),
+            entry: "list",
           },
         ],
       };
@@ -535,7 +582,18 @@ const MAIN_NETWORKS: Record<string, string> = { socialInstagram: "INSTAGRAM", so
 
 /** The form has a list of networks with a user for each, and then a question about any other website. */
 function socialRows(pageId: CeacPageId, answers: Ds160Answers): CeacFieldRow[] {
-  const row = (id: string, ceacLabelEn: string, valueEn: string, helperEs = ""): CeacFieldRow => ({ id, ceacPageId: pageId, ceacLabelEn, helperEs, valueEn, copiedHintEs: COPIED_HINT_ES });
+  const row = (id: string, ceacLabelEn: string, valueEn: string, questionEs: string, helperEs = "", more: Partial<CeacFieldRow> = {}): CeacFieldRow => ({
+    id,
+    ceacPageId: pageId,
+    ceacLabelEn,
+    helperEs,
+    valueEn,
+    copiedHintEs: COPIED_HINT_ES,
+    questionEs,
+    answerEs: valueEn,
+    editHref: editHref("usesSocialMedia"),
+    ...more,
+  });
   const inUse = answers.usesSocialMedia !== "no";
   const user = (id: string) => (inUse ? String(answers[id] ?? "").trim() : "");
   const more = (inUse ? readSocialAccounts(user("socialOther")) : []).filter((account) => account !== null);
@@ -551,12 +609,12 @@ function socialRows(pageId: CeacPageId, answers: Ds160Answers): CeacFieldRow[] {
   const again = (index: number) => (index === 0 ? "" : ` (${index + 1})`);
   const pairs = (rows: typeof listed, id: string, platform: string, handle: string) =>
     rows.flatMap((item, index) => [
-      row(`${id}Platform${place(index)}`, platform + again(index), item.network, index === 0 ? "" : "Oprime “Add Another” para abrir estas casillas."),
-      row(`${id}User${place(index)}`, handle + again(index), item.user, item.help),
+      row(`${id}Platform${place(index)}`, platform + again(index), item.network, `Red social${again(index)}`, index === 0 ? "" : "Oprime “Add Another” para abrir estas casillas.", id === "social" ? { entry: "list" } : {}),
+      row(`${id}User${place(index)}`, handle + again(index), item.user, `Tu usuario en esa red${again(index)}`, item.help),
     ]);
   return [
-    ...(listed.length > 0 ? pairs(listed, "social", "Social Media Provider/Platform", "Social Media Identifier") : [row("socialPlatform", "Social Media Provider/Platform", "NONE")]),
-    row("otherWebsites", "Do you wish to provide information about your presence on any other websites or applications you have used within the last five years?", others.length > 0 ? "YES" : "NO"),
+    ...(listed.length > 0 ? pairs(listed, "social", "Social Media Provider/Platform", "Social Media Identifier") : [row("socialPlatform", "Social Media Provider/Platform", "NONE", "¿Usas redes sociales de esta lista?", "", { answerEs: "No", entry: "list" })]),
+    row("otherWebsites", "Do you wish to provide information about your presence on any other websites or applications you have used within the last five years?", others.length > 0 ? "YES" : "NO", "¿Usas otras redes o páginas?", "", { answerEs: others.length > 0 ? "Sí" : "No", entry: "mark" }),
     ...pairs(others, "otherWebsite", "Additional Social Media Platform", "Additional Social Media Handle"),
   ];
 }
@@ -568,7 +626,7 @@ function rowsForField(field: Ds160Field, pageId: CeacPageId, answers: Ds160Answe
   if (parts.length < 2) return [rowForField(field, pageId, answers)];
   return parts.map((part, index) => {
     const row = rowForField(field, pageId, { ...answers, [field.id]: part });
-    return index === 0 ? row : { ...row, id: entryFieldId(field.id, index - 1), ceacLabelEn: `${row.ceacLabelEn} (${index + 1})`, helperEs: "Oprime “Add Another” para abrir esta casilla." };
+    return index === 0 ? row : { ...row, id: entryFieldId(field.id, index - 1), ceacLabelEn: `${row.ceacLabelEn} (${index + 1})`, questionEs: `${row.questionEs} (${index + 1})`, helperEs: "Oprime “Add Another” para abrir esta casilla." };
   });
 }
 
@@ -580,6 +638,10 @@ function extraFieldRows(pageId: CeacPageId, rows: ExtraRow[] = []): CeacFieldRow
     helperEs: item.helperEs ?? "",
     valueEn: item.value,
     copiedHintEs: COPIED_HINT_ES,
+    questionEs: item.question,
+    answerEs: item.answer,
+    editHref: item.from ? editHref(item.from) : undefined,
+    entry: item.entry,
   }));
 }
 
@@ -598,6 +660,8 @@ function repeatedRows(list: Ds160Field, pageId: CeacPageId, answers: Ds160Answer
       ...row,
       id: entryFieldId(row.id, index),
       ceacLabelEn: `${row.ceacLabelEn} (${index + 2})`,
+      questionEs: `${row.questionEs} (${index + 2})`,
+      editHref: row.editHref && editHref(list.id),
       helperEs: position === 0 ? "Oprime “Add Another” para abrir estas casillas." : row.helperEs,
     }));
   });
@@ -608,6 +672,7 @@ export function buildCeacPages(
   schema: Ds160Schema = US_B1B2_DS160_SCHEMA,
 ): CeacPagePayload[] {
   const answers = formAnswers(saved);
+  const currentSchool = currentSchoolSource(saved);
   const buckets = new Map<CeacPageId, CeacFieldRow[]>();
   for (const page of CEAC_PAGES) buckets.set(page.id, []);
 
@@ -623,18 +688,29 @@ export function buildCeacPages(
       buckets.get(pageId)?.push(...repeatedRows(field, pageId, answers, schema));
       continue;
     }
+    const extra = (rows?: ExtraRow[]) => extraFieldRows(pageId, rows);
+    if (currentSchool && /^(attendedSchool|school[A-Z])/.test(field.id)) {
+      // These answers were given in the questions about what the person does today.
+      const from = currentSchool[field.id];
+      const here = <T extends CeacFieldRow>(item: T): T => ({ ...item, editHref: from && editHref(from) });
+      const own = rowForField(field, pageId, answers);
+      const note = "El formulario también cuenta el lugar donde estudias hoy.";
+      const row = here(field.id === "attendedSchool" ? { ...own, helperEs: note } : own);
+      buckets.get(pageId)?.push(row, ...extra(extraRows(field.id, answers).after).map(here));
+      continue;
+    }
     const rows = rowsForField(field, pageId, answers);
     const row = rows[0]!;
-    const extra = (rows?: ExtraRow[]) => extraFieldRows(pageId, rows);
     const { before, after } = extraRows(field.id, answers);
     if (field.id === (isOrganizationContact(answers) ? "usContactName" : "usContactSurnames") && (row.valueEn || answers.usContactName)) {
       // CEAC separates people from organizations: a hotel goes in the organization box.
       const hotel = isOrganizationContact(answers);
-      buckets.get(pageId)?.push(hotel ? { ...row, valueEn: "DO NOT KNOW" } : row, {
+      buckets.get(pageId)?.push(hotel ? { ...row, valueEn: "DO NOT KNOW", questionEs: "Persona de contacto en Estados Unidos", answerEs: "Ninguna, es un hotel o una empresa" } : row, {
         ...row,
         id: "usContactOrganization",
         ceacLabelEn: "Organization Name in the U.S.",
         valueEn: hotel ? row.valueEn : "DO NOT KNOW",
+        ...(hotel ? {} : { questionEs: "Hotel o empresa de contacto en Estados Unidos", answerEs: "Ninguno, es una persona" }),
       });
       continue;
     }

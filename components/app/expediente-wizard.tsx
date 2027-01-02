@@ -120,6 +120,8 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
   const requestedViajero = searchParams.get("viajero");
   const requestedQuestion = searchParams.get("pregunta");
   const opensAtEnd = searchParams.get("fin") === "1";
+  /** One answer is being corrected from the DS-160 guide, and the way out leads back there. */
+  const fromGuide = searchParams.get("desde") === "guia";
   const chapters = clientChapters();
   const chapterIndex = Math.max(0, chapters.findIndex((chapter) => chapter.id === chapterId));
   const chapter = chapters[chapterIndex] ?? chapters[0];
@@ -146,9 +148,9 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
 
   const fields = clientFieldsForChapter(chapter.id, answers);
   const steps = wizardSteps(chapter.id, fields);
-  const linkedStep = requestedQuestion
-    ? steps.findIndex((item) => item.fields.some((itemField) => itemField.id === requestedQuestion))
-    : -1;
+  const shownStep = requestedQuestion ? steps.findIndex((item) => item.fields.some((itemField) => itemField.id === requestedQuestion)) : -1;
+  // A question hidden by another answer of its screen still opens that screen.
+  const linkedStep = shownStep < 0 && requestedQuestion ? steps.findIndex((item) => item.screen.fields.includes(requestedQuestion)) : shownStep;
   // Without the kind of job, its screens have nothing to show.
   const needsKind = steps[linkedStep]?.screen.id.startsWith("previous-") && !answers.previousJobKind;
   const askedStep = needsKind ? steps.findIndex((item) => item.screen.id === "previous-job-question") : linkedStep;
@@ -382,6 +384,17 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
     }
     setErrors({});
     setSaveFailed(false);
+    if (fromGuide) {
+      // The new answer may have opened questions further on.
+      const opened = steps.findIndex((item, index) => index > step && stepIssues(item.fields, merged).length > 0);
+      if (opened < 0) {
+        router.push(withViajero("/ds160", viajeroId));
+        return;
+      }
+      setStep(opened);
+      window.scrollTo(0, 0);
+      return;
+    }
     if (step < steps.length - 1) {
       setStep(step + 1);
       window.scrollTo(0, 0);
@@ -394,6 +407,10 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
   function goBack() {
     setErrors({});
     setElsewhere(null);
+    if (fromGuide) {
+      router.push(withViajero("/ds160", viajeroId));
+      return;
+    }
     if (step > 0) {
       if ((window.history.state as { vistolyBack?: boolean } | null)?.vistolyBack) {
         window.history.back();
@@ -582,7 +599,7 @@ export function ExpedienteWizard({ chapterId }: { chapterId: string }) {
                 disabled={!loaded || loadFailed}
                 onClick={() => (entry ? nextOfEntry() : void goNext())}
               >
-                {confirming ? "Está bien" : entry && entry.part + 1 === entryScreens.length ? "Guardar" : "Continuar"}
+                {confirming ? "Está bien" : fromGuide && !entry ? "Guardar y volver" : entry && entry.part + 1 === entryScreens.length ? "Guardar" : "Continuar"}
               </button>
             </div>
             <p className="ex-privacy-note">Se guarda cifrado.</p>
