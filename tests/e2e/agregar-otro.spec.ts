@@ -162,3 +162,29 @@ test("someone who did not work before goes straight to their studies", async ({ 
   await expect(page.getByRole("heading", { name: "¿Qué fue lo último que estudiaste?" })).toBeVisible();
   await expect.poll(() => saved.previouslyEmployed).toBe("no");
 });
+
+test("someone who travels with several people knows it from the start and adds them all", async ({ page }) => {
+  const saved = await openDossier(page, "acompanantes?pregunta=travelingWithOthers", {});
+  const lead = page.getByText("Empieza con una persona. Si van más, las agregas en la siguiente pantalla.");
+  await expect(lead).toHaveCount(0);
+  await button(page, "Sí").click();
+  await expect(lead).toBeVisible();
+  await shot(page, "1-acompanantes");
+  const person = async (name: string, relation: string) => {
+    await page.getByLabel("Nombres").fill(name);
+    await page.getByLabel("Apellidos").fill("Ruiz");
+    await page.getByLabel("¿Qué es tuyo?").selectOption(relation);
+  };
+  await person("Ana", "friend");
+  await button(page, "Continuar").click();
+  for (const name of ["Juan", "Marta"]) {
+    await button(page, "+ Agregar otra persona").click();
+    // The next one is already one of several.
+    await expect(lead).toHaveCount(0);
+    await person(name, "relative");
+    await button(page, "Guardar").click();
+  }
+  await expect(page.locator(".ex-entry")).toHaveCount(3);
+  await shot(page, "2-acompanantes");
+  await expect.poll(() => JSON.parse(String(saved.otherCompanions || "[]")).length).toBe(2);
+});

@@ -25,6 +25,8 @@ export type DossierScreen = {
   fields: string[];
   labels?: Record<string, string>;
   hints?: Record<string, string>;
+  /** Said right above a question that asks for one of several, so nobody thinks that only one fits. */
+  leads?: Record<string, string>;
   toggles?: Record<string, ScreenToggle>;
   /** Show the yes/no questions as a list to mark. This is the button that answers no to all of them. */
   checklistNone?: string;
@@ -224,6 +226,7 @@ export const DOSSIER_SCREENS: DossierScreen[] = [
       companionSurnames: "Apellidos",
       companionRelationship: "¿Qué es tuyo?",
     },
+    leads: { companionName: "Empieza con una persona. Si van más, las agregas en la siguiente pantalla." },
     toggles: { groupTravel: { labelEs: "Voy en una excursión o grupo organizado", checked: "yes" } },
   },
   {
@@ -395,6 +398,7 @@ export const DOSSIER_SCREENS: DossierScreen[] = [
     id: "former-partner",
     chapter: "familia",
     titleEs: "Tu exesposo o exesposa",
+    leads: { formerSpouseGivenNames: "Empieza con tu último matrimonio que terminó. Si tuviste otros, los agregas después." },
     fields: [
       "formerSpouseGivenNames",
       "formerSpouseSurnames",
@@ -437,6 +441,7 @@ export const DOSSIER_SCREENS: DossierScreen[] = [
     chapter: "familia",
     titleEs: "¿Tienes familia en Estados Unidos, aparte de tus papás?",
     noteEs: "Un novio o una novia no cuenta como familia.",
+    leads: { relativeName: "Empieza con un familiar. Si tienes más, los agregas en la siguiente pantalla." },
     fields: [
       "immediateRelativesInUs",
       "otherRelativesInUs",
