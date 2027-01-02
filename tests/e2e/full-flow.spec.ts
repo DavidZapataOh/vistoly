@@ -136,8 +136,8 @@ test("sensitive consent, passport, expediente, ds160, and Bold sandbox checkout 
   await expect(page.getByRole("heading", { name: "Tu expediente, por secciones" })).toBeVisible();
 
   await page.goto("/ds160");
-  await expect(page.getByRole("heading", { name: "Copia tu DS-160 campo por campo" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: /expediente está listo y pagado/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Tu guía para el DS-160" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /terminas tus respuestas y pagas/ })).toBeVisible({ timeout: 15_000 });
 
   await page.addInitScript(() => {
     window.localStorage.setItem(
