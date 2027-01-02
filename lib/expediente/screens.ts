@@ -590,7 +590,7 @@ export const DOSSIER_SCREENS: DossierScreen[] = [
     id: "school",
     chapter: "trabajo-estudios",
     titleEs: "¿Qué fue lo último que estudiaste?",
-    noteEs: "Si todavía estudias ahí, elige este mes como final.",
+    noteEs: "Si todavía estudias ahí, pon la fecha de ayer como final.",
     fields: [
       "schoolName",
       "schoolCourse",
