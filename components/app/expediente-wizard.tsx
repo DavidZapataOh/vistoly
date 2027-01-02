@@ -8,6 +8,7 @@ import { ExpedienteShell } from "@/components/app/expediente-shell";
 import { COUNTRY_FIELD_IDS, CountryField } from "@/components/app/country-field";
 import { LIST_FIELD_IDS, ListField } from "@/components/app/list-field";
 import { PLACE_GROUPS, PlaceFields, placeGroupForField, type PlaceGroup } from "@/components/app/place-fields";
+import { MonthDate } from "@/components/app/month-date";
 import { RepeatList } from "@/components/app/repeat-list";
 import { VkIcon } from "@/components/app/visual-kit";
 import { clientChapters, clientFieldsForChapter, clientProgress } from "@/lib/expediente/client-schema";
@@ -41,6 +42,7 @@ import {
   withPreviousJob,
 } from "@/lib/expediente/work";
 import { entryTitle, screenHints, screenLabels, screenNote, screenTitle } from "@/lib/expediente/screen-copy";
+import { MONTH_DATE_FIELDS } from "@/lib/expediente/month-date";
 import { entryFields, isEntryBlank, repeatUi } from "@/lib/expediente/repeat-screens";
 import { changePatch, hiddenScreenFields, screenAnswers, screenIssues, wizardSteps, type WizardStep } from "@/lib/expediente/wizard";
 import { countryLabel, loadCountries, type CountryOption } from "@/lib/geo/places";
@@ -1029,6 +1031,10 @@ function FieldControl({
         onChange={onChange}
       />
     );
+  }
+
+  if (MONTH_DATE_FIELDS.has(field.id)) {
+    return <MonthDate id={field.id} label={field.labelEs} value={typeof value === "string" ? value : ""} error={error} onChange={onChange} />;
   }
 
   if (COUNTRY_FIELD_IDS.has(field.id) && !showingDna) {

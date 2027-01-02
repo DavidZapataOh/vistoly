@@ -1,3 +1,4 @@
+import { knownDate, MONTH_DATE_FIELDS, wholeDate } from "@/lib/expediente/month-date";
 import { ageInBogota, bogotaIsoDate } from "@/lib/expediente/adult-age";
 import { readEntries, repeatGroup, writeEntries } from "@/lib/visa-engine/ds160/repeat";
 import type { Ds160Answers } from "@/lib/visa-engine/ds160/types";
@@ -30,7 +31,7 @@ const TEEN_AGE = 14;
 
 /** What the traveler does today began less than five years ago, so there was something before. */
 export function startedRecently(answers: Ds160Answers): boolean {
-  const start = text(answers.jobStartDate);
+  const start = wholeDate(answers.jobStartDate);
   if (!/^\d{4}-/.test(start) || (!isWorking(answers) && !isStudent(answers))) return false;
   const age = ageInBogota(text(answers.birthDate));
   if (age !== null && age < TEEN_AGE) return false;
@@ -264,8 +265,8 @@ const DATE_PAIRS = [
 /** End dates that come before their start date. */
 export function reversedDates(answers: Ds160Answers): string[] {
   return DATE_PAIRS.filter(([start, end]) => {
-    const from = text(answers[start]);
-    const to = text(answers[end]);
+    const from = MONTH_DATE_FIELDS.has(start) ? knownDate(start, answers) : text(answers[start]);
+    const to = MONTH_DATE_FIELDS.has(end) ? knownDate(end, answers) : text(answers[end]);
     return from !== "" && to !== "" && to < from;
   }).map(([, end]) => end);
 }
@@ -279,7 +280,7 @@ const yearsAfter = (date: string, years: number) => `${Number(date.slice(0, 4)) 
 /** Dates from before the person was born, and parents born after their child. */
 export function datesAgainstBirth(answers: Ds160Answers): string[] {
   const birth = text(answers.birthDate);
-  const date = (id: string) => (/^\d{4}-/.test(text(answers[id])) ? text(answers[id]) : "");
+  const date = (id: string) => (/^\d{4}-/.test(text(answers[id])) ? (MONTH_DATE_FIELDS.has(id) ? knownDate(id, answers) : text(answers[id])) : "");
   if (!birth) return [];
   return [
     ...AFTER_BIRTH.filter((id) => date(id) && date(id) < birth),

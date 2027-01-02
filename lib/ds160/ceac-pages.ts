@@ -1,3 +1,4 @@
+import { isMonthOnly, knownDate, MONTH_DATE_FIELDS } from "@/lib/expediente/month-date";
 import { formAnswers } from "@/lib/ds160/form-answers";
 import { isListAnswer, splitAnswer } from "@/lib/ds160/lists";
 import { readSocialAccounts } from "@/lib/ds160/social";
@@ -319,7 +320,7 @@ const DOCUMENT_KIND = /^(C\.?\s?C|T\.?\s?I|C\.?\s?E|R\.?\s?C|NUIP)\b\.?\s*/i;
 const US_STATE_VALUE_FIELDS = new Set(["usState", "usContactState", "usDriverLicenseState"]);
 
 export function ceacValueForField(field: Ds160Field, answers: Ds160Answers): string {
-  const saved = answers[field.id];
+  const saved = MONTH_DATE_FIELDS.has(field.id) ? knownDate(field.id, answers) : answers[field.id];
   const raw = field.assumed !== undefined && (saved === null || saved === undefined || saved === "") ? field.assumed : saved;
   if (field.blankDoesNotApply && (raw === null || raw === undefined || String(raw).trim() === "")) return "DOES NOT APPLY";
   if (raw === null || raw === undefined) return "";
@@ -392,7 +393,7 @@ function rowForField(field: Ds160Field, pageId: CeacPageId, answers: Ds160Answer
     id: field.id,
     ceacPageId: pageId,
     ceacLabelEn: field.mapsTo.ds160,
-    helperEs: longNameHelp(field, answers) ?? socialLinkHelp(field.id, answers) ?? field.helpEs,
+    helperEs: longNameHelp(field, answers) ?? socialLinkHelp(field.id, answers) ?? (isMonthOnly(answers[field.id]) ? "No recordabas el día, así que este es aproximado." : field.helpEs),
     valueEn: sourceEs ? boxText(field.id, englishText(field, answers, key) ?? "") : ceacValueForField(field, answers),
     copiedHintEs: COPIED_HINT_ES,
     ...(sourceEs ? { sourceEs } : {}),

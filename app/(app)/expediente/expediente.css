@@ -666,7 +666,8 @@
 }
 
 .ex-field { display: flex; flex-direction: column; gap: 6px; }
-.ex-field label { font-size: 14px; font-weight: 500; color: var(--ex-tinta-2); }
+.ex-field label,
+.ex-month-label { font-size: 14px; font-weight: 500; color: var(--ex-tinta-2); }
 .ex-field input,
 .ex-field select,
 .ex-field textarea {
@@ -679,6 +680,11 @@
   background: var(--ex-blanco);
 }
 .ex-field input.mono { font-family: var(--font-mono); }
+.ex-month-label { margin: 0; }
+.ex-month-date { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.ex-month-date .day { grid-column: 1 / -1; }
+.ex-field .ex-month-date select { min-height: 52px; }
+.ex-field select[aria-invalid="true"] { border-color: var(--ex-riesgo); }
 .ex-money { position: relative; }
 .ex-money span {
   position: absolute;

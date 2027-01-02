@@ -128,7 +128,7 @@ const countryNameEs = (code: string) => (COUNTRIES as string[][]).find(([item]) 
 const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 
 function monthOf(value: unknown): string {
-  const date = /^(\d{4})-(\d{2})-\d{2}$/.exec(String(value ?? ""));
+  const date = /^(\d{4})-(\d{2})(-\d{2})?$/.exec(String(value ?? ""));
   return date ? `${MONTHS[Number(date[2]) - 1]} ${date[1]}` : "";
 }
 

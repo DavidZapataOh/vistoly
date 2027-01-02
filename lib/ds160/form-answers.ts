@@ -1,4 +1,5 @@
 import { bogotaIsoDate } from "@/lib/expediente/adult-age";
+import { wholeDate } from "@/lib/expediente/month-date";
 import { ageOf } from "@/lib/expediente/options";
 import { isStudent } from "@/lib/expediente/work";
 import { readEntries, repeatGroup, writeEntries } from "@/lib/visa-engine/ds160/repeat";
@@ -24,7 +25,7 @@ function withCurrentSchool(answers: Ds160Answers): Ds160Answers {
   const age = ageOf(answers);
   if (!isStudent(answers) || answers.attendedSchool !== "no" || (age !== null && age < SECONDARY_AGE)) return answers;
   // A date of today is refused, so someone who started today has nothing to put yet.
-  if (String(answers.jobStartDate ?? "") > yesterday()) return answers;
+  if (wholeDate(answers.jobStartDate) > yesterday()) return answers;
   const course = String(answers.jobDuties ?? "").split(/[,.;\n]/).find((part) => (part.match(/[a-záéíóúñü]/gi) ?? []).length > 2)?.trim() ?? "Estudios";
   return {
     ...answers,

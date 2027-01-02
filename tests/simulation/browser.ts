@@ -1,3 +1,5 @@
+import { MONTH_DATE_FIELDS } from "@/lib/expediente/month-date";
+import { fillMonthDate } from "../helpers/fill-date";
 import { expect, type Page } from "@playwright/test";
 import { COUNTRY_FIELD_IDS } from "@/components/app/country-field";
 import { LIST_FIELD_IDS } from "@/components/app/list-field";
@@ -130,7 +132,8 @@ export class BrowserTraveler {
         const options = optionsFor(field, screen.id, this.saved);
         await control.getByRole("button").nth(options.findIndex((option) => option.value === value)).click();
       }
-    } else if ((await control.evaluate((element) => element.tagName)) === "SELECT") await control.selectOption(text(value));
+    } else if (MONTH_DATE_FIELDS.has(field.id)) await fillMonthDate(page, field.id, text(value));
+    else if ((await control.evaluate((element) => element.tagName)) === "SELECT") await control.selectOption(text(value));
     else await control.fill(text(value));
     await this.savedAs(field.id);
   }

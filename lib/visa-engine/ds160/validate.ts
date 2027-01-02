@@ -3,6 +3,7 @@ import { boxRule, boxText, EMAIL_LENGTH, LISTED_PLACE_LENGTH, withoutDots } from
 import { splitAnswer } from "@/lib/ds160/lists";
 import { readSocialAccounts } from "@/lib/ds160/social";
 import { bogotaIsoDate } from "@/lib/expediente/adult-age";
+import { isMonthOnly, MONTH_DATE_FIELDS, wholeDate } from "@/lib/expediente/month-date";
 import { appliesToEntry, MAX_LIST_LENGTH, readEntries, repeatGroup } from "./repeat";
 import { ds160FieldById } from "./schema";
 import type { Ds160AnswerValue, Ds160Field } from "./types";
@@ -132,11 +133,12 @@ export function isAnswerValid(field: Ds160Field, value: Ds160AnswerValue | undef
   }
 
   if (field.type === "date") {
-    if (!isRealIsoDate(text)) return false;
+    const date = MONTH_DATE_FIELDS.has(field.id) ? wholeDate(text) : text;
+    if (!isRealIsoDate(date)) return false;
     const today = bogotaIsoDate();
     // "Date of Attendance To cannot be equal to or later than today", says the form. It says the same of a job.
-    if (BEFORE_TODAY_FIELDS.has(field.id)) return text < today;
-    return !PAST_DATE_FIELDS.has(field.id) || text <= today;
+    if (BEFORE_TODAY_FIELDS.has(field.id)) return date < today || (isMonthOnly(text) && date === today);
+    return !PAST_DATE_FIELDS.has(field.id) || date <= today;
   }
 
   const isEmail = (value: string) => EMAIL_RE.test(value) && value.length <= EMAIL_LENGTH;
