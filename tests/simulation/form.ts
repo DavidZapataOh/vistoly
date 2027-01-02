@@ -304,7 +304,7 @@ export function fillForm(pages: CeacPagePayload[], answers: Ds160Answers): FormP
     // The form has to get what the person said, not only something with the right shape.
     const said = given[source];
     if (box.kind === "yesno" && typeof said === "string" && said && said.toUpperCase() !== value) problems.push({ code: "another answer", box: box.id, value: `${said} -> ${value}` });
-    if ((box.kind === "past" || box.kind === "before today" || box.kind === "future") && typeof said === "string" && dateOf(value) !== Date.parse(said)) problems.push({ code: "another date", box: box.id, value: `${said} -> ${value}` });
+    if ((box.kind === "past" || box.kind === "before today" || box.kind === "future") && typeof said === "string" && (/^\d{4}-\d{2}$/.test(said) ? ![new Date(dateOf(value)!), new Date(dateOf(value)! + 86_400_000)].some((day) => day.toISOString().slice(0, 7) === said) : dateOf(value) !== Date.parse(said))) problems.push({ code: "another date", box: box.id, value: `${said} -> ${value}` });
     if (["name", "street", "organization"].includes(String(box.kind)) && typeof given[source] === "string") {
       const whole = String(given[source]).replace(/°/g, "o").replace(/[ßøØłŁ]/g, (char) => PLAIN[char]!);
       const typed = letters(whole);

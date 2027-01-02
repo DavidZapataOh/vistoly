@@ -1,3 +1,5 @@
+import { bogotaIsoDate } from "@/lib/expediente/adult-age";
+import { isMonthOnly, knownDate, MONTH_DATE_FIELDS } from "@/lib/expediente/month-date";
 import { PLACE_GROUPS } from "@/components/app/place-fields";
 import { clientChapters, clientFieldsForChapter } from "@/lib/expediente/client-schema";
 import { isParentUnknown, parentForScreen, parentUnknownAnswers, RELATIVES_OPTIONS } from "@/lib/expediente/family";
@@ -38,7 +40,9 @@ type Random = ReturnType<typeof random>;
 
 const DAY = 86_400_000;
 const iso = (time: number) => new Date(time).toISOString().slice(0, 10);
-const daysFromNow = (days: number) => iso(Date.now() + days * DAY);
+/** The dossier goes by the day in Bogotá, which is still yesterday in UTC every evening. */
+const bogotaNow = () => Date.now() - 5 * 3_600_000;
+const daysFromNow = (days: number) => iso(bogotaNow() + days * DAY);
 
 const GIVEN = ["Ana María", "José Ángel", "Íñigo", "Yurledys", "Jean-Pierre", "D’Angelo", "Juan  Carlos ", "María del Pilar", "Zoë", "Brayan Estiven", "Luz", "Łukasz", "María Fernanda de los Ángeles Guadalupe"];
 const SURNAMES = ["Rodríguez Gómez", "Muñoz Ñáñez", "De la Hoz", "O’Brien", "D'Achiardi", "García-Peña", "Ruiz", "Güechá Ibáñez", "Fernández de Castro Villavicencio", "Strauß", "Sørensen"];
@@ -77,7 +81,7 @@ function noiseText(r: Random, max: number): string {
 
 function noise(r: Random, field: Ds160Field): Ds160AnswerValue | undefined {
   // A baby born this week has no past to ask about.
-  if (field.id === "birthDate") return iso(r.chance(0.5) ? Date.UTC(r.int(1926, 2020), r.int(0, 11), r.int(1, 28)) : Date.now() + r.int(2, 9000) * DAY);
+  if (field.id === "birthDate") return iso(r.chance(0.5) ? Date.UTC(r.int(1926, 2020), r.int(0, 11), r.int(1, 28)) : bogotaNow() + r.int(2, 9000) * DAY);
   switch (field.type) {
     case "date": return r.chance(0.8) ? iso(Date.UTC(r.int(1926, 2060), r.int(0, 11), r.int(1, 31))) : r.pick(["2024-02-31", "0024-01-01", "ayer", "2023-13-01"]);
     case "number": return r.pick([0, 1, -1, r.int(1, 400), r.int(1, 999_999_999), 1.5]);
@@ -119,7 +123,7 @@ class Traveler {
   private correcting = false;
   /** With wild on, whatever is typed is noise: the page may refuse it, but what it takes has to fit the form. */
   constructor(private r: Random, private wild = false, public plan: Plan = {}) {
-    this.birth = plan.AGE ? Date.now() - AGES[plan.AGE]! * 365.25 * DAY - 40 * DAY : Date.now() - r.pick([r.int(300, 6000), r.int(6600, 25_000), r.int(8000, 20_000), r.int(25_000, 33_000)]) * DAY;
+    this.birth = plan.AGE ? bogotaNow() - AGES[plan.AGE]! * 365.25 * DAY - 40 * DAY : bogotaNow() - r.pick([r.int(300, 6000), r.int(6600, 25_000), r.int(8000, 20_000), r.int(25_000, 33_000)]) * DAY;
   }
 
   change(change: Ds160Answers) {
@@ -127,21 +131,29 @@ class Traveler {
     this.answers = { ...this.answers, ...patch };
     Object.assign(this.saved, patch);
     const born = Date.parse(String(change.birthDate ?? ""));
-    if (born <= Date.now() && born > Date.UTC(1900, 0, 1)) this.birth = born;
+    if (born <= bogotaNow() && born > Date.UTC(1900, 0, 1)) this.birth = born;
   }
 
   private past(minDays: number, maxDays: number) {
-    const lived = Math.floor((Date.now() - this.birth) / DAY);
+    const lived = Math.floor((bogotaNow() - this.birth) / DAY);
     const oldest = Math.max(Math.min(maxDays, lived - 1), 1);
     return daysFromNow(-this.r.int(Math.min(minDays, oldest), oldest));
   }
 
+  /** Half of the people do not remember the day of a job or of their studies. */
   private value(field: Ds160Field, safe: boolean, screenId = ""): Ds160AnswerValue {
+    const value = this.plainValue(field, safe, screenId);
+    return MONTH_DATE_FIELDS.has(field.id) && !safe && this.r.chance(0.5) ? String(value).slice(0, 7) : value;
+  }
+
+  private plainValue(field: Ds160Field, safe: boolean, screenId = ""): Ds160AnswerValue {
     const { r } = this;
     const id = field.id;
     const after = (startId: string) => {
-      const start = Date.parse(String(this.answers[startId] ?? "")) || this.birth;
-      return iso(start + r.int(0, Math.max(0, Math.floor((Date.now() - start) / DAY) - 1)) * DAY);
+      const start = Date.parse(knownDate(startId, this.answers)) || this.birth;
+      const end = iso(start + r.int(0, Math.max(0, Math.floor((bogotaNow() - start) / DAY) - 1)) * DAY);
+      // After a start without its day, the end can fall on today, which the form refuses.
+      return isMonthOnly(this.answers[startId]) && end >= bogotaIsoDate() ? bogotaIsoDate().slice(0, 7) : end;
     };
     if (field.type === "checkbox") return true;
     if (field.type === "yesno") return r.chance(0.35) ? "yes" : "no";
@@ -151,7 +163,7 @@ class Traveler {
     if (id === "monthlyIncome") return r.pick([0, 1_423_500, 3_500_000, 45_000_000]);
     if (id === "lastStayDays") {
       // As long as they want, if they were back by yesterday.
-      const since = Math.floor((Date.now() - (Date.parse(String(this.answers.lastArrivalDate)) || 0)) / DAY);
+      const since = Math.floor((bogotaNow() - (Date.parse(String(this.answers.lastArrivalDate)) || 0)) / DAY);
       const longest = Math.floor(since / ({ days: 1, weeks: 7, months: 31, years: 366 }[String(this.answers.lastStayPeriod)] ?? 1));
       if (longest < 1) this.change({ lastStayPeriod: "days" });
       return safe ? 1 : Math.max(1, Math.min(longest, r.pick([1, 2, 7, 15, 30, 90])));
@@ -164,12 +176,12 @@ class Traveler {
       if (id === "jobStartDate" && this.plan.JOB_START) return this.plan.JOB_START === "recent" ? this.past(30, 1700) : this.past(1900, 9000);
       if (id === "visaIssueDate" && this.plan.VISA_ISSUED) return this.plan.VISA_ISSUED === "before 2008" ? this.past(7200, 9000) : this.past(1, 6000);
       if (id === "arrivalDate") return daysFromNow(r.int(20, 700));
-      if (id === "tripEndDate") return iso((Date.parse(String(this.answers.arrivalDate)) || Date.now()) + r.int(1, 180) * DAY);
+      if (id === "tripEndDate") return iso((Date.parse(String(this.answers.arrivalDate)) || bogotaNow()) + r.int(1, 180) * DAY);
       if (id === "fatherBirthDate" || id === "motherBirthDate") return iso(this.birth - r.int(5800, 18_000) * DAY);
       if (id === "spouseBirthDate" || id === "formerSpouseBirthDate") return daysFromNow(-r.int(6600, 30_000));
       if (id === "marriageDate") {
         const first = Math.max(this.birth, Date.parse(String(this.answers.formerSpouseBirthDate)) || 0) + 4500 * DAY;
-        return iso(Math.min(first + r.int(0, 9000) * DAY, Date.now() - DAY));
+        return iso(Math.min(first + r.int(0, 9000) * DAY, bogotaNow() - DAY));
       }
       if (id === "marriageEndDate") return after("marriageDate");
       if (id === "previousJobEnd") return after("previousJobStart");
@@ -403,7 +415,7 @@ class Traveler {
 
   /** Goes back to change only this, and then answers what the page asks for. */
   rethink(chapterId: string, screenId: string, change: Plan) {
-    if (change.AGE) this.birth = Date.now() - AGES[change.AGE]! * 365.25 * DAY - 40 * DAY;
+    if (change.AGE) this.birth = bogotaNow() - AGES[change.AGE]! * 365.25 * DAY - 40 * DAY;
     const step = this.step(chapterId, screenId);
     if (!step) return;
     if ((step.screen.checklistNone && checklistItems(step.fields).some((item) => item.id in change)) || Object.keys(change).some((key) => SITUATIONS[key] === screenId)) this.choose(step.screen, step.fields);

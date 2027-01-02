@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { fillMonthDate } from "../helpers/fill-date";
 import { openDossier } from "../helpers/open-dossier";
 
 const HOME = { homeCountry: "COL", homeStreet: "Calle 1", homeCity: "Cali", homeState: "Valle del Cauca", primaryPhone: "3001234567" };
@@ -13,7 +14,7 @@ test("someone who works from home answers the whole section", async ({ page }) =
   await page.getByLabel("Área").selectOption("computer");
   await page.getByLabel("¿De qué trabajas?").fill("Programadora");
   await page.getByLabel("¿Qué haces en tu trabajo?").fill("Hago páginas web");
-  await page.locator("#jobStartDate").fill("2020-01-01");
+  await fillMonthDate(page, "jobStartDate", "2020-01-01");
   await next.click();
   await expect(page.locator("#monthlyIncome-error")).toHaveText("Completa este dato.");
   const income = page.getByLabel("¿Cuánto ganas al mes, en pesos?");
@@ -42,11 +43,11 @@ test("someone who works from home answers the whole section", async ({ page }) =
   await expect(page.getByRole("heading", { name: "¿Qué fue lo último que estudiaste?" })).toBeVisible();
   await page.getByLabel("Colegio, universidad o instituto").fill("SENA");
   await page.getByLabel("¿Qué estudiaste?").fill("Sistemas");
-  await page.locator("#schoolStart").fill("2018-01-01");
-  await page.locator("#schoolEnd").fill("2017-01-01");
+  await fillMonthDate(page, "schoolStart", "2018-01-01");
+  await fillMonthDate(page, "schoolEnd", "2017-01-01");
   await next.click();
   await expect(page.locator("#schoolEnd-error")).toContainText("después");
-  await page.locator("#schoolEnd").fill("2019-12-01");
+  await fillMonthDate(page, "schoolEnd", "2019-12-01");
   await next.click();
 
   await expect(page.getByRole("heading", { name: "¿Dónde queda?" })).toBeVisible();
@@ -95,4 +96,35 @@ test("someone without studies or trips leaves both out", async ({ page }) => {
   await page.getByRole("button", { name: "Continuar" }).click();
   await expect(page).toHaveURL(/antecedentes/);
   expect(saved).toMatchObject({ attendedSchool: "no", traveledAbroad: "no", languages: "Español" });
+});
+
+test("the month and the year are enough, and the day is optional", async ({ page }) => {
+  const saved = await openDossier(page, "trabajo-estudios?pregunta=schoolStart", { workStatus: "homemaker", previousJobKind: "homemaker", previouslyEmployed: "no" });
+  const start = page.getByRole("group", { name: "¿Cuándo empezaste?" });
+  const end = page.getByRole("group", { name: "¿Cuándo terminaste?" });
+  await expect(start.getByLabel("Día")).toHaveValue("");
+  await page.getByLabel("Colegio, universidad o instituto").fill("SENA");
+  await page.getByLabel("¿Qué estudiaste?").fill("Sistemas");
+
+  // A month without a year is not an answer, and it is not lost either.
+  await start.getByLabel("Mes").selectOption("03");
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await expect(page.locator("#schoolStart-error")).toBeVisible();
+  await expect(start.getByLabel("Mes")).toHaveValue("03");
+  await start.getByLabel("Año").selectOption("2018");
+  await end.getByLabel("Mes").selectOption("03");
+  await end.getByLabel("Año").selectOption("2019");
+  await end.getByLabel("Día").selectOption("31");
+  if (process.env.SHOT) {
+    await page.evaluate(() => document.querySelector("nextjs-portal")?.remove());
+    await page.screenshot({ path: `${process.env.SHOT}/fechas.png`, fullPage: true });
+  }
+  // February has no day 31, so the day is asked again.
+  await end.getByLabel("Mes").selectOption("02");
+  await expect(end.getByLabel("Día")).toHaveValue("");
+  await expect.poll(() => saved.schoolEnd).toBe("2019-02");
+  await end.getByLabel("Día").selectOption("28");
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await expect(page.getByRole("heading", { name: "¿Dónde queda?" })).toBeVisible();
+  await expect.poll(() => [saved.schoolStart, saved.schoolEnd]).toEqual(["2018-03", "2019-02-28"]);
 });

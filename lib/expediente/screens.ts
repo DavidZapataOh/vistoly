@@ -479,7 +479,6 @@ export const DOSSIER_SCREENS: DossierScreen[] = [
     id: "job",
     chapter: "trabajo-estudios",
     titleEs: "¿En qué trabajas?",
-    noteEs: "Si no recuerdas el día exacto, pon el 1 de ese mes.",
     fields: [
       "occupationArea",
       "jobTitle",
@@ -535,7 +534,6 @@ export const DOSSIER_SCREENS: DossierScreen[] = [
     id: "previous-job",
     chapter: "trabajo-estudios",
     titleEs: "Tu empleo anterior",
-    noteEs: "Si no recuerdas el día exacto, pon el 1 de ese mes.",
     fields: [
       "previousEmployer",
       "previousJobTitle",
@@ -592,7 +590,7 @@ export const DOSSIER_SCREENS: DossierScreen[] = [
     id: "school",
     chapter: "trabajo-estudios",
     titleEs: "¿Qué fue lo último que estudiaste?",
-    noteEs: "Si no recuerdas el día exacto, pon el 1 de ese mes. Si todavía estudias ahí, pon la de ayer como final.",
+    noteEs: "Si todavía estudias ahí, elige este mes como final.",
     fields: [
       "schoolName",
       "schoolCourse",

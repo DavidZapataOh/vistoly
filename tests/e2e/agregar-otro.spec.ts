@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { fillMonthDate } from "../helpers/fill-date";
 import { openDossier } from "../helpers/open-dossier";
 
 const JOB = {
@@ -53,8 +54,8 @@ test("another job is asked like the first one and stays in the list", async ({ p
   await button(page, "Editar Panadería La Espiga").click();
   await page.getByLabel("Tu cargo").fill("Vendedora");
   await page.getByLabel("¿Qué hacías?").fill("Vendía pan");
-  await page.locator("#previousJobStart").fill("2020-01-01");
-  await page.locator("#previousJobEnd").fill("2021-12-01");
+  await fillMonthDate(page, "previousJobStart", "2020-01-01");
+  await fillMonthDate(page, "previousJobEnd", "2021-12-01");
   await button(page, "Continuar").click();
 
   await expect(page.getByRole("heading", { name: "¿Dónde quedaba ese trabajo?" })).toBeVisible();
@@ -126,8 +127,8 @@ test("someone who had a business is never asked for a boss or a position", async
     await expect(page.getByText(/cargo|Empresa/)).toHaveCount(0);
     await page.getByLabel("Nombre de tu negocio").fill(name);
     await page.getByLabel("¿Qué hacías en tu negocio?").fill("Vendía comida");
-    await page.getByLabel("¿Cuándo lo empezaste?").fill("2021-01-01");
-    await page.getByLabel("¿Hasta cuándo lo tuviste?").fill("2023-01-01");
+    await fillMonthDate(page, "previousJobStart", "2021-01");
+    await fillMonthDate(page, "previousJobEnd", "2023-01");
   };
   await answerBusiness("Comidas Ana");
   await shot(page, "2-negocio");
