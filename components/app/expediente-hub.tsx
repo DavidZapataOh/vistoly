@@ -256,12 +256,11 @@ export function ExpedienteHub() {
                     <span className="ex-chapter-copy">
                       <span className="ex-chapter-title">{chapter.labelEs}</span>
                       <span className="ex-chapter-meta">
-                        <span className="ex-chapter-count">
-                          {count.done}/{count.total || "–"}
-                        </span>
-                        <span className="ex-chapter-bar" aria-hidden="true">
-                          <span style={{ width: `${count.total ? Math.round((count.done / count.total) * 100) : 0}%` }} />
-                        </span>
+                        {complete ? null : (
+                          <span className="ex-chapter-bar" aria-hidden="true">
+                            <span style={{ width: `${count.total ? Math.round((count.done / count.total) * 100) : 0}%` }} />
+                          </span>
+                        )}
                         <span className={`ex-chapter-status ${status}`}>{labels[status]}</span>
                       </span>
                     </span>

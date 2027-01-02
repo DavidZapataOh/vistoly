@@ -823,7 +823,8 @@ function ScreenFields({
           <div key={field.id}>
             {screen.leads?.[field.id] ? <p className="ex-screen-note">{screen.leads[field.id]}</p> : null}
             {(field.type === "select" || field.type === "yesno") &&
-            fields.length > 1 &&
+            screen.fields.length > 1 &&
+            (fields.length > 1 || screen.id === "photo") &&
             screen.titleAsks !== field.id &&
             !MENU_FIELDS.has(field.id) ? <p className="ex-group-label">{field.labelEs}</p> : null}
             {control(field)}

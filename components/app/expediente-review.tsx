@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ExpedienteShell, formatCop } from "@/components/app/expediente-shell";
 import { VkIcon, chapterIcon } from "@/components/app/visual-kit";
 import { clientChapters, clientFieldsForChapter, clientProgress } from "@/lib/expediente/client-schema";
@@ -200,12 +200,11 @@ export function ExpedienteReview() {
                   <div className="ex-review-row">
                     <ReviewRing
                       percent={total > 0 ? Math.round((done / total) * 100) : 100}
-                      label={total > 0 ? `${done}/${total}` : "–"}
+                      label={<VkIcon name={complete ? "check" : chapterIcon(chapter.id)} size={18} />}
                       small
                     />
                     <div className="ex-review-copy">
                       <h2 className="ex-summary-title">
-                        <VkIcon name={chapterIcon(chapter.id)} size={16} />
                         <span>{chapter.labelEs}</span>
                       </h2>
                       {chapterIssues.length > 0 ? (
@@ -217,7 +216,7 @@ export function ExpedienteReview() {
                           onClick={() => setOpenChapter(expanded ? null : chapter.id)}
                         >
                           <VkIcon name="alert" size={14} />
-                          {invalid ? `Corrige ${invalidInChapter}` : missingDataCopy(chapterIssues.length)}
+                          {invalid ? `Corrige ${invalidInChapter}` : done === 0 ? "Sin empezar" : missingDataCopy(chapterIssues.length)}
                           <VkIcon name="chevron" size={16} />
                         </button>
                       ) : (
@@ -306,7 +305,7 @@ export function ExpedienteReview() {
   );
 }
 
-function ReviewRing({ percent, label, small = false }: { percent: number; label: string; small?: boolean }) {
+function ReviewRing({ percent, label, small = false }: { percent: number; label: ReactNode; small?: boolean }) {
   const radius = 18;
   const circumference = 2 * Math.PI * radius;
   const offset = circumference - (Math.min(100, Math.max(0, percent)) / 100) * circumference;
