@@ -819,6 +819,7 @@ function ScreenFields({
         }
         return (
           <div key={field.id}>
+            {screen.leads?.[field.id] ? <p className="ex-screen-note">{screen.leads[field.id]}</p> : null}
             {(field.type === "select" || field.type === "yesno") &&
             fields.length > 1 &&
             screen.titleAsks !== field.id &&

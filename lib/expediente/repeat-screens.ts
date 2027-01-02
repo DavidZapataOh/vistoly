@@ -18,7 +18,7 @@ const SCREENS = new Map(DOSSIER_SCREENS.map((screen) => [screen.id, screen]));
 const NOTES_OF_THE_FIRST = new Set(["relatives", "us-history", "cases", "identity", "stay"]);
 
 function askAgain(id: string, titleEs: string, change: Partial<DossierScreen> = {}): DossierScreen {
-  const { confirm: _confirm, titleAsks: _asks, toggles: _toggles, checklistNone: _none, noteEs, ...screen } = SCREENS.get(id)!;
+  const { confirm: _confirm, titleAsks: _asks, toggles: _toggles, checklistNone: _none, leads: _leads, noteEs, ...screen } = SCREENS.get(id)!;
   return { ...screen, titleEs, ...(NOTES_OF_THE_FIRST.has(id) ? {} : { noteEs }), ...change, labels: { ...screen.labels, ...change.labels } };
 }
 
