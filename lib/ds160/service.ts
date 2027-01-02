@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ApplicationStatus, Database, Json } from "@/lib/db/types";
+import { editHref } from "@/lib/ds160/spanish";
 import { buildCeacPages, type CeacPagePayload } from "@/lib/ds160/ceac-pages";
 import { pendingTexts, TRANSLATIONS_KEY, translateTexts, withTranslations } from "@/lib/ds160/translate";
 import { maskApplicationId, maskSecret, type CeacMeta } from "@/lib/ds160/ceac-meta";
@@ -320,6 +321,7 @@ export async function loadDs160Copilot(
     pages,
     openRedFlags: redFlags,
     missingRequired: missing.length,
+    missingHref: missing[0] ? (editHref(missing[0].id) ?? "/expediente/revision") : null,
     signed: application.status === "firmado" || signed,
     canSign: redFlags === 0 && missing.length === 0 && application.status === "pagado",
     pdfGenerated: await hasFinalPdfGenerated(admin, application),
