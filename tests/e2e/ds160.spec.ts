@@ -106,8 +106,8 @@ test("the guide copies one page at a time and shows the honest preparer", async 
   });
 
   await page.goto("/ds160?viajero=titular-1");
-  await expect(page.getByRole("heading", { name: "Revisa tus respuestas" })).toBeVisible();
-  await expect(page.getByText("ERIKSSON")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Tus respuestas en inglés" })).toBeVisible();
+  await expect(page.getByText("ERIKSSON")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Copiar" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Ver qué es" })).toHaveAttribute("href", "/expediente/revision?viajero=titular-1");
   await page.getByRole("button", { name: "Siguiente" }).click();
@@ -213,7 +213,7 @@ test("switching traveler clears CEAC credentials from the previous person", asyn
 
   await page.getByRole("button", { name: /LUCIA/ }).click();
   await expect(page).toHaveURL(/viajero=minor-1/);
-  await expect(page.getByText("LUCIA", { exact: true }).last()).toBeVisible();
+  await expect(page.locator('.ex-person-chip[aria-pressed="true"]')).toContainText("LUCIA");
   await page.getByRole("button", { name: "2 Abre" }).click();
   await expect(page.getByLabel("Número de tu solicitud")).toHaveValue("");
   await expect(page.getByLabel("Pregunta que escogiste")).toHaveValue("");
@@ -288,17 +288,16 @@ test("texts in Spanish are turned into English before they can be copied", async
     });
   });
   await page.goto("/ds160");
+  await expect(page.getByRole("button", { name: "Pasar a inglés" })).toHaveCount(0);
+  await expect(page.locator(".ds-answer")).toHaveText("I SERVE CUSTOMERS AND HANDLE THE CASH REGISTER");
+  await expect(page.getByRole("heading", { name: "Así quedó lo que escribiste" })).toBeVisible();
   await expect(page.getByText("Atiendo clientes y manejo la caja")).toBeVisible();
-  await expect(page.getByText("Falta pasarlo a inglés")).toBeVisible();
-  await page.getByRole("button", { name: "Pasar a inglés" }).click();
-  await expect(page.locator(".ds-english")).toContainText("I SERVE CUSTOMERS AND HANDLE THE CASH REGISTER");
-  await expect(page.getByRole("heading", { name: "Pasa tus textos a inglés" })).toHaveCount(0);
   await page.getByRole("button", { name: "3 Copia" }).click();
   await expect(page.getByRole("button", { name: "Copiar" })).toBeVisible();
   await assertNoHorizontalOverflow(page);
 });
 
-test("a correction opens its question and comes back to the same place of the guide", async ({ page }) => {
+test("a change opens its question and comes back to the same place of the guide", async ({ page }) => {
   let answers: Record<string, unknown> = { ...completeDs160Answers(), workStatus: "retired" };
   await page.route("**/api/ds160**", (route) =>
     route.fulfill({
@@ -333,15 +332,15 @@ test("a correction opens its question and comes back to the same place of the gu
   });
 
   await page.goto("/ds160");
+  await page.getByRole("button", { name: "Ver o cambiar mis respuestas" }).click();
+  await page.getByText("Información personal 1").click();
   await expect(page.getByText("12 de abril de 1990")).toBeVisible();
-  for (let part = 0; part < 5; part += 1) await page.getByRole("button", { name: "Siguiente" }).click();
-  await expect(page.getByRole("heading", { name: "Dirección y teléfono" })).toBeVisible();
-  await page.getByRole("link", { name: "Corregir: Correo electrónico" }).click();
+  await page.getByText("Dirección y teléfono").click();
+  await page.getByRole("link", { name: "Cambiar: Correo electrónico" }).click();
   await expect(page).toHaveURL(/desde=guia/);
   await page.getByLabel("Correo", { exact: true }).fill("nuevo@example.com");
   await page.getByRole("button", { name: "Guardar y volver" }).click();
   await expect(page).toHaveURL(/\/ds160/);
-  await expect(page.getByRole("heading", { name: "Dirección y teléfono" })).toBeVisible();
   await expect(page.getByText("nuevo@example.com", { exact: true })).toBeInViewport();
 });
 
@@ -376,4 +375,30 @@ test("the number of the official page is saved on the way to the next step", asy
   await page.getByRole("button", { name: "Ya lo firmé" }).click();
   await expect(page.getByText("Tu DS-160 quedó firmado.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Ya lo firmé" })).toHaveCount(0);
+});
+
+test("when the English does not arrive, the traveler can try again", async ({ page }) => {
+  let tries = 0;
+  await page.route("**/api/ds160**", async (route) => {
+    if (route.request().method() === "POST") {
+      tries += 1;
+      await route.fulfill(tries === 1 ? { status: 500, json: {} } : { json: { pending: 0 } });
+      return;
+    }
+    const field = { id: "jobDuties", ceacPageId: "present-work", ceacLabelEn: "Duties", helperEs: "", copiedHintEs: "", sourceEs: "Atiendo clientes", valueEn: tries > 1 ? "I SERVE CUSTOMERS" : "" };
+    await route.fulfill({
+      json: {
+        unlocked: true, status: "pagado", activeTravelerId: "titular-1", travelers: [],
+        pages: [{ id: "present-work", titleEn: "Present Work", titleEs: "Trabajo actual", fields: [field] }],
+        openRedFlags: 0, missingRequired: 0, signed: false, canSign: true, pdfGenerated: false, ceacMeta: null,
+      },
+    });
+  });
+  await page.goto("/ds160");
+  const again = page.getByRole("button", { name: "Intentar otra vez" });
+  // React runs effects twice in development, so the first answer may already be the good one.
+  await expect(again.or(page.getByText("I SERVE CUSTOMERS"))).toBeVisible();
+  if (await again.isVisible()) await again.click();
+  await expect(page.getByText("I SERVE CUSTOMERS")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Siguiente" })).toBeVisible();
 });

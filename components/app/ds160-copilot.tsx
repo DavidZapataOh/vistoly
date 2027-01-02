@@ -53,7 +53,7 @@ const OFFICIAL_URL = "https://ceac.state.gov/genniv/";
 const NO_ACCESS: SavedAccess = { applicationId: "", securityQuestion: "", securityAnswer: "" };
 
 const STEPS = [
-  { short: "Revisa", title: "Revisa tus respuestas" },
+  { short: "Inglés", title: "Tus respuestas en inglés" },
   { short: "Abre", title: "Abre la página oficial" },
   { short: "Copia", title: "Copia tus respuestas" },
   { short: "Firma", title: "Sube la foto, firma y envía" },
@@ -95,6 +95,8 @@ function savePlace(travelerId: string | null, place: Place) {
 /** The pages with boxes to copy. The one to sign has a step of its own. */
 const copyPages = (pages: CeacPagePayload[]) => pages.filter((page) => page.id !== "sign-submit" && page.fields.length > 0);
 
+const isInEnglish = (pages: CeacPagePayload[]) => pages.every((page) => page.fields.every((field) => field.valueEn || !field.sourceEs));
+
 export function Ds160Copilot() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -107,12 +109,26 @@ export function Ds160Copilot() {
   const [accessNote, setAccessNote] = useState<string | null>(null);
   const [actionNote, setActionNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [showAll, setShowAll] = useState(false);
   const [translating, setTranslating] = useState(false);
-  const [translateNote, setTranslateNote] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const top = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     let cancelled = false;
+    /** The guide opens in English by itself. What was already translated is not sent again. */
+    async function translate(travelerId: string) {
+      try {
+        const response = await fetch(`/api/ds160/${travelerId}/translate`, { method: "POST" });
+        const reloaded = response.ok ? await fetch(`/api/ds160?travelerId=${encodeURIComponent(travelerId)}`) : null;
+        const data = reloaded?.ok ? ((await reloaded.json()) as GuidePayload) : null;
+        if (!cancelled && data) setPayload(data);
+      } catch {
+        // What is still missing shows with a way to try again.
+      } finally {
+        if (!cancelled) setTranslating(false);
+      }
+    }
     async function load() {
       try {
         const query = requestedViajero ? `?travelerId=${encodeURIComponent(requestedViajero)}` : "";
@@ -134,8 +150,12 @@ export function Ds160Copilot() {
         setAccess((data.unlocked && data.ceacMeta) || NO_ACCESS);
         setAccessNote(null);
         setActionNote(null);
-        setTranslateNote(null);
-        setPlace(data.unlocked ? savedPlace(data.activeTravelerId, copyPages(data.pages).length) : FIRST_PLACE);
+        const last = data.unlocked ? savedPlace(data.activeTravelerId, copyPages(data.pages).length) : FIRST_PLACE;
+        setPlace(last);
+        setShowAll(last.row !== undefined);
+        const pending = data.unlocked && !isInEnglish(data.pages) ? data.activeTravelerId : null;
+        setTranslating(pending !== null);
+        if (pending) await translate(pending);
       } catch {
         if (!cancelled) setSessionNote("No pudimos abrir tu guía. Revisa tu internet y vuelve a entrar.");
       }
@@ -144,17 +164,18 @@ export function Ds160Copilot() {
     return () => {
       cancelled = true;
     };
-  }, [requestedViajero]);
+  }, [requestedViajero, attempt]);
 
   const guide = payload?.unlocked ? payload : null;
   const pages = guide ? copyPages(guide.pages) : [];
   const currentPage = pages[place.part];
   const preparer = guide?.pages.find((page) => page.id === "sign-submit")?.fields ?? [];
-  const untranslated = pages.flatMap((page) => page.fields).filter((field) => field.sourceEs && !field.valueEn).length;
+  const ownWords = pages.flatMap((page) => page.fields).filter((field) => field.sourceEs);
+  const inEnglish = isInEnglish(pages);
   const travelers = payload?.travelers.filter((traveler) => traveler.canReadAnswers) ?? [];
   const activeId = payload?.activeTravelerId ?? requestedViajero;
   const accessChanged = JSON.stringify(access) !== JSON.stringify(guide?.ceacMeta ?? NO_ACCESS);
-  const withParts = place.step === 0 || place.step === 2;
+  const withParts = place.step === 2;
   const progress = Math.round(((place.step + (withParts && pages.length > 0 ? place.part / pages.length : 0)) / STEPS.length) * 100);
 
   // Back from a correction, the answer that was changed is in view.
@@ -199,23 +220,6 @@ export function Ds160Copilot() {
       setCopied((done) => new Set(done).add(id));
     } catch {
       setActionNote("No se pudo copiar. Selecciona el texto y cópialo a mano.");
-    }
-  }
-
-  async function translate() {
-    if (!activeId) return;
-    setTranslating(true);
-    setTranslateNote(null);
-    try {
-      const response = await fetch(`/api/ds160/${activeId}/translate`, { method: "POST" });
-      const result = response.ok ? ((await response.json()) as { pending: number }) : { pending: 1 };
-      const reloaded = await fetch(`/api/ds160?travelerId=${encodeURIComponent(activeId)}`);
-      if (reloaded.ok) setPayload((await reloaded.json()) as GuidePayload);
-      if (result.pending > 0) setTranslateNote("No pudimos pasar todo a inglés. Inténtalo de nuevo en un momento.");
-    } catch {
-      setTranslateNote("No pudimos pasar todo a inglés. Inténtalo de nuevo en un momento.");
-    } finally {
-      setTranslating(false);
     }
   }
 
@@ -274,7 +278,7 @@ export function Ds160Copilot() {
     try {
       const response = await fetch(`/api/ds160/${activeId}/sign`, { method: "POST" });
       if (!response.ok) {
-        setActionNote(response.status === 409 ? "Todavía falta algo por corregir en tus respuestas." : "No se pudo guardar. Inténtalo de nuevo.");
+        setActionNote(response.status === 409 ? "Todavía falta algo en tus respuestas." : "No se pudo guardar. Inténtalo de nuevo.");
         return;
       }
       setPayload({ ...guide, signed: true });
@@ -374,40 +378,60 @@ export function Ds160Copilot() {
 
         {place.step === 0 ? (
           <>
-            {place.part === 0 ? (
-              <p className="ex-subtitle">
-                El DS-160 se llena en la página del gobierno de Estados Unidos. Vistoly no puede enviarlo por ti, pero te deja todo listo
-                para copiarlo. Primero mira que esté bien. Este paso lo puedes hacer en el celular.
-              </p>
-            ) : null}
+            <p className="ex-subtitle" role="status">
+              {inEnglish
+                ? "Ya están listas. En los pasos que siguen las copias en la página del gobierno de Estados Unidos, que es donde se envía el DS-160."
+                : translating
+                  ? "Estamos pasando tus respuestas a inglés. Tarda unos segundos…"
+                  : "No pudimos pasar todo a inglés. Tus respuestas siguen guardadas."}
+            </p>
             {problemNote}
-            {untranslated > 0 ? (
-              <section className="ds-card">
-                <h2>Pasa tus textos a inglés</h2>
-                <p className="ds-muted">
-                  {untranslated === 1 ? "Un texto que escribiste está" : `${untranslated} textos que escribiste están`} en español. Los
-                  traduce una inteligencia artificial, que solo recibe esos textos.
-                </p>
-                <button type="button" className="ex-btn-primary" onClick={() => void translate()} disabled={translating}>
-                  {translating ? "Traduciendo…" : "Pasar a inglés"}
+            {!inEnglish ? (
+              translating ? null : (
+                <button type="button" className="ex-btn-primary ds-again" onClick={() => setAttempt(attempt + 1)}>
+                  Intentar otra vez
                 </button>
-                {translateNote ? <p className="ds-note ds-after" role="alert">{translateNote}</p> : null}
-              </section>
-            ) : null}
-            {currentPage ? (
+              )
+            ) : ownWords.length > 0 ? (
               <section className="ds-card">
-                <PageHeading page={currentPage} part={place.part} total={pages.length} />
+                <h2>Así quedó lo que escribiste</h2>
                 <ul className="ds-rows">
-                  {currentPage.fields.map((field) => (
-                    <ReviewRow
-                      key={field.id}
-                      field={field}
-                      href={field.editHref ? withViajero(field.editHref, activeId) : undefined}
-                      onEdit={() => savePlace(activeId, { ...place, row: field.id })}
-                    />
+                  {ownWords.map((field) => (
+                    <li key={field.id} className="ds-row">
+                      <div>
+                        <p className="ds-question">{field.questionEs ?? field.ceacLabelEn}</p>
+                        <p className="ds-source">{field.sourceEs}</p>
+                        <p className="ds-answer" lang="en">{field.valueEn}</p>
+                      </div>
+                    </li>
                   ))}
                 </ul>
+                <p className="ds-muted ds-after">Lo tradujo una inteligencia artificial, que solo recibió estos textos.</p>
               </section>
+            ) : null}
+            {translating ? null : (
+              <button type="button" className="ds-link" aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>
+                {showAll ? "Ocultar mis respuestas" : "Ver o cambiar mis respuestas"}
+              </button>
+            )}
+            {showAll ? (
+              <div className="ds-all">
+                {pages.map((page, part) => (
+                  <details key={page.id} className="ds-card" open={place.part === part && place.row ? true : undefined}>
+                    <summary>{page.titleEs}</summary>
+                    <ul className="ds-rows">
+                      {page.fields.map((field) => (
+                        <ReviewRow
+                          key={field.id}
+                          field={field}
+                          href={field.editHref ? withViajero(field.editHref, activeId) : undefined}
+                          onEdit={() => savePlace(activeId, { step: 0, part, row: field.id })}
+                        />
+                      ))}
+                    </ul>
+                  </details>
+                ))}
+              </div>
             ) : null}
           </>
         ) : null}
@@ -483,7 +507,7 @@ export function Ds160Copilot() {
             {problemNote}
             {currentPage ? (
               <section className="ds-card">
-                <PageHeading page={currentPage} part={place.part} total={pages.length} official />
+                <PageHeading page={currentPage} part={place.part} total={pages.length} />
                 <ul className="ds-rows">
                   {currentPage.fields.map((field) => (
                     <CopyRow key={field.id} field={field} copied={copied.has(field.id)} onCopy={copyValue} />
@@ -545,7 +569,7 @@ export function Ds160Copilot() {
               Anterior
             </button>
           ) : null}
-          {place.step < STEPS.length - 1 ? (
+          {place.step === 0 && !inEnglish ? null : place.step < STEPS.length - 1 ? (
             <button
               type="button"
               className="ex-btn-primary"
@@ -576,18 +600,18 @@ function problemOf(guide: UnlockedPayload): { text: string; action: string; href
       href: guide.missingHref ?? "/expediente/revision",
     };
   }
-  if (guide.openRedFlags > 0) return { text: "Hay algo en tus respuestas que no cuadra. Corrígelo antes de firmar.", action: "Ver qué es", href: "/expediente/revision" };
+  if (guide.openRedFlags > 0) return { text: "Hay algo en tus respuestas que no cuadra. Míralo antes de firmar.", action: "Ver qué es", href: "/expediente/revision" };
   return null;
 }
 
-function PageHeading({ page, part, total, official = false }: { page: CeacPagePayload; part: number; total: number; official?: boolean }) {
+function PageHeading({ page, part, total }: { page: CeacPagePayload; part: number; total: number }) {
   return (
     <header className="ds-page-heading">
       <p className="ds-muted">
         Parte {part + 1} de {total}
       </p>
       <h2>{page.titleEs}</h2>
-      {official ? <p className="ds-muted">En la página oficial se llama “{page.titleEn}”.</p> : null}
+      <p className="ds-muted">En la página oficial se llama “{page.titleEn}”.</p>
     </header>
   );
 }
@@ -612,8 +636,8 @@ function ReviewRow({ field, href, onEdit }: { field: CeacFieldRow; href?: string
         {/^(No recordabas|El formulario también)/.test(field.helperEs) ? <p className="ds-helper">{field.helperEs}</p> : null}
       </div>
       {href ? (
-        <Link href={href} className="ds-edit" onClick={onEdit} aria-label={`Corregir: ${field.questionEs ?? field.ceacLabelEn}`}>
-          Corregir
+        <Link href={href} className="ds-edit" onClick={onEdit} aria-label={`Cambiar: ${field.questionEs ?? field.ceacLabelEn}`}>
+          Cambiar
         </Link>
       ) : (
         <span className="ds-ours">Lo pusimos nosotros</span>
@@ -625,7 +649,7 @@ function ReviewRow({ field, href, onEdit }: { field: CeacFieldRow; href?: string
 function CopyRow({ field, copied, onCopy }: { field: CeacFieldRow; copied: boolean; onCopy: (id: string, value: string) => Promise<void> }) {
   const checkbox = checkboxName(field);
   let value: ReactNode;
-  if (!field.valueEn) value = <span className="ds-pending">{field.sourceEs ? "Falta pasarlo a inglés en el paso 1" : "Sin respuesta"}</span>;
+  if (!field.valueEn) value = <span className="ds-pending">{field.sourceEs ? "Falta pasarlo a inglés" : "Sin respuesta"}</span>;
   else if (checkbox) value = <>Marca la casilla “{checkbox}”</>;
   else if (field.entry === "mark") value = <>Marca <b>{field.valueEn}</b></>;
   else if (field.entry === "list") value = <>Elige <b>{field.valueEn}</b></>;
